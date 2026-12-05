@@ -39,6 +39,10 @@ const PERSONAL_SPACE := 22.0   # stop walking into someone this close (about one
 const OUTLINE := Color("1e1820")
 const BACK_SHADE := Color(0.72, 0.72, 0.8)   # limbs on the far side are a little darker
 const FLASH_TIME := 0.07
+const SPRITE_DENSITY := 2.0     # sprite texels per game unit (see tools/art/gen_fighter_sprites.py)
+const SPRITE_FILES := {"Torso": "torso", "Head": "head_normal", "UpperArm": "upper_arm",
+		"LowerArm": "lower_arm", "UpperLeg": "upper_leg", "LowerLeg": "lower_leg"}
+const SPRITE_SHADER := preload("res://scripts/fighter/fighter_sprite.gdshader")
 const STREAK_INTERVAL := 0.03
 const STING_TIME := 1.0         # how long a fighter clutches the spot a towel snapped
 const STING_STUN := 0.65        # how long a towel snap takes away control
@@ -104,6 +108,8 @@ var _voice_cooldown := 0.0
 var _s := 1.0                     # stats.body_scale: every body measurement is multiplied by it
 var _hs := 1.0                    # stats.head_scale
 var _ride_height := RIDE_HEIGHT
+var _sprite_material: ShaderMaterial   # shared by this fighter's sprites, when stats.sprite_dir is set
+var _sprite_faces := {}                 # face name ("normal", "blink", "hurt", ...) -> head texture
 
 
 func _ready() -> void:
@@ -226,6 +232,7 @@ func _add_part(part_name: String, shape: Shape2D, mass: float, pos: Vector2, pai
 	visual.draw.connect(painter.bind(visual))
 	if back:
 		visual.modulate = BACK_SHADE
+	_attach_sprite(visual, part_name)
 	body.add_child(visual)
 	_visuals.append(visual)
 
@@ -234,6 +241,42 @@ func _add_part(part_name: String, shape: Shape2D, mass: float, pos: Vector2, pai
 	_total_mass += mass
 	_rids.append(body.get_rid())
 	return body
+
+
+## With pixel-art sprites (stats.sprite_dir), each part's Art node gets a Sprite2D under its own drawing,
+## centred on the body's origin. The painters then only update it (face, flash) and draw overlays.
+func _attach_sprite(visual: Node2D, part_name: String) -> void:
+	if stats.sprite_dir == "":
+		return
+	var file: String = SPRITE_FILES.get(part_name.trim_suffix("L").trim_suffix("R"), "")
+	var path := stats.sprite_dir.path_join(file + ".png")
+	if file == "" or not ResourceLoader.exists(path):
+		return
+	if _sprite_material == null:
+		_sprite_material = ShaderMaterial.new()
+		_sprite_material.shader = SPRITE_SHADER
+	var sprite := Sprite2D.new()
+	sprite.texture = load(path)
+	sprite.scale = Vector2.ONE / SPRITE_DENSITY
+	sprite.show_behind_parent = true
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # the shader keeps the texels crisp
+	sprite.material = _sprite_material
+	visual.add_child(sprite)
+	visual.set_meta("sprite", sprite)
+	if part_name == "Head":
+		for face: String in ["normal", "blink", "hurt", "shout", "ko", "sting_back", "sting_front"]:
+			var face_path := stats.sprite_dir.path_join("head_%s.png" % face)
+			if ResourceLoader.exists(face_path):
+				_sprite_faces[face] = load(face_path)
+
+
+## For a part drawn with a sprite: update the flash/KO tint and return true, so the painter skips the shapes.
+func _sprite_art(ci: Node2D) -> bool:
+	if not ci.has_meta("sprite"):
+		return false
+	_sprite_material.set_shader_parameter("flash", 1.0 if _flash > 0.0 else 0.0)
+	_sprite_material.set_shader_parameter("grey", 0.0 if alive else 1.0)
+	return true
 
 
 ## A copy of `shape` at body scale 1, for the art (which is drawn unscaled and then scaled).
@@ -821,7 +864,7 @@ func _update_visuals(delta: float) -> void:
 		_streak_timer = STREAK_INTERVAL
 		Vfx.streak(get_parent(), torso.global_position, torso.linear_velocity, stats.vfx_color)
 	var head: RigidBody2D = parts["Head"]
-	_marker.global_position = head.global_position.round() + Vector2(0, -17 if stats.hair_style == "anime" else -14) * _hs
+	_marker.global_position = head.global_position.round() + Vector2(0, -17 if stats.hair_style == "messy" else -14) * _hs
 	_update_face(delta)
 	_voice_cooldown -= delta
 	_dizzy_time -= delta
@@ -915,6 +958,9 @@ func _paint_capsule(ci: Node2D, col: Color) -> void:
 
 
 func _paint_torso(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		_paint_welt(ci)
+		return
 	var top := stats.top_color
 	var accent := stats.top_accent
 	# Belt and the top of the trousers.
@@ -926,31 +972,56 @@ func _paint_torso(ci: Node2D) -> void:
 			Vector2(-5, 6), Vector2(-6, -6)])
 	match stats.outfit:
 		"hoodie":
-			ci.draw_circle(Vector2(-4.5, -8.5), 4.0, _c(OUTLINE))             # the hood, bunched behind the neck
-			ci.draw_circle(Vector2(-4.5, -8.5), 3.0, _c(top.darkened(0.15)))
+			# A pullover hoodie: the hood bunched behind the neck, a kangaroo pocket, drawstrings
+			# and a glowing gamepad logo on the chest (`accent`).
+			_paint_hood(ci, top)
 			_fill(ci, shirt, top)
-			ci.draw_rect(Rect2(3, -8, 2, 13), _c(accent))                      # the open front shows the tee
-			ci.draw_rect(Rect2(2, -8, 1, 13), _c(top.darkened(0.35)))
-			ci.draw_rect(Rect2(-2, 0, 5, 4), _c(top.darkened(0.18)))           # front pocket
-			ci.draw_rect(Rect2(1, -7, 1, 4), _c(accent.darkened(0.1)))         # drawstring
-			ci.draw_rect(Rect2(-5, 4, 10, 2), _c(top.darkened(0.25)))          # ribbed hem
+			ci.draw_rect(Rect2(-5, -6, 1, 10), _c(top.lightened(0.1)))         # light on the back
+			ci.draw_rect(Rect2(-1, 0, 6, 4), _c(top.darkened(0.2)))            # kangaroo pocket
+			ci.draw_rect(Rect2(-1, 0, 6, 1), _c(top.darkened(0.4)))
+			ci.draw_rect(Rect2(3, -8, 1, 5), _c(Color("d8d8dc")))              # drawstring
+			ci.draw_rect(Rect2(3, -3, 1, 1), _c(Color("9a9aa2")))
+			# The logo: a little gamepad outline with a d-pad and buttons.
+			var glow := _c(accent)
+			ci.draw_rect(Rect2(-2, -6, 4, 2), _c(top.darkened(0.3)))
+			ci.draw_rect(Rect2(-2, -6, 4, 2), glow, false, 0.6)
+			ci.draw_rect(Rect2(-2.5, -4.5, 1, 1), glow)
+			ci.draw_rect(Rect2(1.5, -4.5, 1, 1), glow)
+			ci.draw_rect(Rect2(-1, -5.5, 1, 1), _c(Color("ffd84a")))
+			ci.draw_rect(Rect2(1, -5.5, 1, 1), _c(Color("ff5a6e")))
+			ci.draw_rect(Rect2(-5, 4, 10, 2), _c(top.darkened(0.3)))           # ribbed hem
 		"sweater":
+			# A cable-knit crew neck: twisted cables running down, ribbed collar and hem.
 			_fill(ci, shirt, top)
-			for y in [-5, -2, 1]:
-				ci.draw_rect(Rect2(-4, y, 8, 1), _c(top.darkened(0.08)))       # knit rows
-			ci.draw_rect(Rect2(-4, -9, 8, 2), _c(accent))                      # crew-neck collar
-			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(accent))                      # ribbed hem
-			for x in [-4, -2, 0, 2]:
-				ci.draw_rect(Rect2(x, 3, 1, 3), _c(accent.darkened(0.2)))
-		"jacket":
+			ci.draw_rect(Rect2(-5, -6, 1, 9), _c(top.lightened(0.12)))
+			for x in [-3.0, 0.5, 3.5]:
+				for y in range(-7, 3, 2):
+					ci.draw_line(Vector2(x - 0.8, y), Vector2(x + 0.8, y + 1.4), _c(accent), 0.7)
+					ci.draw_line(Vector2(x + 0.8, y), Vector2(x - 0.2, y + 0.9), _c(top.lightened(0.15)), 0.5)
+			ci.draw_rect(Rect2(-4, -9, 8, 2), _c(top.darkened(0.06)))          # crew-neck collar
+			ci.draw_rect(Rect2(-4, -8, 8, 1), _c(accent))
+			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.05)))          # ribbed hem
+			for x in [-4, -2, 0, 2, 4]:
+				ci.draw_rect(Rect2(x, 3, 1, 3), _c(accent))
+		"zip_hoodie":
+			# An open zip hoodie over a tee (`accent`): hood behind the neck, zip edge, ribbed hem.
+			_paint_hood(ci, top)
 			_fill(ci, shirt, top)
-			ci.draw_rect(Rect2(2, -8, 3, 14), _c(accent))                      # dark top under the open jacket
-			ci.draw_rect(Rect2(1, -8, 1, 14), _c(top.darkened(0.4)))           # lapel edge
-			ci.draw_rect(Rect2(-3, -9, 5, 2), _c(top.lightened(0.15)))         # popped collar
-			ci.draw_rect(Rect2(-4, 1, 3, 1), _c(top.darkened(0.3)))            # pocket flap
-			ci.draw_rect(Rect2(-5, -6, 1, 10), _c(top.lightened(0.12)))        # sheen on the back
+			ci.draw_rect(Rect2(2, -8, 3, 11), _c(accent))                      # the tee
+			ci.draw_rect(Rect2(4, -8, 1, 11), _c(accent.darkened(0.12)))
+			ci.draw_rect(Rect2(1, -8, 1, 12), _c(top.darkened(0.35)))          # zip edge
+			ci.draw_rect(Rect2(3, -8, 1, 4), _c(top.lightened(0.25)))          # drawstring
+			ci.draw_rect(Rect2(-3, 0, 3, 1), _c(top.darkened(0.25)))           # pocket seam
+			ci.draw_rect(Rect2(-5, -6, 1, 9), _c(top.lightened(0.12)))         # light on the back
+			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.12)))          # ribbed hem
+			for x in [-4, -2, 0]:
+				ci.draw_rect(Rect2(x, 3, 1, 3), _c(top.darkened(0.25)))
 		_:
 			_fill(ci, shirt, top)
+	_paint_welt(ci)
+
+
+func _paint_welt(ci: Node2D) -> void:
 	if _welt_time > 0.0:
 		# A swollen red welt on the bum where the towel cracked.
 		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
@@ -959,7 +1030,19 @@ func _paint_torso(ci: Node2D) -> void:
 		ci.draw_circle(Vector2(-4.8, 6.8), 0.7, Color(_c(Color("ffb3bd")), a))
 
 
+## A hood bunched up behind the neck.
+func _paint_hood(ci: Node2D, top: Color) -> void:
+	_fill(ci, PackedVector2Array([Vector2(-1, -9), Vector2(-4, -12), Vector2(-7.5, -11), Vector2(-8, -7),
+			Vector2(-6, -5)]), top.darkened(0.1))
+	ci.draw_rect(Rect2(-6, -10, 2, 1), _c(top.lightened(0.12)))
+	ci.draw_rect(Rect2(-4, -9, 2, 2), _c(top.darkened(0.35)))         # the inside of the hood
+
+
 func _paint_head(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		var face := (_face if _face != "" else "normal") if alive else "ko"
+		(ci.get_meta("sprite") as Sprite2D).texture = _sprite_faces.get(face, _sprite_faces.get("normal"))
+		return
 	var skin := stats.skin_color
 	var hair := stats.hair_color
 	if stats.hair_style == "long":
@@ -977,24 +1060,28 @@ func _paint_head(ci: Node2D) -> void:
 	ci.draw_circle(Vector2(1.2, 1.6), 1.2, _c(Color(1.0, 0.45, 0.45, 0.35)))   # rosy cheek
 	if stats.hair_style == "bald":
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(0.5, 1.5), Vector2(6.2, 1.2), Vector2(5.6, 4.8),
-				Vector2(2.5, 5.6), Vector2(0.5, 4.0)]), _c(skin.darkened(0.12)))   # stubble, under the mouth
-		ci.draw_rect(Rect2(1.5, 4.5, 1, 1), _c(skin.darkened(0.3)))
+				Vector2(2.5, 5.6), Vector2(0.5, 4.0)]), _c(skin.darkened(0.06)))   # light stubble along the jaw
 	_paint_face(ci, skin)
 	match stats.hair_style:
-		"anime":
-			# Soft anime hair: a rounded mass with bangs falling over the forehead in pointed locks,
-			# locks sweeping down at the back, one cowlick on the crown and a band of shine.
-			_fill(ci, PackedVector2Array([Vector2(0.3, -9.2), Vector2(0.6, -12.6), Vector2(2.6, -13.4),
-					Vector2(2.0, -12.2), Vector2(1.8, -9.4)]), hair)                    # cowlick
-			_fill(ci, PackedVector2Array([Vector2(6.8, -1.8), Vector2(7.4, -4.6), Vector2(6.2, -7.6),
-					Vector2(3.0, -9.6), Vector2(-1.5, -9.8), Vector2(-5.6, -8.2), Vector2(-7.8, -5.0),
-					Vector2(-9.6, -1.2), Vector2(-7.2, -2.2), Vector2(-8.6, 2.2), Vector2(-5.8, -0.2),
-					Vector2(-5.4, 3.6), Vector2(-3.6, -0.6), Vector2(-3.0, -3.8), Vector2(-0.6, -4.6),
-					Vector2(0.4, -1.2), Vector2(1.8, -4.4), Vector2(3.4, -2.6), Vector2(4.4, -4.6)]), hair)
-			var shine := _c(hair.lightened(0.38).lerp(Color("6a7fb8"), 0.35))
-			ci.draw_polyline(PackedVector2Array([Vector2(-5.2, -5.6), Vector2(-3.0, -7.4), Vector2(0.0, -8.1),
-					Vector2(2.8, -7.6)]), shine, 1.0, true)
-			ci.draw_rect(Rect2(4.2, -7.0, 1, 1), shine)
+		"messy":
+			# A shaggy, messy mop: strands sticking up and out, bangs falling over the forehead
+			# down to the brow, and the back covering the nape.
+			_fill(ci, PackedVector2Array([Vector2(6.8, -2.4), Vector2(7.6, -4.6), Vector2(6.6, -5.6),
+					Vector2(7.6, -7.4), Vector2(5.2, -7.6), Vector2(5.4, -9.8), Vector2(3.0, -8.8),
+					Vector2(2.2, -10.8), Vector2(0.2, -9.4), Vector2(-1.6, -10.6), Vector2(-2.6, -9.0),
+					Vector2(-5.2, -9.4), Vector2(-5.4, -7.8), Vector2(-8.0, -7.2), Vector2(-7.2, -5.4),
+					Vector2(-9.0, -3.6), Vector2(-7.4, -2.6), Vector2(-8.4, -0.2), Vector2(-6.6, 0.0),
+					Vector2(-6.8, 2.6), Vector2(-4.8, 1.2), Vector2(-4.2, 3.2), Vector2(-3.2, -0.2),
+					Vector2(-2.8, -3.2), Vector2(-0.8, -3.8), Vector2(0.2, -1.8), Vector2(1.6, -3.8),
+					Vector2(2.6, -2.0), Vector2(3.8, -3.8), Vector2(5.0, -2.2)]), hair)
+			var lit := _c(hair.lightened(0.28))
+			ci.draw_polyline(PackedVector2Array([Vector2(-5.6, -6.0), Vector2(-3.4, -7.6), Vector2(-0.4, -8.4),
+					Vector2(2.6, -7.8)]), lit, 1.0, true)
+			ci.draw_rect(Rect2(-6.5, -3.5, 1, 2), lit)
+			ci.draw_rect(Rect2(4.6, -6.6, 1, 1), lit)
+			ci.draw_line(Vector2(-1.0, -6.0), Vector2(0.4, -3.4), _c(hair.darkened(0.3)), 0.6)   # strand partings
+			ci.draw_line(Vector2(2.6, -6.4), Vector2(3.6, -3.6), _c(hair.darkened(0.3)), 0.6)
+			ci.draw_rect(Rect2(2, -3, 3, 1), _c(hair.darkened(0.2)))    # eyebrow, half under the bangs
 		"spiky":
 			_fill(ci, PackedVector2Array([Vector2(6, -3), Vector2(5, -6), Vector2(7, -9), Vector2(2, -7),
 					Vector2(1, -11), Vector2(-1, -7), Vector2(-4, -11), Vector2(-4, -7), Vector2(-9, -8),
@@ -1003,8 +1090,8 @@ func _paint_head(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-2, -8, 2, 1), _c(hair.lightened(0.3)))
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair))                  # eyebrow
 		"bald":
-			ci.draw_rect(Rect2(-4, -1, 2, 3), _c(hair))                 # a little fringe above the ear
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.2)))    # eyebrow
+			ci.draw_rect(Rect2(-5, -3, 2, 1), _c(skin.lightened(0.12)))  # light on the back of the head
 			ci.draw_rect(Rect2(-1, -5, 3, 1), _c(Color(1, 1, 1, 0.85)))  # the famous shine
 			ci.draw_rect(Rect2(0, -4, 1, 1), _c(Color(1, 1, 1, 0.6)))
 		"long":
@@ -1055,7 +1142,7 @@ func _paint_face(ci: Node2D, skin: Color) -> void:
 		_:
 			ci.draw_rect(Rect2(2, -2, 2, 2), _c(Color.WHITE))
 			ci.draw_rect(Rect2(3, -2, 1, 2), ink)
-			ci.draw_rect(Rect2(3, -2, 1, 1), _c(Color("4a5a8a")))    # iris glint
+			ci.draw_rect(Rect2(3, -2, 1, 1), _c(stats.eye_color.lightened(0.15)))   # iris
 	_paint_mouth(ci, skin, face)
 
 
@@ -1112,30 +1199,77 @@ func _oval(center: Vector2, rx: float, ry: float, closed := false) -> PackedVect
 
 
 func _paint_sleeve(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		return
 	_paint_capsule(ci, stats.top_color)
 	ci.draw_rect(Rect2(-1, -3, 1, 6), _c(stats.top_color.lightened(0.12)))
+	if stats.outfit == "sweater":
+		_paint_cable(ci, 0.5, -4, 4)
 
 
 func _paint_forearm(ci: Node2D) -> void:
-	_fill(ci, PackedVector2Array([Vector2(-2, -5), Vector2(2, -5), Vector2(2, 2), Vector2(-2, 2)]), stats.top_color)
-	ci.draw_rect(Rect2(-2, 1, 4, 2), _c(stats.top_accent if stats.outfit == "sweater" else stats.top_color.darkened(0.2)))
+	if _sprite_art(ci):
+		return
+	var top := stats.top_color
+	_fill(ci, PackedVector2Array([Vector2(-2, -5), Vector2(2, -5), Vector2(2, 2), Vector2(-2, 2)]), top)
+	if stats.outfit == "sweater":
+		_paint_cable(ci, 0.5, -4, 0)
+	# A ribbed cuff at the wrist.
+	ci.draw_rect(Rect2(-2, 1, 4, 2), _c(top.darkened(0.12)))
+	ci.draw_rect(Rect2(-1, 1, 1, 2), _c(top.darkened(0.28)))
+	ci.draw_rect(Rect2(1, 1, 1, 2), _c(top.darkened(0.28)))
 	ci.draw_circle(Vector2(0, 4.5), 2.9, _c(OUTLINE))   # fist
 	ci.draw_circle(Vector2(0, 4.5), 2.2, _c(stats.skin_color))
 	ci.draw_rect(Rect2(1, 3, 1, 2), _c(stats.skin_color.darkened(0.2)))
 
 
+## A twisted knit cable running down a sweater sleeve, from y `from` to `to`.
+func _paint_cable(ci: Node2D, x: float, from: int, to: int) -> void:
+	for y in range(from, to, 2):
+		ci.draw_line(Vector2(x - 0.8, y), Vector2(x + 0.8, y + 1.4), _c(stats.top_accent), 0.7)
+
+
 func _paint_thigh(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		return
 	_paint_capsule(ci, stats.pants_color)
 	ci.draw_rect(Rect2(1, -3, 1, 6), _c(stats.pants_color.lightened(0.15)))
 
 
 func _paint_shin(ci: Node2D) -> void:
-	_paint_capsule(ci, stats.pants_color)
-	ci.draw_rect(Rect2(1, -4, 1, 5), _c(stats.pants_color.lightened(0.15)))
-	# A shoe pointing forward, with a light sole.
-	_fill(ci, PackedVector2Array([Vector2(-3, 2), Vector2(2, 2), Vector2(5, 4), Vector2(5, 7), Vector2(-3, 7)]),
-			stats.shoe_color)
-	ci.draw_rect(Rect2(-2, 6, 7, 1), _c(stats.shoe_color.lightened(0.5)))
+	if _sprite_art(ci):
+		return
+	var pants := stats.pants_color
+	var shoe := stats.shoe_color
+	var accent := stats.shoe_accent
+	_paint_capsule(ci, pants)
+	ci.draw_rect(Rect2(1, -4, 1, 5), _c(pants.lightened(0.15)))
+	if stats.outfit == "hoodie":
+		ci.draw_rect(Rect2(-2, 0, 4, 2), _c(pants.darkened(0.22)))   # jogger cuff, gathered at the ankle
+	match stats.shoe_style:
+		"slip_on":
+			# A low slip-on with a white sole.
+			_fill(ci, PackedVector2Array([Vector2(-3, 3), Vector2(2, 3), Vector2(5, 5), Vector2(5, 7), Vector2(-3, 7)]),
+					shoe)
+			ci.draw_rect(Rect2(-2, 4, 3, 1), _c(shoe.lightened(0.18)))
+			ci.draw_rect(Rect2(-2, 6, 7, 1), _c(accent))
+		"light_up":
+			# A chunky sneaker with glowing dots along the sole.
+			_fill(ci, PackedVector2Array([Vector2(-3, 1), Vector2(2, 1), Vector2(5, 3), Vector2(6, 7), Vector2(-3, 7)]),
+					shoe)
+			ci.draw_rect(Rect2(0, 2, 2, 1), _c(shoe.lightened(0.45)))      # laces
+			ci.draw_rect(Rect2(-2, 6, 8, 1), _c(shoe.darkened(0.3)))
+			for x in [-2, 1, 4]:
+				ci.draw_rect(Rect2(x, 5, 1, 1), _c(accent))
+			ci.draw_rect(Rect2(-1, 3, 1, 1), _c(accent))
+		_:
+			# A sneaker with a light sole and a coloured patch on the side.
+			_fill(ci, PackedVector2Array([Vector2(-3, 2), Vector2(2, 2), Vector2(5, 4), Vector2(5, 7), Vector2(-3, 7)]),
+					shoe)
+			ci.draw_rect(Rect2(0, 3, 2, 1), _c(shoe.lightened(0.5)))       # laces
+			ci.draw_rect(Rect2(-2, 4, 2, 2), _c(accent))
+			ci.draw_rect(Rect2(0, 5, 2, 1), _c(Color("3f7fe0")))
+			ci.draw_rect(Rect2(-2, 6, 7, 1), _c(Color("ececf0")))
 
 
 func _paint_shadow() -> void:

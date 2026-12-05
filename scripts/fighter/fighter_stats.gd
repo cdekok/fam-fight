@@ -19,16 +19,24 @@ extends Resource
 @export var head_scale := 1.0
 
 @export_group("Look")
-## "anime" (Kai), "spiky", "bald" (Chris) or "long" (Philas).
+## "messy" (Kai), "spiky", "bald" (Chris) or "long" (Philas).
 @export var hair_style := "spiky"
-## "hoodie", "sweater" or "jacket".
+## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit) or "zip_hoodie" (open over a tee).
 @export var outfit := "hoodie"
 @export var skin_color := Color("f1c7a1")
 @export var hair_color := Color("1a1a22")
 @export var top_color := Color("4caf50")
-## The shirt under a hoodie or jacket, or the sweater's ribbing.
+## The hoodie's chest logo, the tee under a zip hoodie, or the sweater's ribbing and cables.
 @export var top_accent := Color("e8e8e0")
 @export var pants_color := Color("3d5a8c")
 @export var shoe_color := Color("2a3550")
+## "sneaker" (a coloured side patch), "light_up" (glowing dots) or "slip_on".
+@export var shoe_style := "sneaker"
+## The sneaker's side patch or the light-up dots.
+@export var shoe_accent := Color("f2c230")
+@export var eye_color := Color("3a2a1e")
+## A folder of pixel-art body-part sprites (made by tools/art/gen_fighter_sprites.py).
+## Empty: the fighter is drawn in code from the colours above.
+@export_dir var sprite_dir := ""
 ## Impact bursts and the KO blast use this colour.
 @export var vfx_color := Color("4ab8ff")
