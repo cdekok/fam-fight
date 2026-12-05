@@ -160,17 +160,25 @@ func _too_many(sound: String) -> bool:
 
 # --- Music ----------------------------------------------------------------------
 
+## The file for each track name; anything not listed falls back to "<name>_theme.wav".
+const MUSIC_FILES := {
+	"fight": "living_room_rumble.mp3",
+}
+
 ## Start a looping track ("fight" or "menu"). Does nothing if it is already playing.
 func play_music(track: String, fade := 0.6) -> void:
 	if _music_name == track and _music.playing:
 		return
-	var stream := load(MUSIC_DIR + track + "_theme.wav") as AudioStreamWAV
+	var stream := load(MUSIC_DIR + MUSIC_FILES.get(track, track + "_theme.wav")) as AudioStream
 	if stream == null:
 		return
 	stream = stream.duplicate()
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	elif stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:
+		stream.loop = true
 	_music_name = track
 	_music.stream = stream
 	_music.volume_db = -40.0
