@@ -163,6 +163,7 @@ func _too_many(sound: String) -> bool:
 ## The file for each track name; anything not listed falls back to "<name>_theme.wav".
 const MUSIC_FILES := {
 	"fight": "living_room_rumble.mp3",
+	"menu": "calm_before_the_smash.mp3",
 }
 
 ## Start a looping track ("fight" or "menu"). Does nothing if it is already playing.
