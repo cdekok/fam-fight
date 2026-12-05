@@ -1,0 +1,381 @@
+class_name Vfx
+extends Node2D
+## Short-lived effects drawn with shapes: anime impact bursts in the attacker's colour, flying sparks,
+## comic-book words ("POW!", "BONK!"), dust puffs, landing shockwaves, launch streaks, the big KO blast
+## and victory confetti. Spawn them with the static helpers; each frees itself.
+## Effects run on game time, so a hit-stop freezes the burst on its brightest frame.
+
+enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH }
+
+const INK := Color("1e1820")
+const GRAVITY := 520.0
+const CONFETTI_COLORS := [Color("f2c94c"), Color("ff5a5f"), Color("4ab8ff"), Color("5fd068"), Color("c77dff"),
+		Color("ffffff")]
+## Comic words for hits, by how hard the hit was.
+const LIGHT_WORDS := ["POW!", "BAM!", "WHAP!"]
+const HEAVY_WORDS := ["WHAM!", "KAPOW!", "SMASH!", "THWACK!"]
+
+var kind := Kind.BURST
+var color := Color.WHITE
+var strength := 1.0
+var direction := Vector2.RIGHT
+var life := 0.3
+var word := ""
+var _t := 0.0
+var _seed := 0
+var _puffs: Array[Vector4] = []   # dust/smoke: x, y, vx, vy (in local space)
+## Particles (sparks, confetti): position + velocity + (rotation, spin, size, colour index).
+var _particles: Array[Dictionary] = []
+var front := false                # snap: groin (true) or butt (false)
+var follow: Fighter = null        # snap: stays on this fighter's butt / groin while they fly
+
+
+static func burst(parent: Node, at: Vector2, col: Color, power: float) -> void:
+	var fx := _make(parent, Kind.BURST, at, col, 0.22 + power * 0.04)
+	fx.strength = clampf(power, 0.3, 4.0)
+	fx.rotation = randf() * TAU
+	fx.z_index = 20
+	var ring := _make(parent, Kind.RING, at, col, 0.25)
+	ring.strength = fx.strength
+	ring.z_index = 19
+	sparks(parent, at, col, 5 + int(power * 4.0), 140.0 + power * 60.0)
+
+
+## Bright sparks spraying out of a hit and falling with gravity.
+static func sparks(parent: Node, at: Vector2, col: Color, count: int, speed: float, dir := Vector2.ZERO) -> void:
+	var fx := _make(parent, Kind.SPARKS, at, col, 0.45)
+	fx.z_index = 21
+	for i in count:
+		var a := randf() * TAU
+		var v := Vector2.from_angle(a) * speed * randf_range(0.4, 1.0)
+		if dir != Vector2.ZERO:
+			v = (dir.normalized().rotated(randf_range(-0.7, 0.7))) * speed * randf_range(0.5, 1.2)
+		v.y -= speed * 0.25
+		fx._particles.append({"p": Vector2.ZERO, "v": v, "w": randf_range(0.6, 1.0)})
+
+
+## A comic-book word in a spiky bubble that pops up and drifts. Pass "" for a random hit word.
+static func comic_word(parent: Node, at: Vector2, text: String, fill: Color, heavy := false) -> void:
+	if text == "":
+		text = (HEAVY_WORDS if heavy else LIGHT_WORDS).pick_random()
+	var fx := _make(parent, Kind.WORD, at + Vector2(randf_range(-6, 6), -10), fill, 0.7 if heavy else 0.5)
+	fx.word = text
+	fx.strength = 1.25 if heavy else 0.9
+	fx.direction = Vector2(randf_range(-1, 1), 0)
+	fx.z_index = 26
+
+
+static func dust(parent: Node, at: Vector2, amount: int, spread := 1.0) -> void:
+	var fx := _make(parent, Kind.DUST, at, Color("efe6d2"), 0.45)
+	fx.z_index = 5
+	for i in amount:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		fx._puffs.append(Vector4(side * randf_range(0, 3), randf_range(-1, 1),
+				side * randf_range(25, 70) * spread, randf_range(-30, -8)))
+
+
+## A rolling cloud of smoke that rises (KO'd fighters, big slams).
+static func smoke(parent: Node, at: Vector2, amount: int, col := Color("e8e2d6")) -> void:
+	var fx := _make(parent, Kind.SMOKE, at, col, 0.8)
+	fx.z_index = 18
+	for i in amount:
+		var a := randf() * TAU
+		fx._puffs.append(Vector4(cos(a) * 3.0, sin(a) * 3.0, cos(a) * randf_range(20, 60), sin(a) * randf_range(10, 40) - 25.0))
+
+
+## A flat ring that sweeps out along the ground from a hard landing.
+static func shockwave(parent: Node, at: Vector2, power: float) -> void:
+	var fx := _make(parent, Kind.SHOCKWAVE, at, Color("fff6dc"), 0.35)
+	fx.strength = power
+	fx.z_index = 4
+
+
+## A puff ring under the feet for a mid-air jump.
+static func air_ring(parent: Node, at: Vector2, col: Color) -> void:
+	var fx := _make(parent, Kind.AIR_RING, at, col, 0.3)
+	fx.z_index = 6
+
+
+static func streak(parent: Node, at: Vector2, velocity: Vector2, col: Color) -> void:
+	var fx := _make(parent, Kind.STREAK, at, col, 0.18)
+	fx.direction = velocity
+	fx.z_index = -3
+
+
+## A blast at the edge of the screen where a fighter flew out. `toward` points back into the arena.
+static func ko_blast(parent: Node, at: Vector2, toward: Vector2, col: Color) -> void:
+	var fx := _make(parent, Kind.KO, at, col, 0.7)
+	fx.direction = toward.normalized()
+	fx.z_index = 30
+	sparks(parent, at, col.lightened(0.3), 18, 320.0, toward)
+	sparks(parent, at, Color.WHITE, 10, 260.0, toward)
+
+
+## Confetti raining from the top of the screen for the round winner.
+static func confetti(parent: Node, view: Rect2, count := 70, tint := Color.TRANSPARENT) -> void:
+	var fx := _make(parent, Kind.CONFETTI, view.position, Color.WHITE, 3.2)
+	fx.z_index = 35
+	for i in count:
+		var col: Color = CONFETTI_COLORS.pick_random()
+		if tint.a > 0.0 and i % 3 == 0:
+			col = tint
+		# Two confetti cannons fire up from the bottom corners.
+		var left := i % 2 == 0
+		fx._particles.append({
+			"p": Vector2(0.0 if left else view.size.x, view.size.y + 4.0),
+			"v": Vector2(randf_range(60, 260) * (1.0 if left else -1.0), randf_range(-380, -200)),
+			"r": randf() * TAU, "s": randf_range(-9, 9), "w": randf_range(2.0, 3.5), "c": col,
+			"f": randf() * TAU})
+
+
+## A towel cracking on a butt or a groin: whip-crack lines, a comic "THWAP!" / "OOF!" bubble
+## popping up above the spot, and (groin only) little stars of pain.
+static func towel_snap(parent: Node, victim: Fighter, dir: Vector2, groin: bool) -> void:
+	var fx := _make(parent, Kind.SNAP, victim.pelvis_point(groin), Color.WHITE, 0.75)
+	fx.direction = dir
+	fx.front = groin
+	fx.follow = victim
+	fx.z_index = 25
+
+
+static func _make(parent: Node, k: Kind, at: Vector2, col: Color, duration: float) -> Vfx:
+	var fx := Vfx.new()
+	fx.kind = k
+	fx.color = col
+	fx.life = duration
+	fx.position = at
+	fx._seed = randi()
+	parent.add_child(fx)
+	return fx
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _t >= life:
+		queue_free()
+		return
+	if follow and is_instance_valid(follow):
+		position = follow.pelvis_point(front)
+	match kind:
+		Kind.DUST, Kind.SMOKE:
+			var rise := -12.0 if kind == Kind.SMOKE else 0.0
+			for i in _puffs.size():
+				var p := _puffs[i]
+				p.x += p.z * delta
+				p.y += p.w * delta
+				p.z *= 1.0 - 4.0 * delta
+				p.w = p.w * (1.0 - 3.0 * delta) + rise * delta
+				_puffs[i] = p
+		Kind.SPARKS:
+			for part in _particles:
+				var v: Vector2 = part.v
+				v.y += GRAVITY * delta
+				v *= 1.0 - 1.5 * delta
+				part.v = v
+				part.p = (part.p as Vector2) + v * delta
+		Kind.CONFETTI:
+			for part in _particles:
+				var v: Vector2 = part.v
+				part.f = float(part.f) + delta * 5.0
+				v.y = minf(v.y + 260.0 * delta, 60.0)
+				v.x *= 1.0 - 1.6 * delta   # air drag: the paper slows and starts to flutter
+				part.v = v
+				var flutter := sin(float(part.f)) * 25.0 * clampf(v.y / 60.0, 0.0, 1.0)
+				part.p = (part.p as Vector2) + Vector2(v.x + flutter, v.y) * delta
+				part.r = float(part.r) + float(part.s) * delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	var k := _t / life   # 0 → 1 over the effect's life
+	match kind:
+		Kind.BURST:
+			_draw_burst(k)
+		Kind.RING:
+			var r := (8.0 + 16.0 * strength) * ease(k, 0.4)
+			draw_arc(Vector2.ZERO, r, 0, TAU, 24, Color(color, 1.0 - k), maxf(1.0, 3.0 * (1.0 - k)))
+		Kind.DUST:
+			for p in _puffs:
+				var r := 4.0 * (1.0 - k) + 1.5
+				draw_circle(Vector2(p.x, p.y), r + 1.0, Color(0.45, 0.38, 0.3, 0.5 * (1.0 - k)))
+				draw_circle(Vector2(p.x, p.y), r, Color(color, 1.0 - k * 0.8))
+				draw_circle(Vector2(p.x - r * 0.3, p.y - r * 0.3), r * 0.45, Color(1, 1, 1, 0.6 * (1.0 - k)))
+		Kind.SMOKE:
+			for i in _puffs.size():
+				var p := _puffs[i]
+				var r := 3.0 + 6.0 * ease(k, 0.5) + (i % 3)
+				var a := 1.0 - k
+				draw_circle(Vector2(p.x, p.y + 1), r + 1.0, Color(0.35, 0.3, 0.32, 0.45 * a))
+				draw_circle(Vector2(p.x, p.y), r, Color(color, 0.9 * a))
+				draw_circle(Vector2(p.x - r * 0.3, p.y - r * 0.35), r * 0.5, Color(1, 1, 1, 0.5 * a))
+		Kind.SPARKS:
+			for part in _particles:
+				var v: Vector2 = part.v
+				var a := 1.0 - k
+				var tail: Vector2 = v * 0.025 * float(part.w)
+				draw_line(part.p, part.p - tail, Color(color, a), 2.0)
+				draw_line(part.p, part.p - tail * 0.5, Color(1, 1, 0.9, a), 1.0)
+		Kind.WORD:
+			_draw_word(k)
+		Kind.SHOCKWAVE:
+			var w := (14.0 + 26.0 * strength) * ease(k, 0.35)
+			var a := 1.0 - k
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.22))
+			draw_arc(Vector2.ZERO, w, 0, TAU, 32, Color(color, 0.9 * a), 3.0 * a + 1.0)
+			draw_arc(Vector2.ZERO, w * 0.7, 0, TAU, 32, Color(color, 0.4 * a), 1.5)
+			draw_set_transform(Vector2.ZERO)
+		Kind.AIR_RING:
+			var a := 1.0 - k
+			draw_set_transform(Vector2(0, 2.0 * k), 0.0, Vector2(1.0, 0.35))
+			draw_arc(Vector2.ZERO, 5.0 + 12.0 * ease(k, 0.4), 0, TAU, 20, Color(1, 1, 1, a), 2.0 * a + 0.5)
+			draw_arc(Vector2.ZERO, 3.0 + 8.0 * ease(k, 0.4), 0, TAU, 20, Color(color, 0.7 * a), 1.0)
+			draw_set_transform(Vector2.ZERO)
+		Kind.CONFETTI:
+			var fade := clampf((1.0 - k) / 0.25, 0.0, 1.0)
+			for part in _particles:
+				var flip := absf(sin(part.f))   # the paper turning over as it flutters
+				var col: Color = part.c
+				col = col.darkened(0.3 * (1.0 - flip))
+				draw_set_transform(part.p, part.r, Vector2(1.0, maxf(flip, 0.2)))
+				draw_rect(Rect2(-part.w / 2.0, -1, part.w, 2), Color(col, fade))
+			draw_set_transform(Vector2.ZERO)
+		Kind.STREAK:
+			var tail := -direction * 0.035
+			draw_line(Vector2.ZERO, tail, Color(1, 1, 1, 0.8 * (1.0 - k)), 3.0 * (1.0 - k) + 1.0)
+			draw_line(Vector2.ZERO, tail * 0.6, Color(color, 1.0 - k), 1.0)
+		Kind.KO:
+			_draw_ko(k)
+		Kind.SNAP:
+			_draw_snap(k)
+
+
+## A comic word bubble that pops (overshoots, settles), drifts up, then fades.
+func _draw_word(k: float) -> void:
+	var fade := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+	var pop := minf(k * 7.0, 1.0)
+	var scale_k := (1.0 + 0.4 * sin(pop * PI) if pop < 1.0 else 1.0) * pop * strength
+	var centre := Vector2(direction.x * 8.0 * k, -12.0 * k)
+	_word_bubble(centre, word, color, scale_k, fade, -0.15 + direction.x * 0.1)
+
+
+func _word_bubble(centre: Vector2, text: String, fill: Color, scale_k: float, fade: float, tilt: float) -> void:
+	var font := SuburbArt.heading_font()
+	var size := 9
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var bubble := PackedVector2Array()
+	var spikes := 14
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	for i in spikes * 2:
+		var a := TAU * i / (spikes * 2)
+		var r := Vector2(w * 0.5 + 8.0, 10.0) * (rng.randf_range(1.0, 1.15) if i % 2 == 0 else 0.72)
+		bubble.append(centre + Vector2(cos(a) * r.x, sin(a) * r.y) * scale_k)
+	draw_colored_polygon(bubble, Color(INK, fade))
+	var inner := PackedVector2Array()
+	for p in bubble:
+		inner.append(centre + (p - centre) * 0.86)
+	draw_colored_polygon(inner, Color(fill, fade))
+	if scale_k > 0.4:
+		draw_set_transform(centre, tilt, Vector2.ONE * scale_k)
+		var pos := Vector2(-w * 0.5, size * 0.35)
+		draw_string_outline(font, pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, Color(INK, fade))
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, Color(INK, fade))
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1, fade))
+		draw_set_transform(Vector2.ZERO)
+
+
+## The towel snap. The crack lines flash out from the spot in the first quarter; the word bubble
+## pops (overshoots, settles) and drifts up, then fades.
+func _draw_snap(k: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	var fade := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+	# Crack lines: short zig-zags fanning back along the towel's direction.
+	var crack := clampf(1.0 - k * 4.0, 0.0, 1.0)
+	if crack > 0.0:
+		for i in 5:
+			var a := direction.angle() + PI + rng.randf_range(-1.1, 1.1)
+			var d := Vector2.from_angle(a)
+			var n := d.orthogonal() * rng.randf_range(-2.0, 2.0)
+			var l := rng.randf_range(8.0, 14.0) * (1.4 - crack * 0.4)
+			var pts := PackedVector2Array([d * 3.0, d * l * 0.5 + n, d * l])
+			draw_polyline(pts, Color(1, 1, 1, crack), 1.5)
+		draw_circle(Vector2.ZERO, 5.0 * crack, Color(1, 1, 0.85, crack))
+	# Pain stars circling the groin.
+	if front:
+		for i in 3:
+			var a := TAU * i / 3.0 + k * 9.0
+			var p := Vector2(cos(a) * 9.0, sin(a) * 3.5 - 4.0)
+			draw_star(self, p, 2.5, Color("ffe14d", fade))
+	var pop := minf(k * 6.0, 1.0)
+	var scale_k := (1.0 + 0.35 * sin(pop * PI) if pop < 1.0 else 1.0) * pop
+	var centre := Vector2(direction.x * 6.0, -16.0 - 10.0 * k)
+	_word_bubble(centre, "OOF!" if front else "THWAP!", Color("ff5a5f" if front else "ffd23f"), scale_k, fade,
+			-0.12 * signf(direction.x if direction.x != 0.0 else 1.0))
+
+
+static func draw_star(ci: CanvasItem, at: Vector2, r: float, col: Color, outline := false) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		pts.append(at + Vector2.from_angle(-PI / 2.0 + TAU * i / 10.0) * (r if i % 2 == 0 else r * 0.45))
+	if outline:
+		var big := PackedVector2Array()
+		for p in pts:
+			big.append(at + (p - at) * 1.45)
+		ci.draw_colored_polygon(big, Color(INK, col.a))
+	ci.draw_colored_polygon(pts, col)
+
+
+## A spiky starburst: an outer ring of spikes in the fighter's colour, a white core, and speed lines.
+func _draw_burst(k: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	var grow := 0.6 + 0.6 * ease(k, 0.3)
+	var fade := 1.0 - k * k
+	var size := (7.0 + 4.0 * strength) * grow
+	var spikes := 10
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	var ink := PackedVector2Array()
+	for i in spikes * 2:
+		var a := TAU * i / (spikes * 2)
+		var r := size * (rng.randf_range(1.1, 1.6) if i % 2 == 0 else 0.45)
+		outer.append(Vector2.from_angle(a) * r)
+		ink.append(Vector2.from_angle(a) * (r + 1.5))
+		inner.append(Vector2.from_angle(a) * r * 0.55)
+	if k < 0.5:
+		draw_colored_polygon(ink, Color(INK, fade * 0.8))   # a thin ink edge, comic style
+	draw_colored_polygon(outer, Color(color, fade))
+	draw_colored_polygon(inner, Color(1, 1, 0.9, fade))
+	# The very first frame is a solid white flash disc.
+	if k < 0.15:
+		draw_circle(Vector2.ZERO, size * 0.9, Color(1, 1, 1, 1.0 - k / 0.15))
+	# speed lines shooting outward
+	for i in 6 + int(strength * 2):
+		var dir := Vector2.from_angle(rng.randf() * TAU)
+		var from := dir * size * (1.2 + k * 1.5)
+		draw_line(from, from + dir * size * 0.9 * (1.0 - k), Color(color.lightened(0.4), fade), 1.0)
+
+
+## The KO blast: a wide fan of light in the fighter's colour bursting back into the arena from the edge.
+func _draw_ko(k: float) -> void:
+	var fade := 1.0 - k
+	var length := 220.0 * ease(minf(k * 2.5, 1.0), 0.3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	var base := direction.angle()
+	for i in 9:
+		var a := base + rng.randf_range(-0.55, 0.55)
+		var w := rng.randf_range(0.03, 0.09)
+		var l := length * rng.randf_range(0.5, 1.0)
+		var pts := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(a - w) * l, Vector2.from_angle(a + w) * l])
+		draw_colored_polygon(pts, Color(color, 0.85 * fade))
+	var core := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(base - 0.18) * length * 0.7,
+			Vector2.from_angle(base) * length * 0.85, Vector2.from_angle(base + 0.18) * length * 0.7])
+	draw_colored_polygon(core, Color(1, 1, 1, fade))
+	draw_circle(Vector2.ZERO, 26.0 * (1.0 - k * 0.5), Color(1, 1, 0.9, fade))
+	draw_circle(Vector2.ZERO, 34.0 * (1.0 - k * 0.3), Color(color, 0.5 * fade))
+	# Expanding double ring.
+	var r := 20.0 + 90.0 * ease(k, 0.3)
+	draw_arc(Vector2.ZERO, r, 0, TAU, 40, Color(1, 1, 1, fade), 4.0 * fade + 1.0)
+	draw_arc(Vector2.ZERO, r * 0.75, 0, TAU, 40, Color(color, fade), 2.0)

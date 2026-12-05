@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="FighterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/fighter/fighter_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Kai"
+max_hp = 100.0
+move_speed = 150.0
+jump_speed = 400.0
+max_jumps = 2
+punch_damage = 9.0
+punch_knockback = 320.0
+weight = 1.0
+body_scale = 0.8
+head_scale = 0.92
+hair_style = "anime"
+outfit = "hoodie"
+skin_color = Color(0.94, 0.78, 0.63, 1)
+hair_color = Color(0.1, 0.1, 0.13, 1)
+top_color = Color(0.18, 0.45, 0.32, 1)
+top_accent = Color(0.9, 0.9, 0.86, 1)
+pants_color = Color(0.24, 0.35, 0.55, 1)
+shoe_color = Color(0.17, 0.21, 0.33, 1)
+vfx_color = Color(0.29, 0.72, 1, 1)

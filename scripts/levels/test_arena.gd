@@ -1,0 +1,403 @@
+extends Node2D
+## Suburb Street (from concept_level): a bridge over the street, two house balconies and a tree-swing
+## plank, with fighters, a round loop, a camera and a HUD.
+## The last fighter standing wins the round, and the next round starts automatically.
+
+const PLAYER_COLORS := Game.PLAYER_COLORS
+## Used when the arena is run directly (F6 / the sim runner) without the character select.
+const DEFAULT_ROSTER := [
+	preload("res://data/fighters/kai.tres"),
+	preload("res://data/fighters/chris.tres"),
+	preload("res://data/fighters/philas.tres"),
+	preload("res://data/fighters/kai.tres"),
+]
+const SPAWNS := [Vector2(-120, 60), Vector2(120, 60), Vector2(-245, -10), Vector2(245, -10)]
+const KILL_RECT := Rect2(-460, -420, 920, 680)
+const VIEW_SIZE := Vector2(640, 360)
+
+# Weapons drop from the sky every few seconds, up to a limit.
+const WEAPON_TYPES := [
+	preload("res://scripts/weapons/frying_pan.gd"),
+	preload("res://scripts/weapons/slipper.gd"),
+	preload("res://scripts/weapons/towel.gd"),
+]
+const MAX_WEAPONS := 3
+const WEAPON_INTERVAL := Vector2(4.0, 7.0)
+const FIRST_WEAPON_DELAY := 1.5
+
+var fighters: Array[Fighter] = []
+var wins := [0, 0, 0, 0]
+var round_over := false
+
+const GOLD := Color("f2c94c")
+const LOGO_BLUE := Color("1f4fa8")
+const BRIDGE := Rect2(-230, 100, 460, 24)
+const PORCHES: Array[Rect2] = [Rect2(-300, 30, 110, 10), Rect2(190, 30, 110, 10)]   # single jump from the bridge
+const SWING := Rect2(-70, -38, 140, 10)   # double jump from the bridge
+
+var _camera: Camera2D
+var _cards: Array[PlayerCard] = []
+var _banner: Label
+var _round := 0
+var _controls: ControlsPanel
+var _shake := 0.0
+var _weapon_timer := 0.0
+var _flash_rect: ColorRect
+var _flash_tween: Tween
+var _zoom_kick := 0.0
+var _base_zoom := 1.0
+## Set to false to stop random weapon drops (the test runner does this).
+var spawn_weapons := true
+
+
+func _ready() -> void:
+	_build_background()
+	_build_level()
+	_camera = Camera2D.new()
+	add_child(_camera)
+	_camera.make_current()
+	_build_hud()
+	Audio.play_music("fight")
+	_start_round()
+
+
+# --- Level ------------------------------------------------------------------
+
+func _build_background() -> void:
+	add_child(SuburbBackdrop.new())
+	var scenery := SuburbStreetArt.new()
+	scenery.z_index = -6
+	scenery.bridge = BRIDGE
+	scenery.porches = PORCHES
+	scenery.swing = SWING
+	add_child(scenery)
+	var life := AmbientLife.new()
+	life.z_index = -5
+	add_child(life)
+
+
+func _build_level() -> void:
+	_platform(BRIDGE, 1)
+	for i in PORCHES.size():
+		_platform(PORCHES[i], 2 + i)
+	_platform(SWING, 4)
+
+
+func _platform(rect: Rect2, seed_value: int) -> void:
+	var body := StaticBody2D.new()
+	body.position = rect.get_center()
+	body.collision_layer = Fighter.WORLD_LAYER
+	body.collision_mask = 0
+	var shape := RectangleShape2D.new()
+	shape.size = rect.size
+	var collision := CollisionShape2D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	var art := Node2D.new()
+	art.z_index = -4
+	art.draw.connect(func() -> void: SuburbArt.deck(art, Rect2(-rect.size / 2.0, rect.size), seed_value))
+	body.add_child(art)
+	add_child(body)
+
+
+# --- HUD --------------------------------------------------------------------
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	# A soft vignette pulls the eye to the middle, and a full-screen flash sells the big hits.
+	var vignette := TextureRect.new()
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0, 0, 0, 0))
+	gradient.set_color(1, Color(0.05, 0.03, 0.12, 0.38))
+	gradient.add_point(0.62, Color(0, 0, 0, 0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.08, 1.0)
+	texture.width = 160
+	texture.height = 90
+	vignette.texture = texture
+	vignette.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vignette.size = VIEW_SIZE
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(vignette)
+	_flash_rect = ColorRect.new()
+	_flash_rect.size = VIEW_SIZE
+	_flash_rect.color = Color(1, 1, 1, 0)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_flash_rect)
+	for i in 4:
+		var card := PlayerCard.new()
+		card.player_index = i
+		card.position = Vector2(4 + i * (PlayerCard.SIZE.x + 6), 3)
+		card.visible = false
+		layer.add_child(card)
+		_cards.append(card)
+	_banner = Label.new()
+	_banner.add_theme_font_override("font", SuburbArt.heading_font())
+	_banner.add_theme_font_size_override("font_size", 30)
+	_banner.add_theme_color_override("font_color", GOLD)
+	_banner.add_theme_color_override("font_outline_color", LOGO_BLUE)
+	_banner.add_theme_constant_override("outline_size", 10)
+	_banner.add_theme_color_override("font_shadow_color", Color(0.05, 0.08, 0.2, 0.8))
+	_banner.add_theme_constant_override("shadow_offset_x", 0)
+	_banner.add_theme_constant_override("shadow_offset_y", 3)
+	_banner.add_theme_constant_override("shadow_outline_size", 10)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banner.position = Vector2(0, 120)
+	_banner.size = Vector2(VIEW_SIZE.x, 50)
+	_banner.pivot_offset = _banner.size / 2.0
+	layer.add_child(_banner)
+	var hint := Label.new()
+	hint.text = "Tab / Select: controls    Esc / Start: menu"
+	hint.add_theme_font_size_override("font_size", 8)
+	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	hint.add_theme_constant_override("outline_size", 2)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.position = Vector2(0, VIEW_SIZE.y - 14)
+	hint.size = Vector2(VIEW_SIZE.x - 6, 12)
+	layer.add_child(hint)
+	_controls = ControlsPanel.new()
+	_controls.visible = false
+	layer.add_child(_controls)
+	_controls.position = (VIEW_SIZE - _controls.get_combined_minimum_size()) / 2.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	var button := event as InputEventJoypadButton
+	if (key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE) \
+			or (button and button.pressed and button.button_index == JOY_BUTTON_START):
+		Game.go_to_select()
+	elif (key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB) \
+			or (button and button.pressed and button.button_index == JOY_BUTTON_BACK):
+		_controls.visible = not _controls.visible
+
+
+func _update_hud() -> void:
+	for i in _cards.size():
+		_cards[i].wins = wins[i]
+
+
+## Pop a banner in the middle of the screen. It stays until replaced, unless `hold` > 0.
+func _show_banner(text: String, outline := LOGO_BLUE, hold := 0.0) -> void:
+	_banner.text = text
+	_banner.add_theme_color_override("font_outline_color", outline)
+	var tween := _banner.create_tween().set_ignore_time_scale()
+	tween.tween_property(_banner, "scale", Vector2.ONE, 0.25).from(Vector2(2.2, 2.2)) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_banner, "rotation", 0.0, 0.35).from(randf_range(-0.25, 0.25)) \
+			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_banner, "modulate:a", 1.0, 0.12).from(0.0)
+	if hold > 0.0:
+		tween.tween_interval(hold)
+		tween.tween_property(_banner, "modulate:a", 0.0, 0.2)
+
+
+# --- Round loop -------------------------------------------------------------
+
+func _start_round() -> void:
+	for f in fighters:
+		f.queue_free()
+	fighters.clear()
+	for w in get_tree().get_nodes_in_group("weapons"):
+		w.queue_free()
+	_weapon_timer = FIRST_WEAPON_DELAY
+	round_over = false
+	_round += 1
+	_banner.text = ""
+	Engine.time_scale = 1.0
+	for card in _cards:
+		card.visible = false
+	var picks: Dictionary = Game.picks.duplicate()
+	if picks.is_empty():
+		for i in InputManager.player_count():
+			picks[i] = DEFAULT_ROSTER[i]
+	var players: Array = picks.keys()
+	players.sort()
+	for i: int in players:
+		var f := Fighter.new()
+		f.player_index = i
+		f.stats = picks[i]
+		f.color = PLAYER_COLORS[i]
+		f.position = SPAWNS[i]
+		f.facing = 1 if SPAWNS[i].x < 0.0 else -1
+		f.name = "Player%d" % (i + 1)
+		add_child(f)
+		f.hit_landed.connect(_on_hit_landed)
+		f.died.connect(_on_fighter_died)
+		fighters.append(f)
+		_cards[i].set_fighter(f, f.stats.display_name.to_lower())
+		_cards[i].visible = true
+	_announce_round()
+
+
+func _announce_round() -> void:
+	var round_number := _round
+	_show_banner("ROUND %d" % round_number)
+	Audio.play("round")
+	await get_tree().create_timer(0.8, true, false, true).timeout
+	if _round == round_number and not round_over:
+		_show_banner("FIGHT!", Color("c0392b"), 0.5)
+		Audio.play("fight")
+		Audio.play("bell", -6.0)
+		flash(Color(1, 0.95, 0.8), 0.25)
+
+
+func _physics_process(delta: float) -> void:
+	for f in fighters:
+		if f.alive and not KILL_RECT.has_point(f.torso.global_position):
+			_ko_blast(f)
+			f.kill()
+	_update_weapons(delta)
+	if not round_over and not fighters.is_empty():
+		var alive := fighters.filter(func(f: Fighter) -> bool: return f.alive)
+		if alive.size() <= 1:
+			_end_round(alive[0] if alive.size() == 1 else null)
+
+
+# --- Weapons ----------------------------------------------------------------
+
+func _update_weapons(delta: float) -> void:
+	var weapons := get_tree().get_nodes_in_group("weapons")
+	for w: Weapon in weapons:
+		if w.holder == null and not KILL_RECT.has_point(w.global_position):
+			w.queue_free()
+	if not spawn_weapons or round_over:
+		return
+	_weapon_timer -= delta
+	if _weapon_timer <= 0.0:
+		_weapon_timer = randf_range(WEAPON_INTERVAL.x, WEAPON_INTERVAL.y)
+		if weapons.size() < MAX_WEAPONS:
+			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(-200, 200), -200))
+
+
+func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:
+	var w: Weapon = type.new()
+	w.position = at
+	w.rotation = randf_range(-PI, PI)
+	w.angular_velocity = randf_range(-6, 6)
+	add_child(w)
+	w.hit_landed.connect(_on_hit_landed)
+	Audio.play_at("weapon_fall", at + Vector2(0, 150), -8.0, 1.0, 0.1)
+	return w
+
+
+func _end_round(winner: Fighter) -> void:
+	round_over = true
+	if winner:
+		wins[winner.player_index] += 1
+		_show_banner("%s WINS!" % winner.stats.display_name.to_upper(), PLAYER_COLORS[winner.player_index].darkened(0.3))
+		Audio.play("win", -2.0)
+		_confetti(PLAYER_COLORS[winner.player_index])
+	else:
+		_show_banner("DRAW!")
+		Audio.play("draw")
+	# Slow-mo on the final KO, with the music muffled.
+	Engine.time_scale = 0.3
+	Audio.muffle_music(true)
+	await get_tree().create_timer(0.8, true, false, true).timeout
+	Engine.time_scale = 1.0
+	Audio.muffle_music(false, 0.6)
+	await get_tree().create_timer(2.0).timeout
+	_start_round()
+
+
+func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
+	_shake = maxf(_shake, 1.0 + strength * 2.0)
+	Vfx.burst(self, at, color, strength)
+	if strength >= 2.0:
+		flash(Color.WHITE, clampf(strength * 0.06, 0.1, 0.3))
+		_zoom_kick = maxf(_zoom_kick, clampf(strength * 0.03, 0.04, 0.12))
+	if round_over:
+		return
+	# Hit-stop: freeze for a few frames to sell the impact.
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(0.04 + strength * 0.02, true, false, true).timeout
+	if not round_over:
+		Engine.time_scale = 1.0
+
+
+## A blast of light at the screen edge where a fighter flew out.
+func _ko_blast(f: Fighter) -> void:
+	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
+	var view := Rect2(_camera.position - half, half * 2.0)
+	var p := f.torso.global_position
+	var at := Vector2(clampf(p.x, view.position.x, view.end.x), clampf(p.y, view.position.y, view.end.y))
+	Vfx.ko_blast(self, at, view.get_center() - at, f.stats.vfx_color)
+	_shake = maxf(_shake, 6.0)
+	Audio.play_at("ko", at)
+	flash(f.stats.vfx_color.lightened(0.5), 0.35)
+
+
+## A fighter knocked out by damage (not by flying off the screen): a K.O.! bubble and a puff of smoke.
+func _on_fighter_died(f: Fighter) -> void:
+	if not KILL_RECT.has_point(f.torso.global_position):
+		return
+	var at := f.torso.global_position
+	Vfx.comic_word(self, at + Vector2(0, -20), "K.O.!", Color("ff5a5f"), true)
+	Vfx.smoke(self, at, 10)
+	Vfx.sparks(self, at, f.stats.vfx_color, 14, 240.0)
+	Audio.play_at("ko", at, -4.0)
+	_shake = maxf(_shake, 5.0)
+	flash(Color.WHITE, 0.3)
+
+
+## Flash the whole screen a colour, fading out quickly.
+func flash(col: Color, alpha: float, time := 0.18) -> void:
+	if _flash_tween:
+		_flash_tween.kill()
+	_flash_rect.color = Color(col, alpha)
+	_flash_tween = _flash_rect.create_tween().set_ignore_time_scale()
+	_flash_tween.tween_property(_flash_rect, "color:a", 0.0, time)
+
+
+func _confetti(tint: Color) -> void:
+	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
+	var view := Rect2(_camera.position - half, half * 2.0)
+	Vfx.confetti(self, view, 90, tint)
+	Audio.play("sparkle", -4.0)
+
+
+# --- Camera -----------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_update_hud()
+	_update_camera(delta)
+
+
+func _update_camera(delta: float) -> void:
+	var box := Rect2()
+	var first := true
+	for f in fighters:
+		if not f.alive or not KILL_RECT.has_point(f.torso.global_position):
+			continue
+		var p := f.torso.global_position
+		if first:
+			box = Rect2(p, Vector2.ZERO)
+			first = false
+		else:
+			box = box.expand(p)
+	if first:
+		box = Rect2(Vector2.ZERO, Vector2.ZERO)
+	box = box.grow_individual(140, 110, 140, 80)
+	var zoom := clampf(minf(VIEW_SIZE.x / box.size.x, VIEW_SIZE.y / box.size.y), 1.0, 1.8)
+	var t := 1.0 - exp(-4.0 * delta)
+	_base_zoom = lerpf(_base_zoom, zoom, t)
+	# A quick punch-in on big hits (on real time, so it still plays out during hit-stop).
+	_zoom_kick = move_toward(_zoom_kick, 0.0, delta / maxf(Engine.time_scale, 0.05) * 0.5)
+	_camera.zoom = Vector2.ONE * (_base_zoom + _zoom_kick)
+	# Keep the arena framed: at zoom 1 the camera sits at the centre.
+	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
+	var limits := Rect2(-VIEW_SIZE / 2.0, VIEW_SIZE)
+	var center := box.get_center()
+	center.x = clampf(center.x, limits.position.x + half.x, limits.end.x - half.x)
+	center.y = clampf(center.y, limits.position.y + half.y, limits.end.y - half.y)
+	_camera.position = _camera.position.lerp(center, t)
+	_shake = move_toward(_shake, 0.0, delta * 30.0)
+	_camera.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))

@@ -1,0 +1,185 @@
+class_name SettingsMenu
+extends Control
+## The settings overlay: display mode, resolution and vsync. Any player can drive it:
+## Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it. Changes apply at once
+## and are saved.
+
+signal closed
+
+const VIEW_SIZE := Vector2(640, 360)
+const PANEL_SIZE := Vector2(340, 150)
+const ROWS := ["display", "resolution", "vsync", "back"]
+const GOLD := Color("f2c94c")
+const DIM := Color(1, 1, 1, 0.4)
+
+var _row := 0
+var _opened_frame := 0
+var _values: Array[Label] = []
+var _names: Array[Label] = []
+var _note: Label
+
+
+func _ready() -> void:
+	_opened_frame = Engine.get_process_frames()
+	size = VIEW_SIZE
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.08, 0.7)
+	shade.size = VIEW_SIZE
+	add_child(shade)
+
+	var panel := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.1, 0.16, 0.95)
+	style.border_color = GOLD
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.position = (VIEW_SIZE - PANEL_SIZE) / 2.0
+	panel.size = PANEL_SIZE
+	add_child(panel)
+
+	var title := _label("SETTINGS", 16, GOLD)
+	title.add_theme_font_override("font", SuburbArt.heading_font())
+	title.add_theme_color_override("font_outline_color", Color("1f4fa8"))
+	title.add_theme_constant_override("outline_size", 6)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.position = Vector2(0, 6)
+	title.size = Vector2(PANEL_SIZE.x, 20)
+	panel.add_child(title)
+
+	var labels := {"display": "Display", "resolution": "Resolution", "vsync": "VSync", "back": "Back"}
+	for i in ROWS.size():
+		var y := 34.0 + i * 18.0
+		var name_label := _label(labels[ROWS[i]], 10, Color.WHITE)
+		name_label.position = Vector2(16, y)
+		name_label.size = Vector2(110, 14)
+		panel.add_child(name_label)
+		_names.append(name_label)
+		var value := _label("", 10, Color("a8d8ff"))
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.position = Vector2(120, y)
+		value.size = Vector2(PANEL_SIZE.x - 136, 14)
+		panel.add_child(value)
+		_values.append(value)
+
+	_note = _label("", 8, DIM)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.position = Vector2(0, 108)
+	_note.size = Vector2(PANEL_SIZE.x, 12)
+	panel.add_child(_note)
+
+	var hint := _label("Up/Down: choose   Left/Right: change   Kick / Esc: back", 8, Color(1, 1, 1, 0.7))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.position = Vector2(0, PANEL_SIZE.y - 18)
+	hint.size = Vector2(PANEL_SIZE.x, 12)
+	panel.add_child(hint)
+	_refresh()
+
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 3)
+	return label
+
+
+# --- Input ------------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if Engine.get_process_frames() == _opened_frame:
+		return   # the press that opened the menu
+	if _pressed("ui_cancel", "kick"):
+		_close()
+	elif _pressed("ui_up", "up"):
+		_move(-1)
+	elif _pressed("ui_down", "down"):
+		_move(1)
+	elif _pressed("ui_left", "left"):
+		_change(-1)
+	elif _pressed("ui_right", "right"):
+		_change(1)
+	elif _pressed("ui_accept", "attack"):
+		if ROWS[_row] == "back":
+			_close()
+		else:
+			_change(1)
+	elif _row == ROWS.find("resolution") and Settings.is_fullscreen():
+		_row += 1   # went fullscreen (F11) with the resolution row selected
+		_refresh()
+	# The window can be resized or toggled with F11 while the menu is open.
+	if Engine.get_process_frames() % 15 == 0:
+		_refresh()
+
+
+## True if the built-in UI action or any player's version of `action` was just pressed.
+func _pressed(ui_action: String, action: String) -> bool:
+	if Input.is_action_just_pressed(ui_action):
+		return true
+	for p in InputManager.MAX_PLAYERS:
+		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+			return true
+	return false
+
+
+func _move(dir: int) -> void:
+	_row = wrapi(_row + dir, 0, ROWS.size())
+	# Resolution only applies to a window; skip it in fullscreen.
+	if ROWS[_row] == "resolution" and Settings.is_fullscreen():
+		_row = wrapi(_row + dir, 0, ROWS.size())
+	Audio.play("ui_move")
+	_refresh()
+
+
+func _change(dir: int) -> void:
+	match ROWS[_row]:
+		"display":
+			var i := Settings.DISPLAY_MODES.find(Settings.display_mode)
+			Settings.display_mode = Settings.DISPLAY_MODES[wrapi(i + dir, 0, Settings.DISPLAY_MODES.size())]
+		"resolution":
+			var list := Settings.resolutions()
+			var i := list.find(Settings.resolution)
+			Settings.resolution = list[clampi(i + dir, 0, list.size() - 1)]
+		"vsync":
+			Settings.vsync = not Settings.vsync
+		_:
+			return
+	Audio.play("ui_confirm")
+	Settings.apply()
+	Settings.save()
+	_refresh()
+
+
+func _close() -> void:
+	Audio.play("ui_back")
+	closed.emit()
+	queue_free()
+
+
+# --- Display ----------------------------------------------------------------
+
+func _refresh() -> void:
+	var fullscreen := Settings.is_fullscreen()
+	var native := Settings.current_size()
+	var texts := {
+		"display": Settings.DISPLAY_NAMES[Settings.display_mode],
+		"resolution": "%d x %d" % [native.x, native.y] if fullscreen
+				else "%d x %d" % [Settings.resolution.x, Settings.resolution.y],
+		"vsync": "On" if Settings.vsync else "Off",
+		"back": "",
+	}
+	for i in ROWS.size():
+		var selected: bool = i == _row
+		var enabled: bool = not (ROWS[i] == "resolution" and fullscreen)
+		var value: String = texts[ROWS[i]]
+		_values[i].text = ("<  %s  >" % value) if selected and value != "" else value
+		_values[i].add_theme_color_override("font_color",
+				GOLD if selected else (Color("a8d8ff") if enabled else DIM))
+		_names[i].text = ("> " if selected else "  ") + _names[i].text.trim_prefix("> ").strip_edges()
+		_names[i].add_theme_color_override("font_color",
+				GOLD if selected else (Color.WHITE if enabled else DIM))
+	_note.text = "Fullscreen uses the monitor's resolution (F11 toggles)" if fullscreen \
+			else "Window size. F11 or Alt+Enter: fullscreen"

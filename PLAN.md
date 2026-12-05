@@ -1,0 +1,295 @@
+# FAM FIGHT — Game Plan (Godot 4)
+
+A chaotic local party fighter for 2–4 players: physics-driven, floppy fighters
+brawling across a pixel-art suburb, grabbing weapons that drop from the sky.
+The last fighter standing wins the round, and the first to **5 round wins** wins the match.
+
+---
+
+## 1. Art direction (from `concepts/`)
+
+| Aspect | Direction |
+|---|---|
+| Style | **Bright 16-bit-style pixel art** with clean outlines and saturated colours |
+| Setting | **Sunny American-style suburb**: clapboard houses, picket fences, porches, trees, an asphalt street |
+| Camera | Side view, single screen, with a slow dynamic zoom that keeps all fighters in frame |
+| Layering | 3–4 parallax layers: sky → far houses/trees → street → playable platforms (porches, decks, a wooden bridge) |
+| HUD | A top bar with 4 player cards: portrait, name + `(P1..P4)`, a coloured HP bar (P1 red, P2 blue, P3 green, P4 yellow) and the round-win count |
+| VFX | Anime-style impact bursts (blue for Kai, green for Chris, pink for Philas, orange for Snowball), dust clouds and speed lines |
+| Logo | The chunky gold **FAM FIGHT** logo with a blue outline |
+
+> Concept fixes: the AI art has a few glitches that need fixing in the final assets.
+> Philas's portrait is labelled "Miko" in one concept, the HP text is garbled, and
+> the labels read "P3(P3)" and "P0". Each fighter also needs **one consistent portrait**.
+> **Chris is too bulky in the concepts.** Draw him as a slimmer, more average-build dad:
+> narrower shoulders and torso, thinner arms, and a sweater that hangs looser rather than stretching over muscle.
+> Keep the bald head, the green sweater and the jeans.
+
+**Fallback: cartoon style.** Pixel art is the goal, but a clean cartoon style (flat colours,
+thick dark outlines, like the grey-box prototype) is an accepted alternative if pixel art proves too hard.
+Ragdoll limbs rotate freely, and rotated pixel art can look jaggy. Cartoon cut-out limbs rotate cleanly
+and are faster to draw, so decide after the first real character is in (M4).
+The concept art still sets the colours, the suburb setting and the HUD layout either way.
+
+**Base resolution:** 640×360 is the logical layout size. The game renders at the window's native
+resolution (`stretch_mode = canvas_items`, `aspect = keep`, `scale_mode = fractional`, 4× MSAA 2D), so the
+code-drawn art and text stay sharp at 1080p, 1440p and 4K: ×3 on 1080p, ×4 on 1440p, ×6 on 4K, and ×2 on the
+Steam Deck (1280×800). Other aspect ratios get letterbox bars (thin ones on the Deck's 16:10 screen).
+F11 or Alt+Enter toggles fullscreen. The **Settings** menu ([Esc] / [Tab] / Select on character select) sets
+the display mode (windowed / fullscreen / exclusive), the window resolution and VSync; saved to `user://settings.cfg`.
+Character sprites are about 48–64 px tall, and Snowball is about 24 px.
+
+---
+
+## 2. Core feel: the "Stick Fight" dynamic
+
+What makes this genre fun, and what we must nail:
+
+1. **Physics bodies all the time.** Fighters are *active ragdolls*: they wobble, stumble and flail,
+   and a strong hit sends them flying limp.
+2. **Short, chaotic rounds** of 30–90 s. They restart instantly with no menus between rounds.
+3. **Weapons rain from the sky.** Everyone scrambles for them, and that creates the drama.
+4. **Knockback beats damage.** Most kills come from being knocked off the map or into hazards.
+   HP is the secondary way to lose.
+   **Fists only knock people down. Big launches come from weapons.** Two jabs make the target stagger,
+   and the third hit of a quick combo knocks them over (a short slide and fall, then they get back up).
+   A punch can ring someone out only near an edge, so picking up a weapon is what wins fights.
+5. **Interactive levels** with things that move, break, fall or launch you.
+6. **Easy to learn.** You need only move, jump, attack, block, pick up/throw. Anyone in the family can play in 10 seconds.
+
+### Controls (per player, gamepad first, 2 players can share a keyboard)
+| Action | Pad | Keyboard P1 / P2 |
+|---|---|---|
+| Move / aim | Left stick | WASD / Arrows |
+| Jump (hold = higher) | A | W / Up |
+| Punch / use weapon | X | F / . |
+| Kick | B | G / / |
+| Pick up / throw | Y | R / , |
+| Block / parry | Right bumper | H / ; |
+| Special (character) | Left bumper | T / ' |
+
+Holding up or down while attacking aims high or low. A kick in the air becomes a diving kick.
+
+---
+
+## 3. The fighters
+
+All four share the same base move set (punch combo, jump-kick, block, grab/throw).
+Each has **stat tweaks + one signature special**, so picking a character matters, but none is unbeatable.
+
+| | **Kai** | **Snowball** | **Chris** | **Philas** |
+|---|---|---|---|---|
+| Who | Boy, spiky black hair, half Asian, green hoodie | Small white kitten, big blue eyes | Bald dad with a slim, average build, green sweater, jeans | Thai mom, long dark hair, purple jacket, folding fan |
+| Archetype | All-rounder / speed | Tiny trickster | Power hitter | Technical / reach |
+| Mass | 1.0 | 0.45 (flies far!) | 1.25 | 1.0 |
+| Move speed | ★★★★ | ★★★★★ | ★★½ | ★★★ |
+| Punch power | ★★★ | ★ | ★★★★★ | ★★★ |
+| Jump | Double jump, highest | Triple jump + wall-cling | Double jump (a bit lower) + ground-pound | Double jump |
+| HP | 100 | 70 | 120 | 100 |
+| Special | **Dash Kick**: a blue-streak flying kick across the screen | **Pounce**: latches onto a face and scratches. The victim's controls invert | **Dad Headbutt**: a charged bald-head charge. The shine flash blinds nearby fighters | **Muay Thai Combo**: a long-reach knee + kick, and the fan gust pushes enemies back |
+| Idle / taunt | Hair flick | Licks paw, "mrrp" | Checks phone, "back in my day" | Fans herself |
+| Hit SFX flavour | Teen yelps | Hisses and meows | Dad grunts | Scolding shout |
+
+**Small hitbox balance:** Snowball is hard to hit but gets knocked very far.
+Weapons are scaled for the kitten (she drags the bat, and the recoil from guns sends her flying, which is funny).
+
+---
+
+## 4. Weapons & pickups (suburban-themed)
+
+Weapons spawn from the sky in crates every 6–10 s (Stick Fight style). They have limited
+ammo or durability. Every weapon can also be **thrown** for damage when empty.
+
+### Melee
+| Weapon | Behaviour |
+|---|---|
+| Frying pan ✅ | Overhead swing, big launch, loud *BONK*. Later: reflects bullets |
+| Towel ✅ | A floppy rope whip: wind up, then the tip cracks. Long reach, medium launch. Always snaps the butt (target turned away: "THWAP!" + red welt) or the groin (facing: "OOF!" + stars, doubles over); the victim clutches the spot |
+| Baseball bat | Slow, huge knockback. A charged swing hits a "home run" |
+| Garden rake | Long reach. If dropped tine-side up, stepping on it smacks you in the face |
+| Pool noodle | Zero damage, massive knockback. A troll weapon |
+| Spatula (BBQ) | Flips enemies upside down, launching them upward |
+
+### Ranged
+| Weapon | Behaviour |
+|---|---|
+| Water pistol | Rapid, low damage, pushes |
+| Garden hose | Continuous push stream. You can spray people off ledges |
+| Nerf blaster | Bouncing darts |
+| Leaf blower | Cone of wind. Also launches you if aimed down (recoil jumping) |
+| Firework rocket | Slow, explosive, big ragdoll launch |
+| Snowball launcher | Freezes the target for 1 s (also a joke about the cat) |
+
+### Throwables
+| Item | Behaviour |
+|---|---|
+| Slipper ✅ | The attack button throws it. Fast, knocks the target down, then lies on the floor to pick up again |
+| Garden gnome | Heavy, bounces |
+| Water balloon | Splash area push |
+| Rubber duck | Squeaks. Does nothing but is hilarious |
+
+### Pickups (from the concept art)
+- **First-aid kit**: +40 HP
+- **Soda can**: a short speed boost (and a burp)
+
+---
+
+## 5. Levels
+
+Single-screen arenas with platforms, kill zones (fall off the screen) and one signature gimmick each.
+
+**Platform spacing rule:** every fighter has at least a double jump. A single jump rises about 80 px,
+so neighbouring platforms sit **≤ 70 px apart vertically** (one single jump). The highest spots need
+a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. That's a bonus, not a requirement.
+
+| # | Level | Gimmick |
+|---|---|---|
+| 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
+| 2 | **Backyard BBQ** | A grill that burns, a **trampoline**, and a swimming pool that slows you, with a lethal deep end |
+| 3 | **Rooftops** | Sloped roofs you slide on, a chimney, and gusts of wind that push everyone sideways |
+| 4 | **Garage** | Swinging lights, a moving garage door and a car lift platform that rises and falls |
+| 5 | **Kitchen (tiny mode)** | Everyone is tiny on a giant counter: a toaster that launches you, a hot stove and a sink |
+
+Each level also has **destructible props** (fences, crates) and **physics props** (bins, balls) to make the chaos more emergent.
+
+---
+
+## 6. Technical architecture (Godot 4.3+, GDScript)
+
+### 6.1 Active ragdoll fighter: the biggest technical risk, so prototype it first
+Each fighter is built from **segmented pixel-art parts** (cut-out style):
+
+```
+Fighter (Node2D)
+├── Torso        RigidBody2D  (the "root" body, input forces applied here)
+├── Head         RigidBody2D  ─ PinJoint2D → Torso
+├── UpperArm_L/R RigidBody2D  ─ PinJoint2D → Torso
+├── LowerArm_L/R RigidBody2D  ─ PinJoint2D → UpperArm
+├── UpperLeg_L/R RigidBody2D  ─ PinJoint2D → Torso
+├── LowerLeg_L/R RigidBody2D  ─ PinJoint2D → UpperLeg
+├── HandSlot     Marker2D     (weapon attaches here)
+├── GroundRay    RayCast2D
+└── FighterController (script)
+```
+
+- **Standing up:** each frame, apply a PD-controlled torque to every limb toward
+  the target angle from a lightweight "pose" (idle / run cycle / punch / jump).
+  That's the active ragdoll: limbs *try* to follow the animation but get pushed around by physics.
+- **Balance:** keep the torso upright with a strong torque + extra upward force while grounded.
+- **Stiffness value (0–1):** high while in control, then drops to 0 when stunned or KO'd so the body goes limp.
+  It recovers after a stun timer.
+- **Movement:** apply horizontal forces/velocity to the torso, and do jumps as impulses.
+- **Hits:** apply an impulse at the contact limb, with damage based on relative velocity + weapon stats.
+- **Collision layers:** a fighter's own limbs don't collide with each other.
+  Fighters collide with the world, other fighters and weapons.
+- **Snowball** uses the same system with a quadruped rig (4 legs, tail as a 2-segment chain).
+
+*Fallback, if active ragdoll feels too uncontrollable:* use a hybrid. A CharacterBody2D
+with animated sprites while in control, which swaps to a full ragdoll on big hits or KO
+and back again on recovery. Decide by the end of Milestone 0.
+
+### 6.2 Project structure
+```
+fam-fight/
+├── project.godot
+├── assets/
+│   ├── sprites/{fighters,weapons,levels,ui,vfx}/
+│   ├── audio/{sfx,music,voices}/
+│   └── fonts/
+├── scenes/
+│   ├── main/            Main.tscn (boot, scene switching)
+│   ├── menus/           Title, CharacterSelect, Results, Settings
+│   ├── fighters/        Fighter.tscn (base), Kai/Snowball/Chris/Philas.tscn (inherited)
+│   ├── weapons/         Weapon.tscn (base) + one scene per weapon
+│   ├── pickups/
+│   ├── levels/          Level.tscn (base) + one per arena
+│   └── ui/              HUD, PlayerCard
+├── scripts/
+│   ├── autoload/        Game.gd (match state), InputManager.gd, Audio.gd
+│   ├── fighter/         Fighter.gd, RagdollPose.gd, FighterStats.gd (Resource)
+│   ├── weapons/         Weapon.gd, MeleeWeapon.gd, RangedWeapon.gd, Throwable.gd
+│   └── levels/          Level.gd, WeaponSpawner.gd, hazards/*
+└── data/
+    ├── fighters/*.tres  (FighterStats resources: mass, speed, hp, special…)
+    └── weapons/*.tres   (WeaponData: damage, knockback, ammo, fire rate…)
+```
+
+### 6.3 Key systems
+| System | Notes |
+|---|---|
+| **InputManager** (autoload) | Maps devices to players: join by pressing A on any pad. Supports 2 keyboard players. Creates per-player actions at runtime (`p1_jump`, …) |
+| **Game** (autoload) | Match state machine: `CharacterSelect → RoundStart (3-2-1) → Fighting → RoundEnd (slow-mo on last KO) → next round / Results` |
+| **Data-driven stats** | `FighterStats` and `WeaponData` as `Resource`s, so balance can be tuned in the inspector without code |
+| **WeaponSpawner** | Weighted random crates dropped from spawn points, with a max of N weapons on the map |
+| **Camera** | Camera2D that tracks the bounding box of living fighters, with clamped zoom and screen shake on big hits |
+| **Juice** | Hit-stop (40–80 ms freeze), screen shake, impact sprites, dust particles, slow-mo final KO, and character voice barks |
+| **AI bots** (later) | A simple state machine (seek weapon → approach → attack → avoid edges), so you can play with fewer than 4 humans |
+| **Online** (stretch) | Physics ragdolls are hard to sync, so start local-only and consider Steam Remote Play Together instead of netcode |
+
+---
+
+## 7. Platforms: PC + Steam Deck
+
+| | PC (Windows) | Steam Deck |
+|---|---|---|
+| Export | Windows Desktop (x86_64) | **Native Linux export** (x86_64). The Windows build via Proton works as a fallback |
+| Resolution | Native: 1080p, 1440p, 4K (rendered sharp at any size) | 1280×800 (×2, letterboxed) |
+| Input | Gamepads + 2-player shared keyboard | Built-in controls = P1, plus extra pads over Bluetooth/USB for P2–P4 |
+| Performance target | 60 fps | **Locked 60 fps on battery**. Cap ragdoll limbs and active particles, and test on real hardware early (from M2) |
+
+Steam Deck checklist ("Deck Verified"-style):
+- Every menu works with a gamepad only. The keyboard and mouse are never required.
+- Button prompts show Xbox/Steam Deck glyphs, not keyboard keys, when a pad is in use.
+- HUD and menu text is readable on a 7" screen (minimum ~8 px font at base resolution).
+- The game pauses on suspend/resume and when a controller disconnects.
+- Default to fullscreen, with no launcher.
+
+Development happens on the Mac, but the Mac is not a release target.
+
+---
+
+## 8. Milestones
+
+| # | Milestone | Done when… |
+|---|---|---|
+| **M0** | **Ragdoll prototype** ✅ first pass | One grey-box fighter walks, jumps, punches and falls over in a funny way. *Decide active vs. hybrid ragdoll.* (Built: active ragdoll, test arena, 2–4 players, round loop, hit-stop, camera. Needs a hands-on feel test.) |
+| M1–M3 (partly) | Combat + first weapons ✅ in progress | Punch combo, kick, pick up / throw, sky-drop spawner, frying pan, slipper, towel |
+| M1 | Combat core | 2 players on one keyboard can punch, block and knock each other off a test level. HP + KO work |
+| M2 | Round loop | 4-player gamepad join, round start/end, scoring, instant restart, basic HUD |
+| M3 | Weapons v1 | Sky crate spawner, pick up/throw, frying pan + bat + water pistol + gnome |
+| M4 | The family | All 4 fighters with stats + specials, placeholder art |
+| M5 | Suburb Street 🟡 art first pass | The first real level in pixel art from the concept, with parallax and the car hazard. (Built: procedural pixel-style art drawn in code: a 4-layer parallax suburb, a bridge with a truss, house balconies, a tree-swing plank. The car hazard is still to do.) |
+| M6 | Art & juice pass 🟡 first pass | Final fighter sprites + portraits, VFX bursts, SFX, music, hit-stop, screen shake. (Built: cartoon cut-out fighters in their concept outfits, drawn per body part in code; portraits; HUD player cards; per-character impact bursts, dust, launch streaks, KO blasts; ROUND / FIGHT! / WINS banners. Juice pass 2: synthesized SFX + chiptune music (`Audio` autoload), hit sparks, comic words (POW!/BONK!/K.O.!), swing trails, landing shockwaves, double-jump rings, dizzy stars, facial expressions (blink/shout/hurt/KO), screen flash + zoom punch, confetti, weapon glints, birds/leaves/butterflies, vignette. Voices are formant-synth placeholders.) |
+| M7 | Content | The remaining weapons, levels 2–5 and pickups |
+| M8 | Menus & polish ✅ character select (placeholder portraits) + controls screen | Title screen (FAM FIGHT logo), character select with portraits, settings, results screen with silly awards ("Most falls", "Duck enthusiast") |
+| M9 | Bots & release | AI bots, a balance pass with the family, Windows + Linux exports, Steam Deck verification |
+
+**First playable target:** M0–M3. That's enough to have the family test whether the core floppy brawl is fun before investing in art.
+
+---
+
+## 9. Open questions
+1. Active ragdoll vs. hybrid, to be decided after the M0 prototype.
+2. Win condition: last-one-standing only, or also stock/lives modes?
+3. Friendly fire / team mode (Kids vs. Parents 2v2 would be a fun mode)?
+4. Art style + pipeline: pixel art (hand-pixel the cut-out limbs in Aseprite) or the cartoon fallback (vector cut-outs)? Decide at M4.
+
+---
+
+## 10. Art tooling
+All art is currently drawn in code (`scripts/art/suburb_art.gd` helpers, `_paint_*` functions in `fighter.gd`,
+`FighterPortrait`), so there are no image assets yet. Fighter looks (hair, outfit, colours, VFX colour) are in the
+`Look` group of each `data/fighters/*.tres`.
+To check the art without playing, render screenshots (needs a window, not `--headless`):
+```
+godot --path . --script res://scripts/debug/screenshot.gd -- arena out 2.5 four   # 4-player overview
+godot --path . --script res://scripts/debug/screenshot.gd -- arena out 4.6 ko     # pan KO, frames out_00..29.png
+godot --path . --script res://scripts/debug/screenshot.gd -- select out 1         # character select
+```
+
+### Audio
+All sounds and music are generated by `tools/audio/gen_audio.py` (numpy + scipy) into `assets/audio/sfx/` and
+`assets/audio/music/`. Re-run it after a tweak, then `godot --headless --path . --import`. Variants (`punch_1`, `punch_2`, …)
+are grouped under one name, and the `Audio` autoload picks one at random with slight pitch jitter:
+`Audio.play("ui_move")`, `Audio.play_at("bonk", pos)`, `Audio.voice("kai", pos, launched)`, `Audio.play_music("fight")`.
+To swap in recorded sounds, drop a WAV/OGG with the same name in `assets/audio/sfx/`.

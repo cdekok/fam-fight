@@ -1,0 +1,737 @@
+#!/usr/bin/env python3
+"""Generates every sound effect and music loop for Fam Fight from code (no samples).
+
+    python3 tools/audio/gen_audio.py
+
+Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
+sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
+Sounds with variants are named <name>_1.wav, <name>_2.wav ...; the Audio autoload picks one at random.
+Needs numpy + scipy.
+"""
+import os
+import wave
+
+import numpy as np
+from scipy import signal
+
+SR = 44100
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SFX_DIR = os.path.join(ROOT, "assets", "audio", "sfx")
+MUSIC_DIR = os.path.join(ROOT, "assets", "audio", "music")
+rng = np.random.default_rng(7)
+
+
+# --- Building blocks ----------------------------------------------------------
+
+def secs(d):
+    return np.arange(int(SR * d)) / SR
+
+
+def noise(d):
+    return rng.uniform(-1, 1, int(SR * d))
+
+
+def env(d, attack=0.002, decay=0.1, curve=1.0):
+    """Fast attack, exponential decay (decay = time to fall to ~5%)."""
+    t = secs(d)
+    a = np.clip(t / max(attack, 1e-5), 0, 1)
+    return a * np.exp(-3.0 * np.maximum(t - attack, 0) / decay) ** curve
+
+
+def fade_tail(x, d=0.01):
+    n = min(len(x), int(SR * d))
+    x[-n:] *= np.linspace(1, 0, n)
+    return x
+
+
+def _sos(kind, fc, order=2):
+    if kind == "band":
+        lo, hi = fc
+        return signal.butter(order, [max(lo, 20), min(hi, SR / 2 - 100)], "bandpass", fs=SR, output="sos")
+    return signal.butter(order, min(fc, SR / 2 - 100), kind, fs=SR, output="sos")
+
+
+def lp(x, fc, order=2):
+    return signal.sosfilt(_sos("low", fc, order), x)
+
+
+def hp(x, fc, order=2):
+    return signal.sosfilt(_sos("high", fc, order), x)
+
+
+def bp(x, lo, hi, order=2):
+    return signal.sosfilt(_sos("band", (lo, hi), order), x)
+
+
+def sweep_lp(x, f0, f1, steps=48):
+    """A low-pass whose cutoff glides from f0 to f1 (block-wise, filter state carried over)."""
+    out = np.zeros_like(x)
+    edges = np.linspace(0, len(x), steps + 1).astype(int)
+    zi = None
+    for i in range(steps):
+        fc = f0 * (f1 / f0) ** (i / max(steps - 1, 1))
+        sos = _sos("low", fc, 2)
+        if zi is None:
+            zi = np.zeros((sos.shape[0], 2))
+        out[edges[i]:edges[i + 1]], zi = signal.sosfilt(sos, x[edges[i]:edges[i + 1]], zi=zi)
+    return out
+
+
+def sweep_bp(x, f0, f1, width=0.6, steps=48):
+    out = np.zeros_like(x)
+    edges = np.linspace(0, len(x), steps + 1).astype(int)
+    zi = None
+    for i in range(steps):
+        fc = f0 * (f1 / f0) ** (i / max(steps - 1, 1))
+        sos = _sos("band", (fc * (1 - width / 2), fc * (1 + width / 2)), 1)
+        if zi is None:
+            zi = np.zeros((sos.shape[0], 2))
+        out[edges[i]:edges[i + 1]], zi = signal.sosfilt(sos, x[edges[i]:edges[i + 1]], zi=zi)
+    return out
+
+
+def phase_of(freq):
+    """freq: array of Hz per sample -> phase in cycles."""
+    return np.cumsum(freq) / SR
+
+
+def glide(f0, f1, d, curve="exp"):
+    t = np.linspace(0, 1, int(SR * d))
+    if curve == "exp":
+        return f0 * (f1 / f0) ** t
+    return f0 + (f1 - f0) * t
+
+
+def sine(freq):
+    return np.sin(2 * np.pi * phase_of(freq))
+
+
+def square(freq, duty=0.5):
+    return np.where((phase_of(freq) % 1.0) < duty, 1.0, -1.0)
+
+
+def saw(freq):
+    return 2.0 * (phase_of(freq) % 1.0) - 1.0
+
+
+def tri(freq):
+    p = phase_of(freq) % 1.0
+    return 4.0 * np.abs(p - 0.5) - 1.0
+
+
+def const(f, d):
+    return np.full(int(SR * d), float(f))
+
+
+def mix(*parts):
+    n = max(len(p) for p in parts)
+    out = np.zeros(n)
+    for p in parts:
+        out[:len(p)] += p
+    return out
+
+
+def place(out, x, at):
+    i = int(at * SR)
+    if i >= len(out):
+        return
+    n = min(len(x), len(out) - i)
+    out[i:i + n] += x[:n]
+
+
+def soft_clip(x, drive=1.0):
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def reverb(x, size=0.25, wet=0.25, tail=0.6):
+    """A cheap room: a few feedback combs into all-passes."""
+    out_len = len(x) + int(SR * tail)
+    dry = np.zeros(out_len)
+    dry[:len(x)] = x
+    wet_sig = np.zeros(out_len)
+    for delay_ms, gain in [(29.7, 0.77), (37.1, 0.75), (41.1, 0.73), (43.7, 0.71)]:
+        d = int(SR * delay_ms / 1000 * (0.6 + size))
+        b = np.zeros(d + 1)
+        b[0] = 1
+        a = np.zeros(d + 1)
+        a[0] = 1
+        a[d] = -gain * (0.7 + 0.3 * size)
+        wet_sig += signal.lfilter(b, a, dry)
+    for delay_ms in [5.0, 1.7]:
+        d = int(SR * delay_ms / 1000)
+        g = 0.7
+        b = np.zeros(d + 1)
+        b[0] = -g
+        b[d] = 1
+        a = np.zeros(d + 1)
+        a[0] = 1
+        a[d] = -g
+        wet_sig = signal.lfilter(b, a, wet_sig)
+    wet_sig = lp(wet_sig, 5000)
+    return dry + wet_sig * wet / 4.0
+
+
+def norm(x, peak=0.9):
+    m = np.max(np.abs(x))
+    return x * (peak / m) if m > 0 else x
+
+
+def save(path, x, peak=0.9):
+    x = norm(np.asarray(x, dtype=float), peak)
+    fade_tail(x, 0.005)
+    data = (np.clip(x, -1, 1) * 32767).astype("<i2")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(data.tobytes())
+
+
+def sfx(name, x, peak=0.9):
+    save(os.path.join(SFX_DIR, name + ".wav"), x, peak)
+
+
+def midi_hz(m):
+    return 440.0 * 2 ** ((m - 69) / 12.0)
+
+
+# --- Impacts ------------------------------------------------------------------
+
+def thump(f0, f1, d, decay):
+    return sine(glide(f0, f1, d)) * env(d, 0.001, decay)
+
+
+def punch(variant):
+    d = 0.22
+    body = thump(170 + variant * 15, 55, d, 0.09)
+    smack = bp(noise(d), 900, 4200) * env(d, 0.0005, 0.025)
+    crunch = lp(noise(d), 1800) * env(d, 0.001, 0.06)
+    return soft_clip(mix(body * 1.0, smack * 0.9, crunch * 0.5), 2.0)
+
+
+def punch_heavy(variant):
+    d = 0.5
+    body = thump(140 + variant * 10, 38, d, 0.22)
+    sub = thump(70, 32, d, 0.3)
+    smack = bp(noise(d), 700, 5000) * env(d, 0.0005, 0.04)
+    crunch = lp(noise(d), 2500) * env(d, 0.001, 0.12)
+    x = soft_clip(mix(body, sub * 0.7, smack, crunch * 0.6), 3.0)
+    return reverb(x, 0.3, 0.25, 0.4)
+
+
+def kick_hit(variant):
+    d = 0.3
+    body = thump(120 + variant * 12, 45, d, 0.13)
+    slap = bp(noise(d), 1000, 3500) * env(d, 0.0005, 0.03)
+    flesh = bp(noise(d), 300, 1400) * env(d, 0.001, 0.07)
+    return lp(soft_clip(mix(body * 1.2, slap * 0.45, flesh * 0.6), 2.2), 6000)
+
+
+def whoosh(d, f0, f1, variant=0):
+    n = noise(d)
+    x = sweep_bp(n, f0 * (1 + variant * 0.07), f1 * (1 + variant * 0.07), 0.9)
+    t = np.linspace(0, 1, len(x))
+    shape = np.sin(np.pi * np.clip(t * 1.1, 0, 1)) ** 1.5
+    return x * shape
+
+
+def bonk():
+    """A frying pan to the face: a ringing metal plate with inharmonic partials over a thump."""
+    d = 1.3
+    t = secs(d)
+    partials = [(310, 1.0, 0.6), (742, 0.6, 0.45), (1195, 0.45, 0.35), (1730, 0.35, 0.25),
+                (2390, 0.25, 0.18), (3120, 0.15, 0.12)]
+    ring = np.zeros(len(t))
+    for f, amp, dec in partials:
+        wob = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t)
+        ring += amp * np.sin(2 * np.pi * f * wob * t) * env(d, 0.0008, dec * 2.2)
+    hit = thump(220, 60, d, 0.08)
+    clang = hp(noise(d), 2000) * env(d, 0.0003, 0.03)
+    x = mix(ring * 0.9, hit * 0.8, clang * 0.5)
+    return reverb(soft_clip(x, 1.5), 0.4, 0.3, 0.5)
+
+
+def crack():
+    """A towel whip-crack: a razor-short broadband snap and a slap on skin."""
+    d = 0.35
+    snap = hp(noise(d), 2500) * env(d, 0.0002, 0.012)
+    pop = np.zeros(int(SR * d))
+    pop[0:40] = np.linspace(1, -1, 40)
+    slap = bp(noise(d), 600, 3500) * env(d, 0.0005, 0.05)
+    body = thump(260, 120, d, 0.05)
+    return reverb(soft_clip(mix(snap * 1.3, pop * 0.8, slap * 0.8, body * 0.5), 2.5), 0.15, 0.2, 0.3)
+
+
+def slap(variant):
+    d = 0.25
+    s = bp(noise(d), 700 + variant * 120, 4500) * env(d, 0.0004, 0.04)
+    body = thump(200 + variant * 20, 90, d, 0.05)
+    return soft_clip(mix(s, body * 0.6), 2.0)
+
+
+def ko_boom():
+    """A fighter blasting off-screen: a deep boom, a crackling explosion and a shimmer of sparkles."""
+    d = 2.0
+    boom = thump(90, 28, d, 0.7)
+    blast = sweep_lp(noise(d), 6000, 150) * env(d, 0.002, 0.6)
+    crackle = np.zeros(int(SR * d))
+    for _ in range(40):
+        at = rng.uniform(0.02, 0.6)
+        pop = hp(noise(0.01), 1500) * env(0.01, 0.0002, 0.004) * rng.uniform(0.2, 0.6)
+        place(crackle, pop, at)
+    sparkle = np.zeros(int(SR * d))
+    for i in range(14):
+        f = rng.uniform(2200, 4200)
+        tone = sine(const(f, 0.25)) * env(0.25, 0.002, 0.12)
+        place(sparkle, tone * 0.12, 0.08 + i * 0.045)
+    x = mix(boom * 1.0, blast * 0.8, crackle * 0.6, sparkle)
+    return reverb(soft_clip(x, 2.0), 0.6, 0.4, 0.8)
+
+
+def thud(d, f0, decay, noise_amt=0.5, lpf=900):
+    body = thump(f0, f0 * 0.45, d, decay)
+    dirt = lp(noise(d), lpf) * env(d, 0.001, decay * 0.8)
+    return mix(body, dirt * noise_amt)
+
+
+def wood_clunk(variant):
+    """A weapon hitting the ground: a hollow wooden knock."""
+    d = 0.3
+    t = secs(d)
+    f = 380 + variant * 60
+    knock = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.76 * t)) * env(d, 0.0005, 0.06)
+    click = bp(noise(d), 1500, 4000) * env(d, 0.0003, 0.008)
+    return lp(mix(knock, click * 0.25, thud(d, 120, 0.05, 0.3) * 0.6), 5000)
+
+
+def metal_clatter():
+    d = 0.6
+    x = np.zeros(int(SR * d))
+    for i, at in enumerate([0.0, 0.11, 0.19, 0.24]):
+        t = secs(0.4)
+        amp = 1.0 / (1 + i * 0.8)
+        ring = sum(np.sin(2 * np.pi * f * t) * a for f, a in [(520, 1), (1310, 0.5), (2210, 0.3)])
+        place(x, ring * env(0.4, 0.0005, 0.12) * amp, at)
+    return reverb(x, 0.2, 0.2, 0.3)
+
+
+# --- Movement -----------------------------------------------------------------
+
+def jump(variant):
+    d = 0.2
+    puff = whoosh(d, 500, 1600, variant) * 0.7
+    tone = square(glide(260 + variant * 30, 520 + variant * 40, d), 0.25) * env(d, 0.003, 0.09)
+    return mix(puff, lp(tone, 2500) * 0.25)
+
+
+def double_jump():
+    d = 0.25
+    puff = whoosh(d, 900, 3200) * 0.6
+    tone = square(glide(420, 980, d), 0.25) * env(d, 0.003, 0.1)
+    return mix(puff, lp(tone, 3000) * 0.25)
+
+
+def land(heavy):
+    d = 0.35 if heavy else 0.18
+    x = thud(d, 95 if heavy else 130, 0.14 if heavy else 0.05, 0.8, 700 if heavy else 1200)
+    if heavy:
+        x = mix(x, lp(noise(d), 500) * env(d, 0.005, 0.2) * 0.6)
+    return x
+
+
+def footstep(variant):
+    d = 0.08
+    return mix(thud(d, 150 + variant * 25, 0.02, 0.6, 1600))
+
+
+def throw(variant):
+    return whoosh(0.3, 700, 2600, variant)
+
+
+# --- Pickups / weapons ----------------------------------------------------------
+
+def blip_seq(notes, step, wave="square", duty=0.25, decay=0.08, tail=0.15):
+    d = step * len(notes) + tail
+    out = np.zeros(int(SR * d))
+    for i, m in enumerate(notes):
+        if m is None:
+            continue
+        nd = step + tail
+        f = const(midi_hz(m), nd)
+        osc = square(f, duty) if wave == "square" else (tri(f) if wave == "tri" else sine(f))
+        place(out, osc * env(nd, 0.002, decay), i * step)
+    return lp(out, 6000)
+
+
+def pickup():
+    return blip_seq([72, 79, 84], 0.05, decay=0.06)
+
+
+def weapon_fall():
+    """A whistle falling from the sky as a weapon drops in."""
+    d = 0.9
+    f = glide(2400, 700, d)
+    vib = 1 + 0.01 * np.sin(2 * np.pi * 7 * secs(d))
+    tone = sine(f * vib) * np.linspace(0.3, 1, int(SR * d)) * env(d, 0.05, 1.2)
+    return mix(tone * 0.6, bp(noise(d), 1500, 3500) * 0.05)
+
+
+def pan_swing():
+    return whoosh(0.35, 250, 1100)
+
+
+def towel_swing():
+    return whoosh(0.28, 900, 3800)
+
+
+# --- Voices (formant synthesis) ------------------------------------------------
+
+VOWELS = {
+    "a": (800, 1150, 2900),
+    "e": (450, 2100, 2800),
+    "i": (300, 2300, 3000),
+    "o": (480, 850, 2600),
+    "u": (330, 750, 2400),
+    "uh": (600, 1200, 2500),
+}
+
+
+def voice(pitch, pitch_end, d, vowel_from, vowel_to, breath=0.15, rough=0.0, scale=1.0):
+    """A cartoon grunt: a buzzy glottal pulse through three formant filters gliding between vowels."""
+    n = int(SR * d)
+    t = np.linspace(0, 1, n)
+    f0 = pitch * (pitch_end / pitch) ** (t ** 0.7)
+    f0 *= 1 + 0.02 * rng.standard_normal(n).cumsum() / np.sqrt(np.arange(1, n + 1)) * 0.3
+    src = saw(f0) + 0.4 * square(f0, 0.3)
+    if rough:
+        src *= 1 + rough * np.sin(2 * np.pi * 70 * secs(d))
+    src = mix(src, noise(d) * breath)
+    va = np.array(VOWELS[vowel_from]) * scale
+    vb = np.array(VOWELS[vowel_to]) * scale
+    steps = 24
+    out = np.zeros(n)
+    edges = np.linspace(0, n, steps + 1).astype(int)
+    zis = [None, None, None]
+    for s in range(steps):
+        k = s / (steps - 1)
+        seg = src[edges[s]:edges[s + 1]]
+        acc = np.zeros(len(seg))
+        for j, (amp, bw) in enumerate([(1.0, 0.35), (0.55, 0.22), (0.3, 0.15)]):
+            fc = va[j] + (vb[j] - va[j]) * k
+            sos = _sos("band", (fc * (1 - bw / 2), fc * (1 + bw / 2)), 1)
+            if zis[j] is None:
+                zis[j] = np.zeros((sos.shape[0], 2))
+            y, zis[j] = signal.sosfilt(sos, seg, zi=zis[j])
+            acc += y * amp
+        out[edges[s]:edges[s + 1]] = acc
+    shape = np.clip(t / 0.06, 0, 1) * np.clip((1 - t) / 0.35, 0, 1) ** 1.3
+    return out * shape
+
+
+def hurt_voices():
+    # Kai: teen yelps.
+    sfx("voice_kai_1", voice(330, 420, 0.22, "a", "a", scale=1.1))
+    sfx("voice_kai_2", voice(300, 250, 0.25, "o", "u", scale=1.1))
+    sfx("voice_kai_3", voice(360, 470, 0.18, "e", "i", scale=1.1))
+    # Chris: dad grunts.
+    sfx("voice_chris_1", voice(120, 85, 0.28, "u", "u", breath=0.25, rough=0.3))
+    sfx("voice_chris_2", voice(135, 95, 0.3, "o", "uh", breath=0.25, rough=0.3))
+    sfx("voice_chris_3", voice(110, 80, 0.35, "uh", "u", breath=0.3, rough=0.4))
+    # Philas: scolding shouts.
+    sfx("voice_philas_1", voice(260, 300, 0.24, "e", "i", scale=1.15))
+    sfx("voice_philas_2", voice(280, 230, 0.26, "a", "i", scale=1.15))
+    sfx("voice_philas_3", voice(250, 320, 0.2, "o", "e", scale=1.15))
+    # Snowball (for later): meow / hiss.
+    sfx("voice_snowball_1", voice(650, 500, 0.35, "i", "u", breath=0.05, scale=1.5))
+    sfx("voice_snowball_2", hp(noise(0.4), 2500) * env(0.4, 0.02, 0.3))
+    # Big launches: a long falling "waaah".
+    sfx("voice_kai_launch", voice(420, 230, 0.6, "a", "a", scale=1.1))
+    sfx("voice_chris_launch", voice(160, 90, 0.65, "o", "a", breath=0.25, rough=0.3))
+    sfx("voice_philas_launch", voice(340, 200, 0.6, "a", "e", scale=1.15))
+    # The groin snap: a strangled squeak.
+    sfx("oof", voice(500, 900, 0.3, "i", "i", breath=0.1, scale=1.2))
+
+
+# --- UI / announcer stingers ---------------------------------------------------
+
+def bell():
+    """A boxing ring bell: two dings."""
+    d = 1.8
+    t = secs(1.5)
+    partials = [(1050, 1.0, 1.4), (2680, 0.5, 0.8), (4200, 0.25, 0.5), (5320, 0.15, 0.35)]
+    ding = sum(a * np.sin(2 * np.pi * f * t) * env(1.5, 0.0005, dec) for f, a, dec in partials)
+    ding = mix(ding, hp(noise(1.5), 4000) * env(1.5, 0.0002, 0.01) * 0.5)
+    out = np.zeros(int(SR * d))
+    place(out, ding, 0.0)
+    place(out, ding * 0.9, 0.22)
+    return reverb(out, 0.5, 0.25, 0.6)
+
+
+def chord_stab(notes, d, cutoff=2500):
+    out = np.zeros(int(SR * d))
+    for m in notes:
+        f = const(midi_hz(m), d)
+        detune = const(midi_hz(m) * 1.006, d)
+        out += saw(f) + saw(detune)
+    out = sweep_lp(out, cutoff * 2, cutoff * 0.3) * env(d, 0.005, d * 0.6)
+    return out
+
+
+def fight_stinger():
+    """'FIGHT!': a brass-ish stab with a crash."""
+    d = 1.4
+    stab = chord_stab([45, 57, 64, 69, 72, 76], d, 3000)
+    crash = hp(noise(d), 3000) * env(d, 0.001, 0.8)
+    hit = thump(150, 45, d, 0.2)
+    return reverb(soft_clip(mix(stab * 0.35, crash * 0.4, hit * 0.8), 1.6), 0.5, 0.3, 0.6)
+
+
+def round_whoosh():
+    d = 0.7
+    up = whoosh(d, 300, 4000) * 0.8
+    tone = lp(saw(glide(110, 220, d)), 1200) * env(d, 0.25, 0.5) * 0.3
+    return mix(up, tone)
+
+
+def countdown_tick():
+    return blip_seq([84], 0.08, "square", 0.5, 0.06, 0.1)
+
+
+def win_fanfare():
+    """A short chiptune victory fanfare."""
+    step = 0.11
+    lead = [72, 72, 72, 72, None, 68, None, 70, None, 72, None, 70, 72, None, None, None]
+    bass = [48, None, 48, None, 44, None, 44, None, 46, None, 46, None, 48, None, None, None]
+    d = step * len(lead) + 1.0
+    out = np.zeros(int(SR * d))
+    for i, m in enumerate(lead):
+        if m is None:
+            continue
+        hold = step * (4 if i == 12 else 1.0)
+        f = const(midi_hz(m), hold + 0.25)
+        vib = 1 + 0.008 * np.sin(2 * np.pi * 6 * secs(hold + 0.25)) * (i == 12)
+        place(out, square(f * vib, 0.25) * env(hold + 0.25, 0.003, hold + 0.1) * 0.5, i * step)
+        place(out, square(f * 1.5 * vib, 0.125) * env(hold + 0.25, 0.003, hold + 0.1) * 0.15, i * step)
+    for i, m in enumerate(bass):
+        if m is None:
+            continue
+        f = const(midi_hz(m), step * 2)
+        place(out, tri(f) * env(step * 2, 0.003, step * 2) * 0.7, i * step)
+    place(out, hp(noise(1.2), 3000) * env(1.2, 0.001, 0.8) * 0.25, step * 12)
+    return reverb(lp(out, 7000), 0.4, 0.3, 0.6)
+
+
+def draw_jingle():
+    step = 0.16
+    return reverb(blip_seq([67, 66, 65, 64], step, "square", 0.5, 0.25, 0.4), 0.4, 0.3, 0.5)
+
+
+def ui_move():
+    return blip_seq([79], 0.04, "square", 0.25, 0.03, 0.05)
+
+
+def ui_confirm():
+    return blip_seq([72, 76, 79, 84], 0.045, "square", 0.25, 0.08, 0.15)
+
+
+def ui_back():
+    return blip_seq([72, 65], 0.06, "square", 0.25, 0.06, 0.1)
+
+
+def ui_join():
+    return blip_seq([67, 72], 0.06, "square", 0.5, 0.08, 0.15)
+
+
+def ui_start():
+    return reverb(mix(blip_seq([60, 64, 67, 72, 76, 79, 84], 0.04, "square", 0.25, 0.1, 0.3),
+                      chord_stab([48, 60, 64, 67], 1.0, 2500) * 0.15), 0.4, 0.3, 0.5)
+
+
+def sparkle():
+    d = 0.6
+    out = np.zeros(int(SR * d))
+    for i in range(6):
+        f = midi_hz(88 + [0, 4, 7, 12, 7, 12][i])
+        place(out, sine(const(f, 0.2)) * env(0.2, 0.001, 0.1) * 0.5, i * 0.04)
+    return reverb(out, 0.3, 0.3, 0.4)
+
+
+def dizzy():
+    """Birdies tweeting round the head of a stunned fighter."""
+    d = 0.8
+    out = np.zeros(int(SR * d))
+    for i in range(4):
+        f = glide(2600, 3400, 0.08) if i % 2 == 0 else glide(3200, 2500, 0.08)
+        place(out, sine(f) * env(0.08, 0.005, 0.06) * 0.6, i * 0.17)
+    return out
+
+
+# --- Music ----------------------------------------------------------------------
+
+def render_song(bpm, bars, chords, lead, kit, bass_style, arp_vol, lead_vol, swing=0.0, lead_wave=0.25):
+    """chords: list of (root midi, [intervals]) per bar. lead: list per bar of (step16, len16, midi)."""
+    s16 = 60.0 / bpm / 4
+    bar_len = s16 * 16
+    total = bar_len * bars
+    tail = 1.5
+    out = np.zeros(int(SR * (total + tail)))
+
+    def at(bar, step):
+        sw = swing * s16 if step % 2 == 1 else 0.0
+        return bar * bar_len + step * s16 + sw
+
+    for bar in range(bars):
+        root, ints = chords[bar % len(chords)]
+        # Bass (triangle, octave bounce).
+        for step in range(0, 16, 2):
+            if bass_style == "bounce":
+                m = root - 12 + (12 if step % 4 == 2 else 0)
+                nd = s16 * 1.8
+            else:  # "walk": quarter notes through the chord
+                if step % 4:
+                    continue
+                m = root - 12 + [0, ints[1], ints[2], ints[1]][step // 4]
+                nd = s16 * 3.5
+            f = const(midi_hz(m), nd)
+            place(out, (tri(f) * 0.8 + square(f, 0.5) * 0.08) * env(nd, 0.003, nd * 1.2) * 0.55, at(bar, step))
+        # Arpeggio (thin square), sixteenths up the chord.
+        if arp_vol > 0:
+            pattern = [0, 1, 2, 3, 2, 1] * 3
+            for step in range(16):
+                idx = pattern[step] % len(ints)
+                m = root + 12 + ints[idx] + (12 if pattern[step] == 3 else 0)
+                nd = s16 * 0.9
+                f = const(midi_hz(m), nd)
+                place(out, square(f, 0.125) * env(nd, 0.002, nd * 0.7) * arp_vol, at(bar, step))
+        # Drums.
+        for step in range(16):
+            if step in kit.get("kick", []):
+                k = sine(glide(150, 45, 0.18)) * env(0.18, 0.001, 0.12)
+                place(out, k * 0.9, at(bar, step))
+            if step in kit.get("snare", []):
+                d = 0.18
+                sn = mix(bp(noise(d), 1200, 7000) * env(d, 0.001, 0.08), sine(glide(240, 160, d)) * env(d, 0.001, 0.05) * 0.6)
+                place(out, sn * 0.45, at(bar, step))
+            if step in kit.get("hat", []):
+                h = hp(noise(0.05), 7000) * env(0.05, 0.0005, 0.02)
+                place(out, h * (0.11 if step % 4 == 2 else 0.06), at(bar, step))
+            if step in kit.get("open", []):
+                h = hp(noise(0.2), 6000) * env(0.2, 0.001, 0.12)
+                place(out, h * 0.08, at(bar, step))
+        if bar % 8 == 0 and kit.get("crash", False):
+            place(out, hp(noise(1.2), 4000) * env(1.2, 0.001, 0.9) * 0.18, at(bar, 0))
+        # Lead.
+        for step, length, m in lead[bar % len(lead)]:
+            nd = s16 * length
+            t = secs(nd + 0.05)
+            vib = 1 + 0.006 * np.sin(2 * np.pi * 5.5 * t) * np.clip((t - 0.12) / 0.1, 0, 1)
+            f = const(midi_hz(m), nd + 0.05) * vib
+            osc = square(f, lead_wave) * 0.7 + square(f * 1.003, 0.5) * 0.3
+            e = env(nd + 0.05, 0.004, max(nd * 1.5, 0.12))
+            e[int(SR * nd):] *= np.linspace(1, 0, len(e) - int(SR * nd))
+            place(out, lp(osc, 4500) * e * lead_vol, at(bar, step))
+    out = lp(reverb(out, 0.5, 0.18, 0.0), 7500)
+    # Fold the tail back onto the start so the loop is seamless.
+    n = int(SR * total)
+    looped = out[:n].copy()
+    rest = out[n:]
+    looped[:len(rest)] += rest
+    return soft_clip(looped * 1.2, 1.2)
+
+
+AM, F, C, G, E, EM, DM = (57, [0, 3, 7, 12]), (53, [0, 4, 7, 12]), (48, [0, 4, 7, 12]), (55, [0, 4, 7, 12]), \
+    (52, [0, 4, 7, 12]), (52, [0, 3, 7, 12]), (50, [0, 3, 7, 12])
+
+FIGHT_LEAD = [
+    [(0, 2, 76), (2, 2, 72), (4, 2, 69), (6, 1, 72), (7, 1, 74), (8, 4, 76), (12, 2, 79), (14, 2, 76)],
+    [(0, 3, 77), (3, 3, 76), (6, 2, 72), (8, 4, 69), (12, 4, 72)],
+    [(0, 2, 79), (2, 2, 76), (4, 2, 72), (6, 2, 76), (8, 3, 79), (11, 3, 81), (14, 2, 79)],
+    [(0, 6, 74), (6, 2, 71), (8, 4, 67), (12, 2, 71), (14, 2, 74)],
+    [(0, 2, 76), (2, 2, 72), (4, 2, 69), (6, 1, 72), (7, 1, 74), (8, 4, 76), (12, 2, 79), (14, 2, 76)],
+    [(0, 2, 77), (2, 2, 81), (4, 2, 84), (6, 2, 81), (8, 4, 77), (12, 4, 76)],
+    [(0, 3, 74), (3, 3, 76), (6, 2, 79), (8, 4, 83), (12, 4, 79)],
+    [(0, 4, 80), (4, 4, 76), (8, 4, 71), (12, 4, 68)],
+    [(0, 2, 72), (2, 2, 77), (4, 2, 81), (6, 2, 77), (8, 2, 72), (10, 2, 77), (12, 4, 81)],
+    [(0, 2, 74), (2, 2, 79), (4, 2, 83), (6, 2, 79), (8, 2, 74), (10, 2, 79), (12, 4, 83)],
+    [(0, 2, 76), (2, 2, 79), (4, 2, 83), (6, 2, 79), (8, 4, 88), (12, 4, 86)],
+    [(0, 6, 84), (6, 2, 83), (8, 4, 81), (12, 4, 76)],
+    [(0, 2, 81), (2, 2, 79), (4, 2, 77), (6, 2, 76), (8, 4, 77), (12, 4, 72)],
+    [(0, 2, 79), (2, 2, 77), (4, 2, 76), (6, 2, 74), (8, 4, 76), (12, 4, 71)],
+    [(0, 4, 72), (4, 4, 76), (8, 4, 79), (12, 4, 84)],
+    [(0, 2, 83), (2, 2, 80), (4, 2, 76), (6, 2, 71), (8, 8, 68)],
+]
+FIGHT_CHORDS = [AM, F, C, G, AM, F, G, E, F, G, EM, AM, F, G, C, (52, [0, 4, 7, 12])]
+
+MENU_LEAD = [
+    [(0, 6, 76), (6, 2, 74), (8, 8, 72)],
+    [(0, 4, 72), (4, 4, 69), (8, 8, 76)],
+    [(0, 6, 77), (6, 2, 76), (8, 4, 74), (12, 4, 72)],
+    [(0, 12, 74), (12, 4, 71)],
+    [(0, 4, 79), (4, 4, 76), (8, 8, 72)],
+    [(0, 4, 72), (4, 4, 76), (8, 8, 81)],
+    [(0, 6, 77), (6, 2, 76), (8, 4, 74), (12, 4, 77)],
+    [(0, 16, 79)],
+]
+MENU_CHORDS = [C, AM, F, G, C, AM, DM, G]
+
+
+def music():
+    fight = render_song(
+        150, 16, FIGHT_CHORDS, FIGHT_LEAD,
+        {"kick": [0, 6, 8, 10], "snare": [4, 12], "hat": [0, 2, 4, 6, 8, 10, 12, 14], "open": [14], "crash": True},
+        "bounce", 0.05, 0.28)
+    save(os.path.join(MUSIC_DIR, "fight_theme.wav"), fight, 0.8)
+    menu = render_song(
+        104, 8, MENU_CHORDS, MENU_LEAD,
+        {"kick": [0, 10], "snare": [4, 12], "hat": [0, 2, 4, 6, 8, 10, 12, 14]},
+        "walk", 0.06, 0.2, swing=0.25, lead_wave=0.5)
+    save(os.path.join(MUSIC_DIR, "menu_theme.wav"), menu, 0.7)
+
+
+# --- Main -------------------------------------------------------------------------
+
+def main():
+    for i in range(1, 4):
+        sfx(f"punch_{i}", punch(i))
+        sfx(f"kick_{i}", kick_hit(i))
+        sfx(f"whoosh_{i}", whoosh(0.16, 600, 2400, i), 0.6)
+        sfx(f"jump_{i}", jump(i), 0.6)
+        sfx(f"slap_{i}", slap(i))
+        sfx(f"step_{i}", footstep(i), 0.5)
+        sfx(f"throw_{i}", throw(i), 0.7)
+        sfx(f"clunk_{i}", wood_clunk(i), 0.7)
+    for i in range(1, 3):
+        sfx(f"punch_heavy_{i}", punch_heavy(i))
+    sfx("whoosh_big", whoosh(0.3, 300, 1500), 0.7)
+    sfx("double_jump", double_jump(), 0.6)
+    sfx("land", land(False), 0.6)
+    sfx("land_heavy", land(True), 0.85)
+    sfx("bonk", bonk())
+    sfx("crack", crack())
+    sfx("ko", ko_boom(), 0.95)
+    sfx("pickup", pickup(), 0.6)
+    sfx("weapon_fall", weapon_fall(), 0.5)
+    sfx("clatter", metal_clatter(), 0.6)
+    sfx("pan_swing", pan_swing(), 0.7)
+    sfx("towel_swing", towel_swing(), 0.6)
+    sfx("bell", bell(), 0.8)
+    sfx("fight", fight_stinger(), 0.9)
+    sfx("round", round_whoosh(), 0.7)
+    sfx("tick", countdown_tick(), 0.5)
+    sfx("win", win_fanfare(), 0.85)
+    sfx("draw", draw_jingle(), 0.7)
+    sfx("ui_move", ui_move(), 0.45)
+    sfx("ui_confirm", ui_confirm(), 0.55)
+    sfx("ui_back", ui_back(), 0.5)
+    sfx("ui_join", ui_join(), 0.55)
+    sfx("ui_start", ui_start(), 0.75)
+    sfx("sparkle", sparkle(), 0.5)
+    sfx("dizzy", dizzy(), 0.4)
+    hurt_voices()
+    music()
+    print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
+
+
+if __name__ == "__main__":
+    main()
