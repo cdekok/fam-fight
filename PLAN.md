@@ -104,7 +104,7 @@ ammo or durability. Every weapon can also be **thrown** for damage when empty.
 | Weapon | Behaviour |
 |---|---|
 | Frying pan ✅ | Overhead swing, big launch, loud *BONK*. Later: reflects bullets |
-| Towel ✅ | A floppy rope whip: wind up, then the tip cracks. Long reach, medium launch. Always snaps the butt (target turned away: "THWAP!" + red welt) or the groin (facing: "OOF!" + stars, doubles over); the victim clutches the spot |
+| Towel ✅ | A twisted striped beach towel on a floppy rope sim (gripped in the fist, cloth stiffness, flaps when thrown). Wind up, then it unrolls along the aim and the tip cracks. Long reach, short pop. Always snaps the butt (target turned away: "THWAP!", yelping hop with legs pedalling, red welt, steam) or the groin (facing: "OOF!" + stars, doubles over knock-kneed and trembling, clenched grimace); the victim clutches the spot |
 | Baseball bat | Slow, huge knockback. A charged swing hits a "home run" |
 | Garden rake | Long reach. If dropped tine-side up, stepping on it smacks you in the face |
 | Pool noodle | Zero damage, massive knockback. A troll weapon |

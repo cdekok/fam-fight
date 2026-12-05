@@ -40,7 +40,10 @@ const OUTLINE := Color("1e1820")
 const BACK_SHADE := Color(0.72, 0.72, 0.8)   # limbs on the far side are a little darker
 const FLASH_TIME := 0.07
 const STREAK_INTERVAL := 0.03
-const STING_TIME := 0.8         # how long a fighter clutches the spot a towel snapped
+const STING_TIME := 1.0         # how long a fighter clutches the spot a towel snapped
+const STING_STUN := 0.65        # how long a towel snap takes away control
+const STING_HOP := 240.0        # upward speed of the yelp after a snap on the butt
+const STING_STIFFNESS := 0.45   # the body stays half-tense during the snap, so the reaction reads
 const WELT_TIME := 3.0          # how long the red welt on the bum stays visible
 
 @export var player_index := 0
@@ -390,8 +393,11 @@ func _apply_balance() -> void:
 	var lean := clampf(torso.linear_velocity.x / 900.0, -0.25, 0.25)
 	_drive(torso, lean, 18.0, 0.35 * stiffness)
 	if _sting_time > 0.0 and alive:
-		# Double over after a snap to the groin; arch the back after one to the butt.
-		_drive(torso, facing * (0.45 if _sting_front else -0.25), 14.0, 0.3)
+		# Double over (trembling) after a snap to the groin; arch the back after one to the butt.
+		var k := _sting_k()
+		var bend := 0.6 * minf(k * 5.0, 1.0) + 0.06 * sin(k * 70.0) if _sting_front \
+				else -0.4 * (1.0 - k) - 0.05
+		_drive(torso, facing * bend, 16.0, 0.35)
 
 
 func _move(move: float, delta: float) -> void:
@@ -514,21 +520,41 @@ func _apply_pose(delta: float) -> void:
 		_apply_sting_pose(base)
 
 
+## How far into the towel-snap reaction we are: 0 at the snap, 1 when it wears off.
+func _sting_k() -> float:
+	return clampf(1.0 - _sting_time / STING_TIME, 0.0, 1.0)
+
+
 ## Both hands clutch the spot the towel hit, even mid-launch (this drive ignores stiffness).
-## Groin: hands in front of the crotch, knees together. Butt: hands behind on the cheeks.
+## Groin: hands cupped in front of the crotch, knees knocked together and wobbling.
+## Butt: hands behind on the cheeks, rubbing, while the legs pedal in the air like a cartoon.
 func _apply_sting_pose(base: float) -> void:
-	var arm := Vector2(0.35, 0.05) if _sting_front else Vector2(-0.5, 0.15)   # (upper, lower)
+	var k := _sting_k()
+	var rub := sin(k * 40.0) * 0.12 if not _sting_front else 0.0
+	var arm := Vector2(0.45, 0.35) if _sting_front else Vector2(-0.55 + rub, 0.5)   # (upper, lower)
 	for side: String in ["L", "R"]:
 		if side == "R" and weapon:
 			continue
-		var upper := base - facing * arm.x
-		_drive(parts["UpperArm" + side], upper, 30.0, 0.6)
-		_drive(parts["LowerArm" + side], upper - facing * arm.y, 30.0, 0.6)
+		var upper := base - facing * (arm.x + (0.08 if side == "L" else -0.04))
+		_drive(parts["UpperArm" + side], upper, 32.0, 0.65)
+		_drive(parts["LowerArm" + side], upper - facing * arm.y, 32.0, 0.65)
 	if _sting_front:
+		# Knock-kneed: thighs forward and in, shins splayed back, shaking.
+		var shake := sin(k * 90.0) * 0.08 * (1.0 - k)
 		for side: String in ["L", "R"]:
-			var thigh := base - facing * 0.55
-			_drive(parts["UpperLeg" + side], thigh, 20.0, 0.4)
-			_drive(parts["LowerLeg" + side], thigh + facing * 0.9, 20.0, 0.4)
+			var thigh := base - facing * (0.5 + shake * (1.0 if side == "L" else -1.0))
+			_drive(parts["UpperLeg" + side], thigh, 22.0, 0.45)
+			_drive(parts["LowerLeg" + side], thigh + facing * 0.95, 22.0, 0.45)
+		_drive(parts["Head"], base + facing * 0.35, 18.0, 0.4)   # head hangs
+	elif not grounded or k < 0.35:
+		# Running on air: the legs cycle fast, knees high.
+		var phase := k * 32.0
+		for side: String in ["L", "R"]:
+			var s := sin(phase + (0.0 if side == "L" else PI))
+			var thigh := base - facing * (0.45 + 0.75 * s)
+			_drive(parts["UpperLeg" + side], thigh, 30.0, 0.55)
+			_drive(parts["LowerLeg" + side], thigh + facing * (0.5 + 0.6 * maxf(0.0, s)), 30.0, 0.55)
+		_drive(parts["Head"], base - facing * 0.3, 18.0, 0.4)   # head thrown back
 
 
 ## Steer a body's angular velocity toward a target global rotation (a velocity-based PD controller).
@@ -732,11 +758,22 @@ func daze(time: float) -> void:
 
 
 ## A towel snap to the groin (front) or the butt: clutch the spot for a moment and, on the butt, leave a welt.
+## The body stays half-tense (not a full ragdoll), so the clutch and the hop read clearly.
 func sting(front: bool) -> void:
+	if not alive:
+		return
 	_sting_time = STING_TIME
 	_sting_front = front
+	drop_weapon()
+	stun_time = maxf(stun_time, STING_STUN)
+	_stun_floor = STING_STIFFNESS
+	stiffness = minf(stiffness, STING_STIFFNESS)
+	_set_face("sting_front" if front else "sting_back", STING_TIME * 0.8)
 	if not front:
 		_welt_time = WELT_TIME
+		# A yelping hop straight up.
+		for part: RigidBody2D in parts.values():
+			part.linear_velocity.y = minf(part.linear_velocity.y, -STING_HOP)
 	_redraw_all()
 
 
@@ -1001,6 +1038,20 @@ func _paint_face(ci: Node2D, skin: Color) -> void:
 			ci.draw_rect(Rect2(2, -2, 2, 2), _c(Color.WHITE))
 			ci.draw_rect(Rect2(3, -2, 1, 2), ink)
 			ci.draw_line(Vector2(1.5, -4.5), Vector2(5, -2.5), ink, 1.0)  # angry brow
+		"sting_back":
+			# Eyes popping out of the head: a big white eye with a pinprick pupil, brow shot up.
+			ci.draw_circle(Vector2(3.4, -1.8), 2.3, ink)
+			ci.draw_circle(Vector2(3.4, -1.8), 1.7, _c(Color.WHITE))
+			ci.draw_rect(Rect2(3.6, -2.2, 0.8, 0.8), ink)
+			ci.draw_line(Vector2(1.8, -5.6), Vector2(5.2, -5.0), ink, 0.8)
+		"sting_front":
+			# Eyes squeezed shut and watering, brows crumpled.
+			ci.draw_line(Vector2(1.8, -2.6), Vector2(4.6, -1.4), ink, 1.0)
+			ci.draw_line(Vector2(1.8, -0.4), Vector2(4.6, -1.4), ink, 1.0)
+			ci.draw_line(Vector2(1.6, -4.0), Vector2(4.6, -3.0), ink, 0.8)
+			ci.draw_rect(Rect2(3, 0, 1, 2), _c(Color("8fd3ff")))     # a tear
+			ci.draw_rect(Rect2(-3, -7, 2, 3), _c(Color("8fd3ff")))   # sweat drop
+			ci.draw_rect(Rect2(-3, -6, 1, 1), _c(Color.WHITE))
 		_:
 			ci.draw_rect(Rect2(2, -2, 2, 2), _c(Color.WHITE))
 			ci.draw_rect(Rect2(3, -2, 1, 2), ink)
@@ -1023,6 +1074,17 @@ func _paint_mouth(ci: Node2D, skin: Color, face: String) -> void:
 			ci.draw_colored_polygon(_oval(Vector2(4.3, 3.6), 1.3, 1.6), inside)
 			ci.draw_polyline(_oval(Vector2(4.3, 3.6), 1.3, 1.6, true), line, 0.6, true)
 			ci.draw_circle(Vector2(4.3, 4.5), 0.6, _c(Color("e0606e")))   # tongue
+		"sting_back":
+			# A tall "YEOW!" with the tongue rattling.
+			ci.draw_colored_polygon(_oval(Vector2(4.3, 3.9), 1.4, 2.3), inside)
+			ci.draw_polyline(_oval(Vector2(4.3, 3.9), 1.4, 2.3, true), line, 0.6, true)
+			ci.draw_circle(Vector2(4.3, 5.2), 0.7, _c(Color("e0606e")))
+		"sting_front":
+			# Teeth clenched in a wobbly grimace.
+			ci.draw_rect(Rect2(2.2, 2.6, 4.0, 1.8), _c(Color.WHITE))
+			ci.draw_polyline(PackedVector2Array([Vector2(2.2, 3.5), Vector2(3.2, 3.0), Vector2(4.2, 3.9),
+					Vector2(5.2, 3.0), Vector2(6.2, 3.5)]), _c(Color("18141c")), 0.5, true)
+			ci.draw_rect(Rect2(2.2, 2.6, 4.0, 1.8), line, false, 0.6)
 		"shout":
 			# A wide open yell, top teeth showing.
 			var mouth := PackedVector2Array([Vector2(2.4, 2.0), Vector2(6.2, 1.6), Vector2(5.6, 4.4),

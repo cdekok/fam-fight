@@ -301,6 +301,16 @@ func _draw_snap(k: float) -> void:
 			var pts := PackedVector2Array([d * 3.0, d * l * 0.5 + n, d * l])
 			draw_polyline(pts, Color(1, 1, 1, crack), 1.5)
 		draw_circle(Vector2.ZERO, 5.0 * crack, Color(1, 1, 0.85, crack))
+	# Steam curling up off a stung bum.
+	if not front:
+		for i in 3:
+			var x := (i - 1) * 3.5
+			var rise := k * 14.0 + i * 2.0
+			var wisp := PackedVector2Array()
+			for j in 4:
+				var y := -2.0 - rise - j * 2.5
+				wisp.append(Vector2(x + sin(k * 12.0 + j * 1.6 + i) * 1.3, y))
+			draw_polyline(wisp, Color(1, 1, 1, fade * 0.8), 1.0)
 	# Pain stars circling the groin.
 	if front:
 		for i in 3:
