@@ -821,6 +821,15 @@ func sting(front: bool) -> void:
 
 
 ## Where the butt (or the groin) is, in global coordinates.
+## The middle of the face, and how far it reaches (hair included), for keeping effects off it.
+func face_point() -> Vector2:
+	return (parts["Head"] as RigidBody2D).global_position
+
+
+func face_radius() -> float:
+	return 7.5 * _hs
+
+
 func pelvis_point(front: bool) -> Vector2:
 	return torso.to_global(Vector2(facing * (3.5 if front else -4.5), 7.0) * _s)
 

@@ -28,6 +28,7 @@ var _puffs: Array[Vector4] = []   # dust/smoke: x, y, vx, vy (in local space)
 var _particles: Array[Dictionary] = []
 var front := false                # snap: groin (true) or butt (false)
 var follow: Fighter = null        # snap: stays on this fighter's butt / groin while they fly
+var _dodge := Vector2.ZERO        # word bubbles: eased offset that keeps the bubble off every face
 
 
 static func burst(parent: Node, at: Vector2, col: Color, power: float) -> void:
@@ -255,7 +256,41 @@ func _draw_word(k: float) -> void:
 	var pop := minf(k * 7.0, 1.0)
 	var scale_k := (1.0 + 0.4 * sin(pop * PI) if pop < 1.0 else 1.0) * pop * strength
 	var centre := Vector2(direction.x * 8.0 * k, -12.0 * k)
+	centre = _clear_of_faces(centre, word, maxf(scale_k, 0.6 * strength))
 	_word_bubble(centre, word, color, scale_k, fade, -0.15 + direction.x * 0.1)
+
+
+## Half the size of a word bubble at scale 1 (spikes included).
+static func _bubble_half(text: String) -> Vector2:
+	var w := SuburbArt.heading_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+	return Vector2(w * 0.5 + 8.0, 10.0) * 1.15
+
+
+## Moves a word bubble (local `centre`) so it covers no fighter's face: up over the head or out to the side,
+## whichever is the shorter push. The push is eased so the bubble slides instead of jumping.
+func _clear_of_faces(centre: Vector2, text: String, scale_k: float) -> Vector2:
+	var half := _bubble_half(text) * maxf(scale_k, 0.3)
+	var at := centre + _dodge
+	for pass_i in 2:   # a second pass in case the first push landed on another face
+		for node in get_tree().get_nodes_in_group("fighters"):
+			var f := node as Fighter
+			if f == null or not f.alive:
+				continue
+			var face := to_local(f.face_point())
+			var r := f.face_radius() + 2.0
+			var d := at - face
+			if absf(d.x) >= half.x + r or absf(d.y) >= half.y + r:
+				continue
+			var up := (face.y - r - half.y) - at.y
+			var side_sign := signf(d.x) if absf(d.x) > 0.5 else (signf(direction.x) if direction.x != 0.0 else 1.0)
+			var side := face.x + side_sign * (r + half.x) - at.x
+			if absf(up) <= absf(side):
+				at.y += up
+			else:
+				at.x += side
+	var want := at - centre
+	_dodge = want if _dodge == Vector2.ZERO else _dodge.lerp(want, 0.35)
+	return centre + _dodge
 
 
 func _word_bubble(centre: Vector2, text: String, fill: Color, scale_k: float, fade: float, tilt: float) -> void:
@@ -320,6 +355,7 @@ func _draw_snap(k: float) -> void:
 	var pop := minf(k * 6.0, 1.0)
 	var scale_k := (1.0 + 0.35 * sin(pop * PI) if pop < 1.0 else 1.0) * pop
 	var centre := Vector2(direction.x * 6.0, -16.0 - 10.0 * k)
+	centre = _clear_of_faces(centre, "OOF!" if front else "THWAP!", maxf(scale_k, 0.6))
 	_word_bubble(centre, "OOF!" if front else "THWAP!", Color("ff5a5f" if front else "ffd23f"), scale_k, fade,
 			-0.12 * signf(direction.x if direction.x != 0.0 else 1.0))
 
