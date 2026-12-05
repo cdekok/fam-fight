@@ -23,4 +23,5 @@ shoe_color = Color(0.169, 0.204, 0.337, 1)
 shoe_style = "slip_on"
 shoe_accent = Color(0.91, 0.91, 0.933, 1)
 eye_color = Color(0.165, 0.118, 0.0941, 1)
+sprite_dir = "res://assets/sprites/fighters/philas"
 vfx_color = Color(1, 0.37, 0.69, 1)

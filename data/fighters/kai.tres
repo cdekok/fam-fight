@@ -25,4 +25,5 @@ shoe_color = Color(0.184, 0.435, 0.878, 1)
 shoe_style = "light_up"
 shoe_accent = Color(0.427, 1, 0.541, 1)
 eye_color = Color(0.227, 0.141, 0.0941, 1)
+sprite_dir = "res://assets/sprites/fighters/kai"
 vfx_color = Color(0.29, 0.72, 1, 1)

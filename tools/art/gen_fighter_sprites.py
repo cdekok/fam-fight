@@ -227,37 +227,51 @@ def ribbing(c, x0, x1, y0, y1, ramp=KNIT):
 
 # -- head ------------------------------------------------------------------------------
 
-def chris_head_base():
-    c = Canvas(36, 36, CHRIS)
-    # Neck: in shadow under the jaw, it meets the sweater collar at the joint (y = 12).
+def skull(c, nose="adult"):
+    """The side-view head every human fighter shares: neck, skull, jaw, nose, an ear and round shading.
+    Returns the head region (without the neck), for hair and stubble passes."""
+    # Neck: in shadow under the jaw, it meets the collar at the joint (y = 12).
     c.poly([(-6, 4), (3, 4), (3.5, 14), (-6.5, 14)], (SKIN, 2))
     c.rect(-6, 11, 4, 14, (SKIN, 3))
     # Skull, jaw and nose.
     c.ellipse(-0.5, -1.5, 11.6, 12.2, (SKIN, 1))
     c.poly([(2, 0), (10.6, -3.5), (11.4, 3.5), (10.4, 7.6), (7.6, 10.4), (3, 11.2), (-3, 9.6)], (SKIN, 1))
-    c.poly([(10, -4.5), (13.6, 1.2), (12.8, 2.6), (10.4, 2.6)], (SKIN, 1))
+    if nose == "adult":
+        c.poly([(10, -4.5), (13.6, 1.2), (12.8, 2.6), (10.4, 2.6)], (SKIN, 1))
+    else:   # a small, snub nose
+        c.poly([(10.4, -2.5), (12.8, 1.4), (12, 2.6), (10.4, 2.6)], (SKIN, 1))
     head = c.region([SKIN]) - {(x, y) for x, y in c.coords() if y >= 9 and x < -2}
     # Round shading: a wide soft shadow at the back, a deeper rim, light on the dome and brow.
     c.band(head, SHADOW_DIR, 5, +1)
     c.band(head, SHADOW_DIR, 2, +1)
     c.band(head, (0.55, -0.85), 2, -1)
-    # The famous shine on the bald dome.
-    c.dots([(-1, -11), (0, -11), (1, -11), (2, -11), (-2, -10), (-1, -10), (0, -10)], raw("#fff4ea"))
-    c.dots([(3, -11), (1, -10), (-3, -9)], (SKIN, 0))
     # Ear, half way back: a rounded shell with a darker inner fold.
     c.ellipse(-3.5, 0.5, 2.6, 3.7, (SKIN, 2))
     c.dots([(-5, -3), (-6, -2), (-6, -1), (-6, 0), (-6, 1), (-6, 2), (-5, 3), (-4, 4)], (SKIN, 3))
     c.dots([(-4, -1), (-4, 0), (-3, 1), (-4, 2)], (SKIN, 3))
     c.dots([(-3, -2), (-2, -1)], (SKIN, 1))
+    # Nose: a nostril and the shadow under it; a cheek line and a touch of blush.
+    if nose == "adult":
+        c.dots([(11, 1), (12, 2)], (SKIN, 3))
+        c.dots([(12, -1), (12, 0)], (SKIN, 0))
+    else:
+        c.dots([(11, 2)], (SKIN, 3))
+        c.dots([(12, 0)], (SKIN, 0))
+    c.dots([(5, 1), (6, 1), (5, 2)], raw("#f2a08c"))
+    c.dots([(9, 2), (9, 3)], (SKIN, 2))
+    return head
+
+
+def chris_head_base():
+    c = Canvas(36, 36, CHRIS)
+    head = skull(c)
+    # The famous shine on the bald dome.
+    c.dots([(-1, -11), (0, -11), (1, -11), (2, -11), (-2, -10), (-1, -10), (0, -10)], raw("#fff4ea"))
+    c.dots([(3, -11), (1, -10), (-3, -9)], (SKIN, 0))
     # Light stubble along the jaw: a sparse greyish speckle.
     for x, y in list(head):
         if y >= 5 and -2 <= x <= 9 and (x * 3 + y * 5) % 4 == 0 and c.get(x, y) == (SKIN, 1):
             c.set(x, y, raw("#dfa58a"))
-    # Nose: a nostril and the shadow under it; a cheek line and a touch of blush.
-    c.dots([(11, 1), (12, 2)], (SKIN, 3))
-    c.dots([(12, -1), (12, 0)], (SKIN, 0))
-    c.dots([(5, 1), (6, 1), (5, 2)], raw("#f2a08c"))
-    c.dots([(9, 2), (9, 3)], (SKIN, 2))
     # Brow, a little heavy, set forward.
     c.dots([(5, -6), (6, -7), (7, -7), (8, -7), (9, -7), (10, -6), (6, -6), (7, -6), (8, -6)], raw("#5a3e30"))
     return c
@@ -268,23 +282,31 @@ IRIS = raw("#4a74c0")
 PUPIL = raw("#1e1820")
 INK = raw("#2a1a22")
 MOUTH_DARK = raw("#5a1e24")
-LIP = raw("#a04a4a")
 TONGUE = raw("#e86a78")
 TEETH = raw("#ffffff")
 SWEAT = raw("#8fd3ff")
 
 
-def eye_open(c):
+class Face:
+    """What differs between the fighters' expressions: eye colour, brows, lips and lashes."""
+    def __init__(self, iris="#4a74c0", brow="#5a3e30", angry_brow="#3a2620", lip="#a04a4a", lashes=False):
+        self.iris, self.brow, self.angry_brow, self.lip = raw(iris), raw(brow), raw(angry_brow), raw(lip)
+        self.lashes = lashes
+
+
+def eye_open(c, face):
     c.dots([(6, -4), (7, -4), (8, -4), (9, -4)], INK)                # upper lid
+    if face.lashes:
+        c.dots([(10, -5), (10, -4)], INK)
     c.dots([(6, -3), (6, -2)], EYE_WHITE)
-    c.dots([(7, -3), (8, -3), (7, -2), (8, -2)], IRIS)
+    c.dots([(7, -3), (8, -3), (7, -2), (8, -2)], face.iris)
     c.dots([(8, -3)], PUPIL)
     c.dots([(9, -3), (9, -2)], EYE_WHITE)
     c.dots([(7, -1), (8, -1)], (SKIN, 2))                             # lower lid
 
 
-def smile(c):
-    c.dots([(5, 5), (6, 6), (7, 6), (8, 6), (9, 6), (10, 5)], LIP)
+def smile(c, face):
+    c.dots([(5, 5), (6, 6), (7, 6), (8, 6), (9, 6), (10, 5)], face.lip)
     c.dots([(6, 7), (7, 7), (8, 7)], (SKIN, 0))
 
 
@@ -293,15 +315,18 @@ def sweat(c):
     c.dots([(-10, -12)], raw("#ffffff"))
 
 
-def chris_faces():
+def make_faces(base, face):
+    """Every expression the game asks for, drawn over a copy of `base` (the head without a face)."""
     faces = {}
-    base = chris_head_base()
+    LIP = face.lip
 
-    f = base.copy(); eye_open(f); smile(f)
+    f = base.copy(); eye_open(f, face); smile(f, face)
     faces["normal"] = f
 
-    f = base.copy(); smile(f)
+    f = base.copy(); smile(f, face)
     f.dots([(6, -3), (7, -2), (8, -2), (9, -3)], INK)                 # closed, curved lid
+    if face.lashes:
+        f.dots([(10, -3)], INK)
     faces["blink"] = f
 
     f = base.copy()
@@ -316,8 +341,10 @@ def chris_faces():
     f = base.copy()
     f.dots([(6, -3), (7, -3), (6, -2)], EYE_WHITE)
     f.dots([(8, -3), (8, -2), (7, -2)], PUPIL)
-    f.dots([(5, -7), (6, -7), (7, -6), (8, -6), (9, -5), (10, -5)], raw("#3a2620"))   # angry brow
-    f.dots([(6, -8), (7, -8), (8, -7), (9, -6)], (SKIN, 1))
+    f.dots([(5, -7), (6, -7), (7, -6), (8, -6), (9, -5), (10, -5)], face.angry_brow)   # angry brow
+    for x, y in [(6, -8), (7, -8), (8, -7), (9, -6)]:                  # skin where the brow used to be
+        if (p := f.get(x, y)) and p[0] != "hair":
+            f.set(x, y, (SKIN, 1))
     f.poly([(4.5, 4), (11.5, 3), (10.5, 8.5), (8, 9.8), (5.5, 8.4)], MOUTH_DARK)       # yelling
     f.dots([(5, 4), (6, 4), (7, 4), (8, 4), (9, 4), (10, 4), (11, 4)], TEETH)
     f.dots([(7, 8), (8, 8), (8, 9)], TONGUE)
@@ -333,7 +360,7 @@ def chris_faces():
     f.ellipse(7.5, -3, 3.2, 3.4, INK)                                 # eye popping out
     f.ellipse(7.5, -3, 2.3, 2.5, EYE_WHITE)
     f.dots([(8, -3)], PUPIL)
-    f.dots([(5, -9), (6, -10), (7, -10), (8, -10), (9, -9)], raw("#5a3e30"))   # brow shot up
+    f.dots([(5, -9), (6, -10), (7, -10), (8, -10), (9, -9)], face.brow)   # brow shot up
     f.ellipse(8, 6.5, 2.2, 3.4, MOUTH_DARK)
     f.dots([(7, 9), (8, 9)], TONGUE)
     faces["sting_back"] = f
@@ -341,7 +368,7 @@ def chris_faces():
     f = base.copy()
     f.dots([(6, -4), (7, -3), (8, -3), (9, -4)], INK)                 # squeezed shut
     f.dots([(6, -2), (7, -2), (8, -2), (9, -2)], INK)
-    f.dots([(5, -6), (6, -6), (7, -7), (8, -7), (9, -6)], raw("#5a3e30"))
+    f.dots([(5, -6), (6, -6), (7, -7), (8, -7), (9, -6)], face.brow)
     f.dots([(8, -1), (8, 0), (8, 1)], SWEAT)                          # a tear
     f.rect(5, 4, 11, 7, TEETH)                                        # gritted teeth
     f.dots([(5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (10, 5)], raw("#7a6a72"))
@@ -350,9 +377,13 @@ def chris_faces():
     sweat(f)
     faces["sting_front"] = f
 
-    for face in faces.values():
-        face.outline()
+    for f in faces.values():
+        f.outline()
     return faces
+
+
+def chris_faces():
+    return make_faces(chris_head_base(), Face())
 
 
 # -- torso -----------------------------------------------------------------------------
@@ -516,9 +547,499 @@ def chris_portrait():
     c.dots([(1, -5), (1, -4), (1, -3), (2, -2)], (SKIN, 2))          # nose
     c.dots([(-2, -1), (2, -1), (-1, 0), (0, 0), (1, 0)], (SKIN, 3))
     c.dots([(0, -2), (-1, -2)], (SKIN, 0))
-    c.dots([(-4, 2), (-3, 3), (-2, 3), (-1, 3), (0, 3), (1, 3), (2, 3), (3, 2), (4, 1)], LIP)
+    c.dots([(-4, 2), (-3, 3), (-2, 3), (-1, 3), (0, 3), (1, 3), (2, 3), (3, 2), (4, 1)], raw("#a04a4a"))
     c.dots([(-2, 4), (-1, 4), (0, 4), (1, 4)], (SKIN, 0))
     c.dots([(-7, -2), (-6, -2), (6, -2), (7, -2)], raw("#f2a08c"))
+    c.outline(width=1)
+    return c
+
+
+
+# =====================================================================================
+# Kai: 9 years old, messy brown mop, charcoal hoodie with a glowing gamepad logo,
+# grey joggers and blue light-up sneakers. The game shrinks him with body_scale/head_scale.
+# =====================================================================================
+
+KAI = {
+    "skin": ["#ffe2c8", "#f6c39a", "#e0a07c", "#c27e60", "#93584a"],
+    "hair": ["#a8764e", "#7c5434", "#5a3622", "#3f2416", "#28160c"],
+    "fleece": ["#666372", "#4b4955", "#3b3944", "#2e2c36", "#23212a"],
+    "jog": ["#85828f", "#686572", "#53505d", "#413f4a", "#302e37"],
+    "shoe": ["#8cbcff", "#4a8af0", "#2f63c8", "#22489a", "#173270"],
+    "sole": ["#f2f8ff", "#c8dcf6", "#9ab8e0", "#7090c0"],
+}
+FLEECE, JOG = "fleece", "jog"
+GLOW = raw("#4fe3ea")
+GLOW_HOT = raw("#b8fbff")
+LED = raw("#6dff8a")
+LED_HOT = raw("#e0ffe6")
+
+
+def strands(c, lines, level):
+    """Darker (or lighter) hair strands, only where there is hair."""
+    for x0, y0, x1, y1 in lines:
+        c.line(x0, y0, x1, y1, ("hair", level), only=["hair"])
+
+
+def kai_head_base():
+    c = Canvas(40, 44, KAI)
+    skull(c, nose="kid")
+    # A shaggy mop: tufts sticking up and out, bangs falling over the forehead to the brow,
+    # the back covering the nape. The ear peeks out underneath.
+    c.poly([(8.6, -5.2), (12.6, -7.4), (11.2, -9.6), (14.4, -12.2), (10.6, -13.6), (11.8, -17.6), (7.2, -15.6),
+            (5.4, -20), (2.2, -16.4), (-0.8, -20.6), (-3.2, -16.6), (-7.6, -19.2), (-8.2, -15.2), (-13, -16.2),
+            (-12.2, -12), (-16.4, -10.2), (-13.6, -7.2), (-16.2, -3.4), (-13.2, -2.2), (-14.6, 2.6), (-11.2, 1.4),
+            (-10.6, 5.4), (-8.2, 1.6), (-7, -3), (-5.4, -4.6), (-1.6, -4.8), (0.6, -6.6), (2.4, -3.6),
+            (3.6, -6.8), (5.6, -4.6), (6.8, -7.2)], ("hair", 2))
+    hair = c.region(["hair"])
+    c.band(hair, SHADOW_DIR, 3, +1)
+    c.band(hair, SHADOW_DIR, 1, +1)
+    c.band(hair, (0.5, -0.85), 2, -1)
+    # Strand partings and a glossy streak across the crown.
+    strands(c, [(-1, -15, 1, -9), (4, -15, 5, -9), (-6, -14, -5, -8), (-10, -11, -9, -6), (8, -12, 8, -8),
+                (-12, -6, -11, -2), (2, -9, 2, -6)], 4)
+    strands(c, [(-7, -13, -3, -15), (-2, -15, 3, -14), (-10, -9, -9, -11)], 0)
+    c.dots([(6, -13), (7, -12), (10, -10), (-13, -1), (-12, 1)], ("hair", 1))
+    # Brow, half under the bangs.
+    c.dots([(6, -6), (7, -6), (8, -6), (9, -6)], ("hair", 3))
+    return c
+
+
+def kai_faces():
+    return make_faces(kai_head_base(), Face(iris="#6a4026", brow="#3f2416", angry_brow="#28160c", lip="#c46a60"))
+
+
+def gamepad(c, x, y):
+    """The glowing gamepad logo, 9 x 5 texels with its top-left at (x, y)."""
+    body = [(x + 1, y), (x + 2, y), (x + 3, y), (x + 4, y), (x + 5, y), (x + 6, y), (x + 7, y),
+            (x, y + 1), (x + 8, y + 1), (x, y + 2), (x + 8, y + 2), (x, y + 3), (x + 8, y + 3),
+            (x + 1, y + 4), (x + 2, y + 4), (x + 3, y + 3), (x + 4, y + 3), (x + 5, y + 3), (x + 6, y + 4), (x + 7, y + 4)]
+    c.dots(body, GLOW)
+    c.dots([(x + 2, y + 1), (x + 1, y + 2), (x + 2, y + 2), (x + 3, y + 2), (x + 2, y + 3)], GLOW_HOT)   # d-pad
+    c.dots([(x + 6, y + 1)], raw("#ffd84a"))
+    c.dots([(x + 7, y + 2)], raw("#ff5a6e"))
+    c.dots([(x + 5, y + 2)], raw("#7dff8f"))
+
+
+def kai_torso():
+    c = Canvas(40, 52, KAI)
+    # Joggers: the waist and seat under the hoodie.
+    c.poly([(-10.5, 8), (10.5, 8), (11, 19.5), (-11, 19.5)], (JOG, 1))
+    # The hood, bunched up behind the neck.
+    c.poly([(-2, -18), (-6, -23.5), (-12, -23), (-15.5, -18), (-15, -12), (-11, -9), (-8, -15)], (FLEECE, 1))
+    # The hoodie: roomy, a little blousy above the ribbed hem.
+    c.poly([(-8.5, -18.5), (8.5, -18.5), (11.5, -15.5), (12.5, -9), (12.2, 0), (12.8, 7), (12.4, 12.5),
+            (-12.4, 12.5), (-12.8, 7), (-12.6, 0), (-13, -9), (-11.5, -15.5)], (FLEECE, 1))
+    fleece = c.region([FLEECE])
+    c.band(fleece, SHADOW_DIR, 6, +1)
+    c.band(fleece, SHADOW_DIR, 2, +1)
+    c.band(fleece, (0.6, -0.8), 2, -1)
+    # The inside of the hood, and its rim catching the light.
+    c.poly([(-3, -19), (-6, -22), (-10, -21), (-11, -17), (-7, -16)], (FLEECE, 4))
+    c.dots([(-7, -23), (-8, -23), (-9, -23), (-10, -22), (-12, -21), (-13, -20)], (FLEECE, 0))
+    # Collar seam, a drawstring with its aglet, the kangaroo pocket and the ribbed hem.
+    c.line(-7, -17, 8, -17, (FLEECE, 3), only=[FLEECE])
+    c.line(8, -16, 9, -6, raw("#d8d8dc"))
+    c.dots([(9, -5), (9, -4)], raw("#9a9aa2"))
+    c.line(1, 0, 12, 0, (FLEECE, 3), only=[FLEECE])
+    c.line(1, 1, 12, 1, (FLEECE, 0), only=[FLEECE])
+    c.line(1, 1, 3, 6, (FLEECE, 4), only=[FLEECE])
+    c.line(-12, 7, 12, 7, (FLEECE, 3), inside=True)
+    ribbing(c, -13, 13, 8, 13, ramp=FLEECE)
+    # A soft fold across the belly and one at the back.
+    c.dots([(9, -3), (8, -2), (7, -2)], (FLEECE, 3), only=[FLEECE])
+    c.dots([(-9, 3), (-8, 4), (-7, 4)], (FLEECE, 3), only=[FLEECE])
+    gamepad(c, 2, -14)
+    # Joggers: shadow under the hem, a side seam and a pocket slit.
+    jog = c.region([JOG])
+    c.band(jog, SHADOW_DIR, 4, +1)
+    c.band(jog, (0, -1), 2, +1)
+    c.line(-1, 13, -1, 19, (JOG, 3), only=[JOG])
+    c.line(0, 13, 0, 19, (JOG, 0), only=[JOG])
+    c.dots([(4, 13), (5, 14), (6, 15), (7, 16)], (JOG, 3), only=[JOG])
+    c.outline()
+    return c
+
+
+def kai_upper_arm():
+    c = Canvas(14, 28, KAI)
+    c.poly([(-3.6, -12), (3.6, -12), (5, -8), (5, 9), (3.5, 12), (-3.5, 12), (-5, 9), (-5, -8)], (FLEECE, 1))
+    c.shade([FLEECE], shadow=3, light=1)
+    c.dots([(2, 2), (1, 3), (0, 3)], (FLEECE, 3), only=[FLEECE])     # a crease at the elbow side
+    c.dots([(-1, -6), (-2, -5)], (FLEECE, 0), only=[FLEECE])
+    c.outline()
+    return c
+
+
+def fist(c):
+    """A fist seen from the side: knuckles forward, fingers curled under, the thumb across the top."""
+    c.ellipse(0.6, 10, 5.2, 5.0, (SKIN, 1))
+    c.shade([SKIN], shadow=2, light=1)
+    c.dots([(2, 9), (3, 9), (4, 9), (2, 11), (3, 11), (4, 11), (2, 13), (3, 13)], (SKIN, 3))   # finger creases
+    c.dots([(5, 8), (5, 10), (5, 12)], (SKIN, 0))                                               # knuckles
+    c.dots([(-2, 7), (-1, 7), (0, 7), (1, 8), (2, 8)], (SKIN, 3))                              # thumb crease
+    c.dots([(-1, 8), (0, 8)], (SKIN, 0))
+
+
+def sleeve_forearm(ramps, cloth):
+    c = Canvas(16, 34, ramps)
+    c.poly([(-4.6, -12), (4.6, -12), (4.8, 3), (-4.8, 3)], (cloth, 1))
+    c.shade([cloth], shadow=3, light=1)
+    c.dots([(1, -4), (2, -3), (3, -3)], (cloth, 3), only=[cloth])
+    # Ribbed cuff.
+    c.poly([(-4.4, 2), (4.4, 2), (4.2, 7), (-4.2, 7)], (cloth, 1))
+    ribbing(c, -5, 5, 2, 7, ramp=cloth)
+    c.line(-4, 2, 4, 2, (cloth, 3))
+    fist(c)
+    c.outline()
+    return c
+
+
+def kai_thigh():
+    c = Canvas(16, 28, KAI)
+    c.poly([(-5.2, -12), (5.6, -12), (5.8, 10), (4, 12), (-4, 12), (-5.6, 10)], (JOG, 1))
+    c.shade([JOG], shadow=4, light=1)
+    c.line(-1, -11, -1, 11, (JOG, 3), only=[JOG])               # side seam
+    c.line(0, -11, 0, 11, (JOG, 0), only=[JOG])
+    c.dots([(3, 3), (4, 4), (2, 7), (3, 8)], (JOG, 3), only=[JOG])   # soft wrinkles
+    c.outline()
+    return c
+
+
+def kai_shin():
+    c = Canvas(30, 36, KAI)
+    # Joggers, bunched above the elastic cuff at the ankle.
+    c.poly([(-5.2, -12), (5.2, -12), (5.8, 0), (-5.8, 0)], (JOG, 1))
+    c.shade([JOG], shadow=4, light=1)
+    c.line(-1, -11, -1, 0, (JOG, 3), only=[JOG])
+    c.line(0, -11, 0, 0, (JOG, 0), only=[JOG])
+    c.dots([(-4, -3), (-3, -2), (2, -4), (3, -3), (4, -3), (-2, -6), (3, -7)], (JOG, 3), only=[JOG])
+    c.poly([(-5, 0), (5, 0), (4.6, 4.5), (-4.6, 4.5)], (JOG, 2))
+    ribbing(c, -5, 5, 0, 5, ramp=JOG)
+    # A chunky light-up sneaker: blue upper, white laces, a pale sole with glowing green dots.
+    c.poly([(-6.5, 3), (3.5, 3), (9, 6), (12.4, 9.6), (12.4, 13), (-6.5, 13)], ("shoe", 1))
+    c.shade(["shoe"], shadow=2, light=1)
+    c.poly([(-6.5, 12), (12.6, 12), (12.4, 16), (-6.5, 16)], ("sole", 1))
+    c.line(-6, 15, 12, 15, ("sole", 2))
+    c.line(-6, 12, 12, 12, ("sole", 0))
+    c.dots([(1, 4), (3, 5), (5, 6), (7, 7)], ("sole", 0))           # laces
+    c.dots([(2, 4), (4, 5), (6, 6)], ("sole", 2))
+    c.line(-5, 6, -1, 10, ("shoe", 3))                              # a side panel
+    c.line(-1, 10, 8, 10, ("shoe", 3))
+    c.dots([(10, 9), (11, 10), (11, 11)], ("shoe", 0))              # toe shine
+    for x in (-4, 0, 4, 8):                                         # the lights in the sole
+        c.dots([(x, 13), (x + 1, 13), (x, 14), (x + 1, 14)], LED)
+        c.dots([(x, 13)], LED_HOT)
+    c.dots([(-4, 7), (-3, 7), (-4, 8), (-3, 8)], LED)               # and one on the heel
+    c.dots([(-4, 7)], LED_HOT)
+    c.outline()
+    return c
+
+
+def kai_portrait():
+    c = Canvas(64, 58, KAI)
+    front_shadow = (0.6, 0.8)
+    # The hood behind the neck, then the hoodie's shoulders.
+    c.ellipse(0, 9, 11, 5.5, (FLEECE, 2))
+    c.poly([(-24, 29), (-22, 13.5), (-15, 9.5), (-6, 8), (6, 8), (15, 9.5), (22, 13.5), (24, 29)], (FLEECE, 1))
+    hoodie = c.region([FLEECE]) | {(x, y) for x in range(-24, 25) for y in range(29, 34)}
+    c.band(hoodie, front_shadow, 4, +1)
+    c.band(hoodie, (-0.6, -0.8), 1, -1)
+    c.dots([(-17, 14), (-17, 15), (-16, 16), (16, 14), (16, 15), (15, 16)], (FLEECE, 3))   # arm-hole seams
+    # Neck and the hood's opening around it.
+    c.rect(-5, 2, 5, 10, (SKIN, 2))
+    c.ellipse(0, 9, 8.6, 3.2, (FLEECE, 0))
+    c.ellipse(0, 8.6, 6.6, 2.2, (FLEECE, 4))
+    c.ellipse(0, 8.2, 5, 1.6, (SKIN, 3))
+    # Drawstrings and the glowing logo on his left chest.
+    c.line(-3, 11, -3, 19, raw("#d8d8dc"))
+    c.line(3, 11, 3, 18, raw("#d8d8dc"))
+    c.dots([(-3, 20), (3, 19)], raw("#9a9aa2"))
+    gamepad(c, 8, 15)
+    # Ears, head, then the mop of hair over it.
+    for side in (-1, 1):
+        c.ellipse(side * 10.2, -3.5, 2.0, 3.0, (SKIN, 2))
+        c.dots([(side * 10 - (1 if side > 0 else 0), y) for y in (-4, -3)], (SKIN, 3))
+    c.ellipse(0, -6, 10.2, 11.4, (SKIN, 1))
+    c.poly([(-9.6, -4), (9.6, -4), (8.8, 1), (6, 5), (2.2, 6.6), (-2.2, 6.6), (-6, 5), (-8.8, 1)], (SKIN, 1))
+    head = {(x, y) for (x, y) in c.region([SKIN]) if y < 8 and abs(x) <= 9.5 or y < -2 and abs(x) <= 10}
+    c.band(head, front_shadow, 3, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    c.poly([(-12.5, 2), (-14.5, -4), (-13, -6.5), (-15.5, -11), (-12, -12.5), (-12.5, -17), (-8, -17), (-6.5, -21.5),
+            (-2.5, -19.5), (0.5, -23), (3, -19.5), (7.5, -21), (8, -17), (12.5, -17.5), (12, -13), (15.5, -11),
+            (13, -7), (14.5, -3), (12.5, 2), (11, -5), (9.5, -9.5), (7.5, -7.5), (5.5, -11), (3, -8.5),
+            (0.5, -11.5), (-2, -8.5), (-4.5, -11), (-7, -7.5), (-9.5, -10), (-11, -5)], ("hair", 2))
+    hair = c.region(["hair"])
+    c.band(hair, front_shadow, 2, +1)
+    c.band(hair, (-0.6, -0.8), 2, -1)
+    strands(c, [(-5, -16, -4, -11), (0, -17, 1, -12), (5, -16, 6, -11), (-10, -12, -10, -7), (10, -12, 11, -7)], 4)
+    strands(c, [(-8, -15, -4, -17), (-2, -18, 4, -17)], 0)
+    # Brows, eyes, nose, smile, cheeks.
+    for ex in (-5, 4):
+        c.dots([(ex - 1, -8), (ex, -9), (ex + 1, -9), (ex + 2, -8)], ("hair", 3))
+        c.dots([(ex - 1, -6), (ex, -6), (ex + 1, -6), (ex + 2, -6)], INK)
+        c.dots([(ex - 1, -5), (ex + 2, -5), (ex - 1, -4), (ex + 2, -4)], EYE_WHITE)
+        c.dots([(ex, -5), (ex + 1, -5), (ex, -4), (ex + 1, -4)], raw("#6a4026"))
+        c.dots([(ex + 1, -5) if ex < 0 else (ex, -5)], PUPIL)
+        c.dots([(ex, -5) if ex < 0 else (ex + 1, -5)], raw("#ffffff"))
+        c.dots([(ex, -3), (ex + 1, -3)], (SKIN, 2))
+    c.dots([(0, -1), (1, 0)], (SKIN, 2))
+    c.dots([(-1, 1), (0, 1), (1, 1)], (SKIN, 3))
+    c.dots([(-3, 3), (-2, 4), (-1, 4), (0, 4), (1, 4), (2, 3)], raw("#c46a60"))
+    c.dots([(-7, 0), (-6, 0), (5, 0), (6, 0)], raw("#f2a08c"))
+    c.outline(width=1)
+    return c
+
+
+# =====================================================================================
+# Philas: long straight black hair, a beige zip hoodie open over a light grey tee,
+# black leggings and navy slip-ons with white soles.
+# =====================================================================================
+
+PHILAS = {
+    "skin": ["#f6cba8", "#dba07c", "#c4825f", "#a3654a", "#7a4838"],
+    "hair": ["#5a5668", "#3a3746", "#26242f", "#1a1820", "#100f14"],
+    "beige": ["#ecdccf", "#cfb39f", "#b29581", "#937764", "#705949"],
+    "tee": ["#eeedf2", "#cfced6", "#b2b1bb", "#93929e"],
+    "legging": ["#5e5a68", "#403d49", "#312f39", "#25232c", "#1a1920"],
+    "shoe": ["#56679c", "#33406a", "#262f50", "#1b2139"],
+    "sole": ["#ffffff", "#e9e9ef", "#c2c2ce", "#9a9aaa"],
+}
+BEIGE, TEE, LEGGING = "beige", "tee", "legging"
+
+
+def philas_head_base():
+    c = Canvas(40, 68, PHILAS)
+    skull(c, nose="kid")
+    # Long straight hair: it covers the ear and falls down her back past the shoulders.
+    c.poly([(10.4, -7.4), (11.4, -10.2), (8.6, -13.6), (3.4, -15.2), (-3.2, -15.2), (-9.2, -12.8), (-12.8, -7.4),
+            (-13.8, 0), (-13.8, 8), (-14.4, 16), (-14.8, 24), (-13.4, 28.6), (-10.6, 26.8), (-8.4, 29.2),
+            (-6.4, 25.6), (-4.6, 26.2), (-3.4, 18), (-1.8, 10.6), (-0.4, 5), (0.4, -0.6), (1.6, -4.6),
+            (4.6, -7.2), (7.6, -6.8)], ("hair", 2))
+    hair = c.region(["hair"])
+    c.band(hair, SHADOW_DIR, 4, +1)
+    c.band(hair, SHADOW_DIR, 1, +1)
+    c.band(hair, (0.5, -0.85), 2, -1)
+    # Long strands, and the glossy sheen black hair gets.
+    strands(c, [(-6, -10, -9, 6), (-9, 8, -10, 22), (-3, -12, -5, 2), (-4, 6, -6, 20), (-11, -2, -12, 14),
+                (-1, -6, -2, 8)], 3)
+    strands(c, [(-6, -13, 1, -14), (3, -14, 7, -12), (-10, -8, -8, -11)], 0)
+    strands(c, [(-11, 2, -11, 8), (-8, 12, -8, 16)], 1)
+    # A thin, arched brow under the side-swept fringe.
+    c.dots([(6, -6), (7, -7), (8, -7), (9, -7), (10, -6)], ("hair", 3))
+    return c
+
+
+def philas_faces():
+    return make_faces(philas_head_base(),
+                      Face(iris="#4a2e1e", brow="#1a1820", angry_brow="#100f14", lip="#b8485a", lashes=True))
+
+
+def philas_torso():
+    c = Canvas(40, 48, PHILAS)
+    # Leggings: the waist and seat under the hoodie.
+    c.poly([(-10.5, 8), (10.5, 8), (11, 19.5), (-11, 19.5)], (LEGGING, 1))
+    # The grey tee, seen at the front where the hoodie hangs open.
+    c.poly([(0, -18.5), (8, -18.5), (11, -15), (12.6, -9), (12.4, -3), (11.6, 2), (11.8, 9), (0, 9)], (TEE, 1))
+    tee = c.region([TEE])
+    c.band(tee, SHADOW_DIR, 3, +1)
+    c.band(tee, (0.6, -0.8), 1, -1)
+    c.dots([(11, -2), (10, -1), (9, -1)], (TEE, 3), only=[TEE])   # under the bust
+    c.line(4, 8, 11, 8, (TEE, 3), only=[TEE])
+    # The hood behind the neck.
+    c.poly([(-2, -18), (-6, -23), (-12, -22.5), (-15, -17.5), (-14.5, -12), (-11, -9), (-8, -15)], (BEIGE, 1))
+    # The open zip hoodie: its front edge hangs a little loose.
+    c.poly([(-8.5, -18.5), (6, -18.5), (7.6, -12), (8.4, -2), (9.4, 7), (9.6, 12.5), (-12.4, 12.5),
+            (-12.8, 7), (-12.6, 0), (-13, -9), (-11.5, -15.5)], (BEIGE, 1))
+    beige = c.region([BEIGE])
+    c.band(beige, SHADOW_DIR, 6, +1)
+    c.band(beige, SHADOW_DIR, 2, +1)
+    c.band(beige, (0.6, -0.8), 2, -1)
+    c.poly([(-3, -19), (-6, -21.5), (-10, -20.5), (-11, -17), (-7, -16)], (BEIGE, 4))   # inside the hood
+    c.dots([(-7, -22), (-8, -22), (-9, -22), (-11, -21), (-12, -20)], (BEIGE, 0))
+    # Zip edge with its teeth, a drawstring, a pocket and the ribbed hem.
+    for y in range(-18, 12):
+        x = round(6 + (y + 18) * 3.4 / 30)
+        c.set(x, y, (BEIGE, 4))
+        if y % 2 == 0:
+            c.set(x - 1, y, raw("#d8d8dc"), only=[BEIGE])
+    c.line(5, -16, 6, -7, (BEIGE, 0))
+    c.dots([(6, -6), (6, -5)], (BEIGE, 3))
+    c.line(-2, 1, 6, 1, (BEIGE, 3), only=[BEIGE])
+    c.line(-2, 2, 6, 2, (BEIGE, 0), only=[BEIGE])
+    c.line(-12, 7, 9, 7, (BEIGE, 3), inside=True, only=[BEIGE])
+    ribbing(c, -13, 10, 8, 13, ramp=BEIGE)
+    # A soft fold at the small of the back.
+    c.dots([(-9, 2), (-8, 3), (-7, 3)], (BEIGE, 3), only=[BEIGE])
+    # Leggings: shadow under the hem and a subtle sheen.
+    leg = c.region([LEGGING])
+    c.band(leg, SHADOW_DIR, 4, +1)
+    c.band(leg, (0, -1), 2, +1)
+    c.line(6, 14, 9, 17, (LEGGING, 0), only=[LEGGING])
+    c.outline()
+    return c
+
+
+def philas_upper_arm():
+    c = Canvas(14, 28, PHILAS)
+    c.poly([(-3.4, -12), (3.4, -12), (4.6, -8), (4.6, 9), (3.2, 12), (-3.2, 12), (-4.6, 9), (-4.6, -8)], (BEIGE, 1))
+    c.shade([BEIGE], shadow=3, light=1)
+    c.dots([(2, 2), (1, 3), (0, 3)], (BEIGE, 3), only=[BEIGE])
+    c.dots([(-1, -6), (-2, -5)], (BEIGE, 0), only=[BEIGE])
+    c.outline()
+    return c
+
+
+def philas_thigh():
+    c = Canvas(16, 28, PHILAS)
+    c.poly([(-5, -12), (5.4, -12), (5, 10), (3.6, 12), (-3.6, 12), (-5, 10)], (LEGGING, 1))
+    c.shade([LEGGING], shadow=4, light=1)
+    c.line(3, -9, 3, 8, (LEGGING, 0), only=[LEGGING])            # sheen down the front
+    c.line(-2, -11, -2, 11, (LEGGING, 2), only=[LEGGING])        # seam
+    c.outline()
+    return c
+
+
+def philas_shin():
+    c = Canvas(28, 34, PHILAS)
+    # Leggings, tapering to the ankle; a little bare ankle above the shoe.
+    c.poly([(-4.8, -12), (4.8, -12), (4, 3), (-4, 3)], (LEGGING, 1))
+    c.shade([LEGGING], shadow=4, light=1)
+    c.line(2, -10, 2, 1, (LEGGING, 0), only=[LEGGING])
+    c.line(-2, -11, -2, 2, (LEGGING, 2), only=[LEGGING])
+    c.poly([(-3.8, 2.6), (3.8, 2.6), (3.8, 7), (-3.8, 7)], (SKIN, 1))
+    c.dots([(-3, 5), (-2, 5)], (SKIN, 2))                        # ankle bone
+    c.line(-3, 3, 3, 3, (SKIN, 2))
+    # A low navy slip-on: elastic gore, a stitched toe and a white rubber sole.
+    c.poly([(-6, 5.4), (2, 5.4), (7.6, 8), (11, 10.4), (11.4, 13), (-6, 13)], ("shoe", 1))
+    c.shade(["shoe"], shadow=2, light=1)
+    c.line(-5, 6, 2, 6, ("shoe", 0))                              # padded collar
+    c.dots([(0, 7), (0, 8), (1, 7), (1, 8)], ("shoe", 3))          # elastic gore
+    c.dots([(4, 8), (5, 9), (6, 10), (7, 10)], ("shoe", 2))        # toe stitching
+    c.dots([(9, 10), (10, 11)], ("shoe", 0))
+    c.poly([(-6, 12.4), (11.6, 12.4), (11.4, 15), (-6, 15)], ("sole", 1))
+    c.line(-5, 14, 11, 14, ("sole", 2))
+    c.line(-5, 13, 11, 13, ("sole", 0))
+    c.outline()
+    return c
+
+
+def philas_portrait():
+    c = Canvas(64, 58, PHILAS)
+    front_shadow = (0.6, 0.8)
+    # Long hair behind her head and shoulders.
+    c.poly([(-14, -8), (-12, -17), (0, -21), (12, -17), (14, -8), (16.5, 22), (-16.5, 22)], ("hair", 2))
+    # The hoodie's shoulders, open over the grey tee.
+    c.poly([(-24, 29), (-22, 13.5), (-15, 9.5), (-6, 8), (6, 8), (15, 9.5), (22, 13.5), (24, 29)], (BEIGE, 1))
+    hoodie = c.region([BEIGE]) | {(x, y) for x in range(-24, 25) for y in range(29, 34)}
+    c.band(hoodie, front_shadow, 4, +1)
+    c.band(hoodie, (-0.6, -0.8), 1, -1)
+    c.dots([(-17, 14), (-17, 15), (-16, 16), (16, 14), (16, 15), (15, 16)], (BEIGE, 3))
+    c.poly([(-7.5, 8), (7.5, 8), (5.5, 29), (-5.5, 29)], (TEE, 1))
+    tee = c.region([TEE]) | {(x, y) for x in range(-8, 9) for y in range(29, 34)}
+    c.band(tee, front_shadow, 2, +1)
+    c.rect(-5, 2, 5, 10, (SKIN, 2))
+    c.ellipse(0, 8.4, 4.6, 2.2, (SKIN, 2))
+    c.dots([(x, 11) for x in range(-4, 5)] + [(-5, 10), (5, 10)], (TEE, 3))   # crew neck
+    for side in (-1, 1):                                                      # zip edges and drawstrings
+        c.line(side * 8, 8, side * 6, 29, (BEIGE, 4))
+        c.line(side * 9, 9, side * 9, 16, (BEIGE, 0))
+    # Hair falling over the front of her shoulders.
+    c.poly([(-16.5, 24), (-14.5, 2), (-10, 6), (-10.5, 25)], ("hair", 2))
+    c.poly([(16.5, 24), (14.5, 2), (10, 6), (10.5, 25)], ("hair", 2))
+    # Head.
+    c.ellipse(0, -6, 10, 11.4, (SKIN, 1))
+    c.poly([(-9.4, -4), (9.4, -4), (8.6, 1), (5.8, 5), (2, 6.6), (-2, 6.6), (-5.8, 5), (-8.6, 1)], (SKIN, 1))
+    head = {(x, y) for (x, y) in c.region([SKIN]) if y < 8 and abs(x) <= 9.5 or y < -2 and abs(x) <= 10}
+    c.band(head, front_shadow, 3, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    # A centre-parted fringe sweeping to the sides and down past the cheeks.
+    c.poly([(-11, 4), (-12, -10), (-8, -16.5), (0, -18.5), (8, -16.5), (12, -10), (11, 4), (9, -6),
+            (6, -12), (1, -14), (0, -15.5), (-1, -14), (-6, -12), (-9, -6)], ("hair", 2))
+    hair = c.region(["hair"])
+    c.band(hair, front_shadow, 2, +1)
+    c.band(hair, (-0.6, -0.8), 1, -1)
+    strands(c, [(-5, -16, -9, -6), (5, -16, 9, -6), (-13, -4, -14, 16), (13, -4, 14, 16)], 3)
+    strands(c, [(-7, -15, -3, -17), (3, -17, 7, -15)], 0)
+    # Brows, eyes with lashes, nose, a wide smile with teeth, cheeks.
+    for ex in (-5, 4):
+        c.dots([(ex - 1, -8), (ex, -9), (ex + 1, -9), (ex + 2, -8)], ("hair", 3))
+        c.dots([(ex - 1, -6), (ex, -6), (ex + 1, -6), (ex + 2, -6)], INK)
+        c.dots([(ex - 2, -7) if ex < 0 else (ex + 3, -7)], INK)
+        c.dots([(ex - 1, -5), (ex + 2, -5)], EYE_WHITE)
+        c.dots([(ex, -5), (ex + 1, -5), (ex, -4), (ex + 1, -4)], raw("#4a2e1e"))
+        c.dots([(ex + 1, -5) if ex < 0 else (ex, -5)], PUPIL)
+        c.dots([(ex - 1, -4), (ex + 2, -4)], EYE_WHITE)
+    c.dots([(0, -2), (1, -1)], (SKIN, 2))
+    c.dots([(-1, 0), (0, 0), (1, 0)], (SKIN, 3))
+    c.dots([(-4, 2), (4, 2)], raw("#b8485a"))
+    c.rect(-3, 2, 4, 3, TEETH)
+    c.dots([(-3, 3), (3, 3), (-2, 4), (2, 4)], raw("#b8485a"))
+    c.dots([(-2, 3), (-1, 3), (0, 3), (1, 3), (2, 3)], MOUTH_DARK)
+    c.dots([(-1, 4), (0, 4), (1, 4)], raw("#b8485a"))
+    c.dots([(-7, -1), (-6, -1), (6, -1), (7, -1)], raw("#f2a08c"))
+    c.outline(width=1)
+    return c
+
+
+# =====================================================================================
+# Snowball: a small white kitten with a grey patch on her head, pink ears and odd eyes
+# (amber and blue). She has no in-game body yet, so only her portrait is pixelled.
+# =====================================================================================
+
+SNOWBALL = {
+    "fur": ["#ffffff", "#f6f2f4", "#e2dbe4", "#c6bccc", "#a49aae"],
+    "patch": ["#a9a3b0", "#8a8492", "#6e6878"],
+    "pink": ["#ffc2c4", "#f2a4a0", "#d98482"],
+}
+FUR = "fur"
+
+
+def snowball_portrait():
+    c = Canvas(64, 58, SNOWBALL)
+    front_shadow = (0.6, 0.8)
+    # Body: a round chest sitting up, front legs and paws.
+    c.poly([(-9, 8), (9, 8), (14, 14), (17, 22), (18.5, 34), (-18.5, 34), (-17, 22), (-14, 14)], (FUR, 1))
+    body = c.region([FUR]) | {(x, y) for x in range(-19, 20) for y in range(29, 34)}
+    c.band(body, front_shadow, 3, +1)
+    c.band(body, (-0.6, -0.8), 1, -1)
+    c.line(-5, 16, -6, 28, (FUR, 3))     # front legs
+    c.line(5, 16, 6, 28, (FUR, 3))
+    c.dots([(-3, 12), (-2, 13), (2, 13), (3, 12), (-1, 14), (0, 14), (1, 14)], (FUR, 2))   # chest fluff
+    # Ears with pink insides.
+    for side in (-1, 1):
+        c.poly([(side * 4, -12), (side * 15, -24), (side * 15.5, -4)], (FUR, 1))
+        c.poly([(side * 7, -11), (side * 13.6, -20), (side * 13.6, -8)], ("pink", 1))
+        c.dots([(side * 13, -18), (side * 13, -17)], ("pink", 0))
+        c.dots([(side * 12, -10), (side * 11, -10)], ("pink", 2))
+    # The head: wide cheeks, a round crown.
+    c.ellipse(0, -3, 14.5, 12, (FUR, 1))
+    c.ellipse(0, 3, 12, 6.5, (FUR, 1))
+    head = {(x, y) for (x, y) in c.region([FUR]) if y < 10}
+    c.band(head, front_shadow, 2, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    # The grey patch on top of her head.
+    c.poly([(-6, -15.5), (6, -15.5), (4.6, -10.6), (1, -8.6), (-1, -8.6), (-4.6, -10.6)], ("patch", 1))
+    c.dots([(-4, -14), (-3, -14), (-2, -15)], ("patch", 0))
+    c.dots([(3, -11), (2, -10), (4, -12)], ("patch", 2))
+    # Odd eyes: amber on her right (our left), blue on her left.
+    for side, ramp in ((-1, ("#ffd877", "#f2b43a", "#b8801c")), (1, ("#9ed4ff", "#4aa8ff", "#2a6cc0"))):
+        ex = side * 6
+        c.ellipse(ex, -2, 3.9, 4.1, INK)
+        c.ellipse(ex, -2, 3.0, 3.2, raw(ramp[1]))
+        c.dots([(ex + dx, y) for dx in (-2, -1, 0, 1) for y in (0,)], raw(ramp[2]))
+        c.dots([(ex - 1, -3), (ex - 1, -2), (ex, -3), (ex, -2), (ex - 1, -1), (ex, -1)], PUPIL)
+        c.dots([(ex - 2, -4), (ex - 1, -4)], raw("#ffffff"))
+        c.dots([(ex + 1, 1)], raw(ramp[0]))
+    # Pink nose, a little "w" mouth and whiskers.
+    c.dots([(-2, 3), (-1, 3), (0, 3), (1, 3), (-1, 4), (0, 4)], ("pink", 1))
+    c.dots([(-1, 3)], ("pink", 0))
+    c.dots([(-1, 5), (-2, 6), (-3, 7), (0, 5), (1, 6), (2, 7), (-4, 6), (3, 6)], raw("#7a6a7a"))
+    for side in (-1, 1):
+        c.line(side * 8, 4, side * 18, 2, raw("#b0aabc"))
+        c.line(side * 8, 6, side * 18, 7, raw("#b0aabc"))
+    # Pink cheeks.
+    c.dots([(-10, 3), (-9, 3), (9, 3), (10, 3)], ("pink", 0))
     c.outline(width=1)
     return c
 
@@ -540,7 +1061,26 @@ def chris():
     return parts
 
 
-FIGHTERS = {"chris": chris}
+def kai():
+    parts = {"head_" + k: v for k, v in kai_faces().items()}
+    parts.update({"torso": kai_torso(), "upper_arm": kai_upper_arm(), "lower_arm": sleeve_forearm(KAI, FLEECE),
+                  "upper_leg": kai_thigh(), "lower_leg": kai_shin(), "portrait": kai_portrait()})
+    return parts
+
+
+def philas():
+    parts = {"head_" + k: v for k, v in philas_faces().items()}
+    parts.update({"torso": philas_torso(), "upper_arm": philas_upper_arm(),
+                  "lower_arm": sleeve_forearm(PHILAS, BEIGE), "upper_leg": philas_thigh(),
+                  "lower_leg": philas_shin(), "portrait": philas_portrait()})
+    return parts
+
+
+def snowball():
+    return {"portrait": snowball_portrait()}
+
+
+FIGHTERS = {"chris": chris, "kai": kai, "philas": philas, "snowball": snowball}
 
 if __name__ == "__main__":
     for fid in sys.argv[1:] or FIGHTERS:

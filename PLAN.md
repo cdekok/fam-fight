@@ -287,11 +287,13 @@ Development happens on the Mac, but the Mac is not a release target.
 All art is currently drawn in code (`scripts/art/suburb_art.gd` helpers, `_paint_*` functions in `fighter.gd`,
 `FighterPortrait`), so there are no image assets yet. Fighter looks (hair, outfit, colours, VFX colour) are in the
 `Look` group of each `data/fighters/*.tres`.
-**Pixel-art test (Chris):** Chris is drawn from pixel-art sprites instead of code. `tools/art/gen_fighter_sprites.py`
-pixels every body part at 2 texels per game unit into `assets/sprites/fighters/chris/`: a head per facial expression,
+**Pixel-art fighters:** Chris, Kai and Philas are drawn from pixel-art sprites instead of code, matching their
+character sheets in `concepts/characters/`. `tools/art/gen_fighter_sprites.py`
+pixels every body part at 2 texels per game unit into `assets/sprites/fighters/<id>/`: a head per facial expression,
 the torso, upper/lower arm and leg, and a front-view `portrait.png` for the select screen and HUD. Each sprite is
 centred on its physics body's origin. A fighter uses them when `sprite_dir` is set in its `.tres` (clear it to get the
-code-drawn Chris back). `scripts/fighter/fighter_sprite.gdshader` anti-aliases the texel edges, so the freely rotating
+code-drawn look back). Snowball has no in-game body yet, so only her `portrait.png` exists. The side-view head and the
+expressions are shared (`skull()`, `make_faces()`); each fighter adds their own hair, brows, eye colour and lips. `scripts/fighter/fighter_sprite.gdshader` anti-aliases the texel edges, so the freely rotating
 limbs and the zooming camera stay crisp without jaggies or shimmer. It also does the hit flash and the KO grey.
 After changing the generator: `python3 tools/art/gen_fighter_sprites.py`, then `godot --headless --path . --import`.
 
