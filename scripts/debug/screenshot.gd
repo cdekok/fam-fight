@@ -6,6 +6,8 @@ extends SceneTree
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
 ## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
+## mode "kick" / "kick_high" / "kick_low" / "kick_duck" / "kick_air": P1 walks up to P2 and throws one kick
+## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -73,6 +75,19 @@ func _process(delta: float) -> bool:
 		if _t > 3.0 and _t >= _next_frame and _frame < 30:
 			_frame = maxi(_frame, 0)
 			_next_frame = _t + 0.05
+			_save("%s_%02d.png" % [_out, _frame])
+			_frame += 1
+	if _mode.begins_with("kick"):
+		_scene.spawn_weapons = false
+		var start := 3.0
+		_hold("p1_right", _t > 1.2 and _t < 2.6)
+		_hold("p1_up", _mode == "kick_high" and _t > start - 0.05 and _t < start + 0.1)
+		_hold("p1_down", (_mode == "kick_low" and _t > start - 0.05 and _t < start + 0.1)
+				or (_mode == "kick_duck" and _t > start - 0.3 and _t < start + 0.5))
+		_hold("p1_jump", _mode == "kick_air" and _t > start - 0.25 and _t < start)
+		_hold("p1_kick", _t > start and _t < start + 0.05)
+		if _t > start - 0.05 and _t >= _next_frame and _frame < 18:
+			_next_frame = _t + 0.03
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
 	if _mode == "spread":

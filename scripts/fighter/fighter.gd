@@ -734,6 +734,8 @@ func _apply_balance() -> void:
 		_drive(torso, facing * DUCK_LEAN, 24.0, 0.6 * stiffness)   # snap into the hunch: it has to beat a punch
 	elif posture == Posture.LIE and alive:
 		_drive(torso, facing * PI / 2.0, 10.0, 0.5 * stiffness)   # face down, head toward the facing side
+	elif _move_name == "kick" and alive:
+		_drive(torso, lean + facing * _kick_lean(), 22.0, 0.5 * stiffness)
 	else:
 		_drive(torso, lean, 18.0, 0.35 * stiffness)
 	if _recoil_time > 0.0 and alive:
@@ -864,13 +866,14 @@ func _apply_pose(delta: float) -> void:
 		pose["LowerArmR"] = 0.3
 	# Overrides from the current move or weapon. Each entry: part -> [angle, gain].
 	var overrides := {}
-	if _move_name != "":
+	if _move_name == "kick":
+		_kick_pose(overrides)
+	elif _move_name != "":
 		var move := _move_data(_move_name)
 		var limb := _attack_limb
-		var is_leg := limb.begins_with("Leg")
 		if _attack_elapsed < move.windup:
-			overrides["Upper" + limb] = [1.4 if is_leg else -0.2, 30.0]       # chamber the knee / cock the fist
-			overrides["Lower" + limb] = [-2.0 if is_leg else 2.6, 30.0]
+			overrides["Upper" + limb] = [-0.2, 30.0]       # cock the fist
+			overrides["Lower" + limb] = [2.6, 30.0]
 		elif _attack_elapsed < move.hold_end:
 			# Snap straight out (the aim is from the world's level, so undo a duck's hunch).
 			var hunch := DUCK_LEAN if posture == Posture.DUCK else 0.0
@@ -945,6 +948,91 @@ func _apply_pose(delta: float) -> void:
 		# Shaking it off: a quick head shake that dies down.
 		var k := _getup_time / GETUP_TIME
 		_drive(parts["Head"], base + sin(_anim_t * 40.0) * 0.45 * k, 30.0, 0.6)
+
+
+## The kick, in four beats. Chamber: the knee comes up high, the standing knee bends and the arms
+## counterbalance. Snap: the leg whips out along the aim while the body rocks back over the standing leg
+## and the back arm swings behind. Re-chamber: the knee folds back in before the foot goes down.
+## Ducked, it's a low sweep; in the air, a flying kick with the other leg tucked.
+func _kick_pose(overrides: Dictionary) -> void:
+	var move := _move_data("kick")
+	var t := _attack_elapsed
+	var kick := _attack_limb                       # the kicking leg (LegR)
+	var other := "LegL" if kick == "LegR" else "LegR"
+	var ducked := posture == Posture.DUCK
+	var air := not grounded and not ducked
+	var arms := not weapon                         # a held weapon keeps its own arm pose
+	if t < move.windup:
+		# Chamber: lift the knee (ease in, so it reads as a quick hitch rather than a twitch).
+		var k: float = ease(t / move.windup, 0.6)
+		overrides["Upper" + kick] = [lerpf(0.6, 1.8 if not ducked else 0.9, k), 34.0]
+		overrides["Lower" + kick] = [-2.3, 34.0]
+		if air:
+			overrides["Upper" + other] = [1.2, 26.0]
+			overrides["Lower" + other] = [-2.2, 26.0]
+		elif not ducked:
+			overrides["Upper" + other] = [-0.15, 24.0]   # standing knee bends: load up
+			overrides["Lower" + other] = [-0.45, 24.0]
+		overrides["UpperArmL"] = [-0.5, 26.0]              # back arm swings behind
+		overrides["LowerArmL"] = [0.9, 26.0]
+		if arms:
+			overrides["UpperArmR"] = [1.7, 28.0]           # front hand up to guard the chin
+			overrides["LowerArmR"] = [2.1, 28.0]
+	elif t < move.hold_end:
+		# Snap: straight out along the aim. The aim is from the world's level, so undo the torso's own lean.
+		var lean := clampf(wrapf(torso.global_rotation, -PI, PI) * facing, -1.2, 1.2)
+		overrides["Upper" + kick] = [PI / 2.0 + _aim_angle + lean, 48.0]
+		overrides["Lower" + kick] = [0.0, 48.0]
+		if air:
+			overrides["Upper" + other] = [1.4, 30.0]       # flying kick: the other leg tucked under
+			overrides["Lower" + other] = [-2.4, 30.0]
+			overrides["UpperArmL"] = [-1.4, 30.0]          # arms thrown back for the dive
+			overrides["LowerArmL"] = [-0.3, 30.0]
+			if arms:
+				overrides["UpperArmR"] = [2.5, 30.0]
+				overrides["LowerArmR"] = [0.4, 30.0]
+		elif ducked:
+			overrides["UpperArmL"] = [0.5, 30.0]           # sweep: hands brace on the floor
+			overrides["LowerArmL"] = [0.2, 30.0]
+			if arms:
+				overrides["UpperArmR"] = [0.8, 30.0]
+				overrides["LowerArmR"] = [0.1, 30.0]
+		else:
+			# Standing leg straightens and plants a little behind; arms fling out for balance.
+			overrides["Upper" + other] = [-0.3 - 0.15 * maxf(_aim_angle, 0.0), 30.0]
+			overrides["Lower" + other] = [-0.1, 30.0]
+			overrides["UpperArmL"] = [-1.3, 32.0]
+			overrides["LowerArmL"] = [-0.2, 32.0]
+			if arms:
+				overrides["UpperArmR"] = [1.3, 30.0]
+				overrides["LowerArmR"] = [1.6, 30.0]
+	else:
+		# Re-chamber: fold the knee back in, then let the walk pose take the leg down.
+		var k: float = (t - move.hold_end) / (move.total - move.hold_end)
+		if k < 0.7:
+			overrides["Upper" + kick] = [lerpf(1.5 if not ducked else 1.2, 0.6, k / 0.7), 30.0]
+			overrides["Lower" + kick] = [-2.0, 30.0]
+			if not ducked and not air:
+				overrides["Upper" + other] = [-0.1, 22.0]
+				overrides["Lower" + other] = [-0.35, 22.0]
+			if arms:
+				overrides["UpperArmR"] = [1.5, 24.0]
+				overrides["LowerArmR"] = [2.0, 24.0]
+
+
+## How far the torso rocks (forward-positive radians) at this point of a kick: back as the leg goes out,
+## further back the higher the kick, and upright again as the leg comes in.
+func _kick_lean() -> float:
+	var move := _move_data("kick")
+	var t := _attack_elapsed
+	var lean := -0.2 - 0.4 * maxf(_aim_angle, 0.0)    # belly kick ~ -0.4, high kick ~ -0.52
+	if not grounded:
+		lean = -0.45                                    # flying kick: lean back behind the foot
+	if t < move.windup:
+		return lean * 0.4 * ease(t / move.windup, 0.6)
+	if t < move.hold_end:
+		return lean
+	return lean * (1.0 - ease((t - move.hold_end) / (move.total - move.hold_end), 0.5))
 
 
 ## Launched: arms windmill and legs bicycle, cartoon style. Ignores stiffness, so it works mid-ragdoll,
@@ -1060,6 +1148,10 @@ func _on_strike(move: Dictionary) -> void:
 	tip.apply_central_impulse(aim_dir() * tip.mass * float(move.snap))
 	if _move_name == "kick" and not grounded:
 		torso.apply_central_impulse(aim_dir() * _total_mass * 120.0)   # diving kick
+	elif _move_name == "kick" and posture == Posture.STAND:
+		# A small step into the kick, with a scuff of dust from the planted foot.
+		torso.apply_central_impulse(Vector2(facing * _total_mass * 25.0, 0))
+		Vfx.dust(get_parent(), _feet() - Vector2(facing * 3.0, 0), 2, 0.4)
 
 
 ## The sound of an unarmed hit that doesn't finish a combo.
