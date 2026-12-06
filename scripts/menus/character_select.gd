@@ -200,6 +200,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	_start()
 
 
+## Clicking the stage panel changes the stage: the left half goes back, the right half forward
+## (right-click always goes back). In _input, as the screen's Controls would swallow the click.
+func _input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if _settings or not click or not click.pressed \
+			or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		return
+	var rect := Rect2(_stage_panel.position, _stage_panel.size)
+	if not rect.has_point(click.position):
+		return
+	var back := click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < rect.get_center().x
+	_cycle_stage(-1 if back else 1)
+	get_viewport().set_input_as_handled()
+
+
 func _open_settings() -> void:
 	_countdown = -1.0
 	Audio.play("ui_confirm")
@@ -228,6 +243,11 @@ func _process(delta: float) -> void:
 	# While the settings are open (and on the frame they close) the players' presses belong to them.
 	if _settings or Engine.get_process_frames() == _settings_closed_frame:
 		return
+	# Any player can change the stage, joined or not.
+	for p in MAX_PLAYERS:
+		if _available(p) and Input.is_action_just_pressed(InputManager.action_for(p, "pickup")):
+			_cycle_stage(1)
+			break
 	var changed := false
 	for p in MAX_PLAYERS:
 		if _available(p):
@@ -254,16 +274,10 @@ func _handle_player(p: int) -> bool:
 			return true
 		return false
 	if _locked_in[p]:
-		if pressed.call("pickup"):
-			_cycle_stage(1)
-			return false
 		if pressed.call("kick"):
 			_locked_in[p] = false
 			Audio.play("ui_back")
 			return true
-		return false
-	if pressed.call("pickup"):
-		_cycle_stage(1)
 		return false
 	if pressed.call("left"):
 		_cursor[p] = wrapi(_cursor[p] - 1, 0, Game.ROSTER.size())
@@ -486,7 +500,7 @@ class StagePanel extends Control:
 		_text(font, Vector2(tx, 30), "< " + name_text + " >", 11, Color.WHITE)
 		draw_string(ThemeDB.fallback_font, Vector2(tx, 44), blurb, HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 6, 8,
 				Color("a8d8ff"))
-		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y]: change stage", 8, MenuArt.GOLD)
+		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y] / click: change stage", 8, MenuArt.GOLD)
 		var help := ["Punch [F] [.] [X]: join, then lock in", "Left / Right: choose   Kick: back out",
 				"[Enter] [Space] [Start]: fight now!", "[Esc] [Tab] [Select]: menu"]
 		for i in help.size():
