@@ -65,6 +65,7 @@ func build() -> void:
 	rim_strength = 0.55
 	ambient = Color(1.0, 0.92, 0.88)
 	_build_backdrop()
+	add_art(_draw_hedge, -7)
 	add_art(_draw_scenery, -6)
 	add_platform(LAWN, _paint_lawn)
 	add_platform(PATIO, _paint_patio)
@@ -295,11 +296,26 @@ func _draw_fence(ci: CanvasItem) -> void:
 		x += w
 	for y in [top + 14.0, top + 52.0]:   # the rails behind
 		ci.draw_rect(Rect2(-1000, y, 2000, 2), FENCE.darkened(0.4))
-	# Long evening shadows across the lower fence, and a hedge along its foot.
+	# Long evening shadows across the lower fence.
 	ci.draw_rect(Rect2(-1000, top + 30, 2000, 300), Color(0.25, 0.1, 0.3, 0.28))
-	for j in 40:
-		SuburbArt.bush(ci, Vector2(-950.0 + j * 50.0 + rng.randf_range(-8, 8), 112), rng.randf_range(26, 40),
-				Color("3f7a3a"))
+
+
+## A hedge and flower beds along the foot of the fence, standing on the lawn and the patio (in world space,
+## not in the fence's parallax layer, so they stay planted on the ground however the camera moves).
+func _draw_hedge(ci: CanvasItem) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var ground := LAWN.position.y + 1.0
+	for side: Rect2 in [LAWN, PATIO]:
+		var x := side.position.x + 26.0
+		while x < side.end.x - 24.0:
+			var w := rng.randf_range(26, 38)
+			SuburbArt.bush(ci, Vector2(x, ground), w, Color("3f7a3a"))
+			if rng.randf() < 0.35:   # a few flowers in it
+				for k in 3:
+					var p := Vector2(x + rng.randf_range(-w * 0.35, w * 0.35), ground - rng.randf_range(4, 9)).floor()
+					ci.draw_rect(Rect2(p, Vector2(2, 2)), [Color("ff8fb1"), Color("fff1b0"), Color("ffb05e")][k])
+			x += w * 0.8 + rng.randf_range(4, 20)
 
 
 func _draw_fireflies(ci: CanvasItem) -> void:
@@ -363,16 +379,17 @@ func _draw_treehouse(ci: CanvasItem) -> void:
 			Vector2(cabin.get_center().x, cabin.position.y - 22), Vector2(cabin.end.x + 6, cabin.position.y + 1)]),
 			Color("b44a3a"))
 	ci.draw_rect(Rect2(cabin.position.x - 4, cabin.position.y - 2, cabin.size.x + 8, 3), Color("8a3428"))
-	SuburbArt.window(ci, Rect2(cabin.position.x + 8, cabin.position.y + 10, 12, 12), SuburbArt.TRIM)
-	ci.draw_rect(Rect2(cabin.position.x + 9, cabin.position.y + 11, 10, 10), Color(1.0, 0.75, 0.3, 0.35))
+	SuburbArt.window(ci, Rect2(cabin.position.x + 10, cabin.position.y + 14, 12, 12), SuburbArt.TRIM)
+	ci.draw_rect(Rect2(cabin.position.x + 11, cabin.position.y + 15, 10, 10), Color(1.0, 0.75, 0.3, 0.35))
 	var door := Rect2(cabin.end.x - 22, cabin.position.y + 12, 14, 28)
 	SuburbArt.box(ci, door, Color("6a3e22"))
 	ci.draw_rect(Rect2(door.position.x + 2, door.position.y + 2, door.size.x - 4, 1), Color("8a5a32"))
 	# A hand-painted "NO PARENTS" sign.
-	var sign_rect := Rect2(cabin.position.x + 4, cabin.position.y - 10, 36, 9)
+	var sign_rect := Rect2(cabin.position.x + 9, cabin.position.y + 2, 44, 8)
 	SuburbArt.box(ci, sign_rect, Color("f0e6c8"))
-	ci.draw_string(ThemeDB.fallback_font, sign_rect.position + Vector2(2, 7), "NO PARENTS", HORIZONTAL_ALIGNMENT_LEFT,
-			-1, 6, Color("c0392b"))
+	ci.draw_rect(Rect2(sign_rect.position.x + 3, sign_rect.position.y + 1, 1, 1), Color("6a3e22"))   # nails
+	ci.draw_rect(Rect2(sign_rect.end.x - 4, sign_rect.position.y + 1, 1, 1), Color("6a3e22"))
+	SuburbArt.sign_text(ci, sign_rect.grow_individual(-2, -1, -2, -1), PackedStringArray(["NO PARENTS!"]), Color("c0392b"), 6)
 	# Supports and a rope ladder down to the lawn.
 	SuburbArt.post(ci, deck.position.x + 8, deck.end.y, 112, 5)
 	SuburbArt.post(ci, deck.end.x - 8, deck.end.y, 112, 5)

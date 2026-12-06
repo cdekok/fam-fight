@@ -8,6 +8,7 @@ extends SceneTree
 ## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
 ## mode "kick" / "kick_high" / "kick_low" / "kick_duck" / "kick_air": P1 walks up to P2 and throws one kick
 ## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
+## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -95,6 +96,15 @@ func _process(delta: float) -> bool:
 		var walk := _t > 1.0 and _t < 1.0 + _spread_time
 		_hold("p1_left", walk)
 		_hold("p2_right", walk)
+	if _mode == "overview" and _t > 0.3:
+		# The whole stage, as fully zoomed out as the camera goes (no HUD, no camera follow).
+		_scene.spawn_weapons = false
+		_scene.set_process(false)
+		var cam: Camera2D = _scene._camera
+		var limits: Rect2 = _scene.level.view_rect
+		cam.zoom = Vector2.ONE * maxf(640.0 / limits.size.x, 360.0 / limits.size.y)
+		cam.position = limits.get_center()
+		cam.offset = Vector2.ZERO
 	if _mode.begins_with("ult_"):
 		_scene.spawn_weapons = false
 		_hold("p1_special", _t > 1.5 and _t < 1.7)

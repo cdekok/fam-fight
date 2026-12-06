@@ -64,8 +64,8 @@ func _draw_house(porch: Rect2, palette: int) -> void:
 	draw_rect(door.grow(-1), [Color("2f4f6f"), Color("8a3b30")][palette])
 	SuburbArt.window(self, Rect2(door.position.x + 3, door.position.y + 4, 8, 10))
 	draw_rect(Rect2(door.end.x - 3, door.position.y + 19, 1, 2), Color("f2c94c"))
-	SuburbArt.window(self, Rect2(right - 52, porch.end.y + 50, 14, 18), SuburbArt.TRIM, Color("3a4a66"))
-	SuburbArt.window(self, Rect2(right - 24, porch.end.y + 50, 14, 18), SuburbArt.TRIM, Color("3a4a66"))
+	SuburbArt.window(self, Rect2(right - 52, porch.end.y + 14, 14, 18), SuburbArt.TRIM, Color("3a4a66"))
+	SuburbArt.window(self, Rect2(right - 24, porch.end.y + 14, 14, 18), SuburbArt.TRIM, Color("3a4a66"))
 	# A porch light by the door.
 	SuburbArt.box(self, Rect2(door.position.x - 7, door.position.y + 8, 4, 5), Color("f7e08a"))
 	# Balcony: posts down to the ground, a cross brace and a railing along the back.
@@ -109,21 +109,73 @@ func _draw_truss() -> void:
 		SuburbArt.frame(self, r, Color("5d636c"))
 
 
-## Two ropes from the plank up into the canopy, like a tree swing.
+## The big oak behind the left house: its trunk rises behind the roof and one long limb reaches out over the
+## street, holding the swing.
+const TRUNK_X := -392.0
+const LIMB: Array[Vector2] = [Vector2(-384, -170), Vector2(-280, -190), Vector2(-150, -201), Vector2(-20, -206),
+		Vector2(90, -204), Vector2(150, -198)]
+
+
+## Where the limb's underside is at `x` (the swing ropes tie on there).
+func _limb_y(x: float) -> float:
+	for i in LIMB.size() - 1:
+		if x <= LIMB[i + 1].x:
+			var t := clampf((x - LIMB[i].x) / (LIMB[i + 1].x - LIMB[i].x), 0.0, 1.0)
+			return lerpf(LIMB[i].y, LIMB[i + 1].y, t)
+	return LIMB[-1].y
+
+
+## Two ropes from the plank up to the oak's limb, like a tree swing.
 func _draw_swing_ropes() -> void:
 	if swing.size == Vector2.ZERO:
 		return
 	for x in [swing.position.x + 8.0, swing.end.x - 8.0]:
-		draw_rect(Rect2(x - 1, -230, 2, swing.position.y + 230), Color("c9a56b"))
-		draw_rect(Rect2(x - 1, -230, 1, swing.position.y + 230), Color("e0c48c"))
-		var knot := Vector2(x, swing.position.y - 2)
-		draw_circle(knot, 2.5, Color("8a6a3a"))
-		draw_circle(knot, 1.5, Color("c9a56b"))
+		var top := _limb_y(x) + 2.0
+		draw_rect(Rect2(x - 1, top, 2, swing.position.y - top), Color("c9a56b"))
+		draw_rect(Rect2(x - 1, top, 1, swing.position.y - top), Color("e0c48c"))
+		for knot: Vector2 in [Vector2(x, swing.position.y - 2), Vector2(x, top + 1)]:
+			draw_circle(knot, 2.5, Color("8a6a3a"))
+			draw_circle(knot, 1.5, Color("c9a56b"))
 
 
-## A big oak branch across the top of the screen that the swing hangs from.
 func _draw_canopy() -> void:
-	SuburbArt.beam(self, Vector2(-260, -150), Vector2(260, -196), 9, SuburbArt.BARK)
+	var leaf := Color("5a9a3c")
+	# The crown's back half, behind the trunk and limb.
+	var back := [Vector3(-440, -200, 34), Vector3(-350, -224, 36), Vector3(-410, -250, 32), Vector3(-300, -236, 28)]
+	for i in back.size():
+		var c: Vector3 = back[i]
+		SuburbArt.canopy(self, Vector2(c.x, c.y), c.z, leaf.darkened(0.12), 820 + i)
+	# Trunk, from the ground behind the house up into the crown, flaring where the limb splits off.
+	var trunk := Rect2(TRUNK_X - 15, -215, 30, 320)
+	SuburbArt.box(self, trunk, SuburbArt.BARK)
+	draw_rect(Rect2(trunk.position.x + 3, trunk.position.y + 2, 5, trunk.size.y - 4), SuburbArt.BARK.lightened(0.15))
+	draw_rect(Rect2(trunk.end.x - 8, trunk.position.y + 2, 6, trunk.size.y - 4), SuburbArt.BARK.darkened(0.25))
+	for k in 16:
+		draw_rect(Rect2(trunk.position.x + 10 + (k % 3) * 4, trunk.position.y + 10 + k * 19, 2, 7), SuburbArt.BARK.darkened(0.3))
+	# Side limbs up into the crown.
+	SuburbArt.beam(self, Vector2(TRUNK_X - 6, -170), Vector2(TRUNK_X - 52, -214), 8, SuburbArt.BARK)
+	SuburbArt.beam(self, Vector2(TRUNK_X + 4, -200), Vector2(TRUNK_X + 30, -246), 7, SuburbArt.BARK)
+	# The long limb, tapering toward its tip.
+	for i in LIMB.size() - 1:
+		var w := lerpf(15.0, 6.0, float(i) / (LIMB.size() - 2))
+		SuburbArt.beam(self, LIMB[i] + Vector2(0, -w / 2.0 + 2.0), LIMB[i + 1] + Vector2(0, -w / 2.0 + 2.0), w, SuburbArt.BARK)
+	for i in LIMB.size() - 1:   # a lit top edge
+		var w := lerpf(15.0, 6.0, float(i) / (LIMB.size() - 2))
+		draw_line(LIMB[i] + Vector2(0, -w + 3.0), LIMB[i + 1] + Vector2(0, -w + 3.0), SuburbArt.BARK.lightened(0.18), 1.5)
+	# Leaves: the crown's front, and clumps along the top of the limb out to its tip.
+	var front := [Vector3(-380, -214, 34), Vector3(-330, -200, 26)]
+	var x := -290.0
+	var k := 0
+	while x < 150.0:   # a continuous run of foliage over the limb, thinning toward its tip
+		var t := (x + 290.0) / 440.0
+		front.append(Vector3(x, _limb_y(x) - 16.0 - (k % 2) * 6.0, lerpf(28.0, 18.0, t)))
+		x += 34.0
+		k += 1
+	front.append(Vector3(158, -208, 16))
+	for i in front.size():
+		var c: Vector3 = front[i]
+		SuburbArt.canopy(self, Vector2(c.x, c.y), c.z, leaf, 900 + i)
+	# A few leaves hanging under the limb, so it doesn't look bare from below.
 	for i in 9:
-		var x := -240.0 + i * 60.0
-		SuburbArt.tree(self, x, -150.0 - i * 3.0, 26.0, Color("5a9a3c"), 900 + i)
+		var lx := -250.0 + i * 46.0
+		SuburbArt.canopy(self, Vector2(lx, _limb_y(lx) + 4.0), 10.0, leaf.darkened(0.08), 960 + i)

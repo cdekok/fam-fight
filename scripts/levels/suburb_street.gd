@@ -95,11 +95,14 @@ func _paint_bank(ci: CanvasItem, r: Rect2, right: bool) -> void:
 	# A hedge and a sign standing on the sidewalk (behind the fighters).
 	for k in 3:
 		SuburbArt.bush(ci, Vector2(outer_x - dir * (20.0 + k * 16.0), r.position.y + 1), 18.0 + k * 2.0)
-	var sign_x := outer_x - dir * 32.0
-	SuburbArt.box(ci, Rect2(sign_x - 1, r.position.y - 40, 3, 40), Color("8a8f99"))
-	var plate := Rect2(sign_x - 15, r.position.y - 50, 31, 12)
-	SuburbArt.box(ci, plate, Color("f2c94c"))
-	ci.draw_rect(plate.grow(-2), Color("f2c94c"))
-	SuburbArt.frame(ci, plate.grow(-2), SuburbArt.OUTLINE)
-	ci.draw_string(ThemeDB.fallback_font, plate.position + Vector2(3, 9), "DEAD END", HORIZONTAL_ALIGNMENT_LEFT,
-			-1, 6, SuburbArt.OUTLINE)
+	# A yellow diamond road sign on a post.
+	var sign_x := outer_x - dir * 34.0
+	SuburbArt.box(ci, Rect2(sign_x - 1, r.position.y - 34, 3, 34), Color("8a8f99"))
+	var c := Vector2(sign_x + 0.5, r.position.y - 46)
+	var d := 15.0
+	SuburbArt.poly(ci, PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]),
+			Color("f2c94c"))
+	d -= 2.5
+	var inner := PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0), c + Vector2(0, -d)])
+	ci.draw_polyline(inner, SuburbArt.OUTLINE, 1.0)
+	SuburbArt.sign_text(ci, Rect2(c.x - 9, c.y - 7, 18, 14), PackedStringArray(["DEAD", "END"]), SuburbArt.OUTLINE, 6)

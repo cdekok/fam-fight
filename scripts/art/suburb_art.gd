@@ -69,6 +69,27 @@ static func bands(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, count: in
 		ci.draw_rect(Rect2(r.position.x, r.position.y + floorf(i * h), r.size.x, ceilf(h) + 1), col)
 
 
+## Text centred in `r` (one line per entry in `lines`), at the biggest font size up to `max_size` that fits.
+static func sign_text(ci: CanvasItem, r: Rect2, lines: PackedStringArray, col: Color, max_size := 8) -> void:
+	var font := heading_font()
+	var size := max_size
+	while size > 4:
+		var fits := true
+		for line in lines:
+			if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > r.size.x:
+				fits = false
+		if fits and font.get_height(size) * lines.size() <= r.size.y + 2:
+			break
+		size -= 1
+	var line_h := font.get_height(size)
+	var y := r.get_center().y - line_h * lines.size() / 2.0 + font.get_ascent(size)
+	for line in lines:
+		var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		ci.draw_string(font, Vector2(roundf(r.get_center().x - w / 2.0), roundf(y)), line, HORIZONTAL_ALIGNMENT_LEFT,
+				-1, size, col)
+		y += line_h
+
+
 # --- Scenery ----------------------------------------------------------------
 
 static func cloud(ci: CanvasItem, at: Vector2, s: float) -> void:
