@@ -1682,8 +1682,10 @@ func _update_shadow() -> void:
 	_shadow.visible = not hit.is_empty() and alive
 	if _shadow.visible:
 		_shadow.global_position = (hit.position as Vector2).round()
-		var height: float = hit.position.y - from.y - _ride_now()
-		_shadow.scale = Vector2.ONE * clampf(1.0 - height / 220.0, 0.35, 1.0)
+		var height: float = maxf(0.0, hit.position.y - from.y - _ride_now())
+		# Smaller and fainter the higher you are, so the shadow reads as distance to the floor.
+		_shadow.scale = Vector2.ONE * _s * clampf(1.0 - height / 220.0, 0.4, 1.0)
+		_shadow.modulate.a = clampf(1.0 - height / 180.0, 0.3, 1.0)
 
 
 func _redraw_all() -> void:
@@ -2041,9 +2043,12 @@ func _paint_shin(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-2, 6, 7, 1), _c(Color("ececf0")))
 
 
+## A soft contact shadow: a wide, faint penumbra around a darker core right under the feet.
 func _paint_shadow() -> void:
-	_shadow.draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.3))
-	_shadow.draw_circle(Vector2.ZERO, 11.0, Color(0.1, 0.05, 0.1, 0.35))
+	_shadow.draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.28))
+	var col := Color(0.12, 0.06, 0.16)
+	for ring in [[17.0, 0.12], [14.0, 0.14], [11.0, 0.16], [7.5, 0.2]]:
+		_shadow.draw_circle(Vector2.ZERO, ring[0], Color(col, ring[1]))
 	_shadow.draw_set_transform(Vector2.ZERO)
 
 

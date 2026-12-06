@@ -34,7 +34,7 @@ func build() -> void:
 		add_art(func(ci: CanvasItem) -> void: _paint_bank(ci, bank, i == 1), -4)
 	for i in PORCHES.size():
 		add_deck(PORCHES[i], 2 + i)
-	add_deck(SWING, 4)
+	add_deck(SWING, 4, false)
 	for i in CARS.size():
 		_add_car(CARS[i], CAR_COLORS[i], 1.0 if i == 0 else -1.0)
 	var light := SunLight.new()

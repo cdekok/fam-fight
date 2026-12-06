@@ -40,6 +40,7 @@ var _trail: SwingTrail
 var _glint: Node2D
 var _glint_t := 0.0
 var _glint_at := Vector2.ZERO
+var _shadow: Node2D
 
 
 func _ready() -> void:
@@ -64,6 +65,11 @@ func _ready() -> void:
 	_glint.draw.connect(_paint_glint)
 	add_child(_glint)
 	_glint_t = randf_range(0.0, 1.0)
+	_shadow = Node2D.new()
+	_shadow.top_level = true
+	_shadow.z_index = -3
+	_shadow.draw.connect(_paint_shadow)
+	add_child(_shadow)
 
 
 ## Subclasses add collision shapes and visuals here.
@@ -282,6 +288,7 @@ func _on_body_entered(body: Node) -> void:
 
 ## Weapons lying around twinkle now and then, so players notice them.
 func _process(delta: float) -> void:
+	_update_shadow()
 	if _glint == null:
 		return
 	var lying := holder == null and _thrown_time <= 0.0
@@ -293,6 +300,32 @@ func _process(delta: float) -> void:
 		_glint_t = 0.0
 		_glint_at = tip * randf_range(0.3, 1.0) + Vector2(randf_range(-2, 2), 0)
 	_glint.queue_redraw()
+
+
+## A small contact shadow on the floor below while it isn't held, so a falling weapon shows where it'll land.
+func _update_shadow() -> void:
+	if _shadow == null:
+		return
+	_shadow.visible = holder == null and is_inside_tree()
+	if not _shadow.visible:
+		return
+	var query := PhysicsRayQueryParameters2D.create(global_position, global_position + Vector2(0, 400),
+			Fighter.WORLD_LAYER, [get_rid()])
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	_shadow.visible = not hit.is_empty()
+	if _shadow.visible:
+		_shadow.global_position = (hit.position as Vector2).round()
+		var height: float = hit.position.y - global_position.y
+		_shadow.scale = Vector2.ONE * clampf(1.0 - height / 300.0, 0.35, 1.0)
+		_shadow.modulate.a = clampf(1.0 - height / 260.0, 0.25, 1.0)
+
+
+func _paint_shadow() -> void:
+	_shadow.draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.3))
+	var col := Color(0.12, 0.06, 0.16)
+	_shadow.draw_circle(Vector2.ZERO, 10.0, Color(col, 0.14))
+	_shadow.draw_circle(Vector2.ZERO, 6.0, Color(col, 0.22))
+	_shadow.draw_set_transform(Vector2.ZERO)
 
 
 func _paint_glint() -> void:

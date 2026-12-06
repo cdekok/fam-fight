@@ -37,6 +37,21 @@ static func heading_font() -> Font:
 	return _heading_font
 
 
+## A depth-haze material for a parallax layer (see depth_haze.gdshader): `far` at local y = `y_far`,
+## fading to `near` at y = `y_near`.
+static func haze_material(col: Color, far: float, near: float, y_far: float, y_near: float,
+		desaturate := 0.5) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/art/depth_haze.gdshader")
+	mat.set_shader_parameter("haze_color", col)
+	mat.set_shader_parameter("far_amount", far)
+	mat.set_shader_parameter("near_amount", near)
+	mat.set_shader_parameter("y_far", y_far)
+	mat.set_shader_parameter("y_near", y_near)
+	mat.set_shader_parameter("desaturate", desaturate)
+	return mat
+
+
 # --- Primitives -------------------------------------------------------------
 
 static func box(ci: CanvasItem, r: Rect2, fill: Color, outline := OUTLINE) -> void:
@@ -188,6 +203,9 @@ static func house(ci: CanvasItem, x: float, base_y: float, w: float, h: float, p
 	var apex := Vector2(x + w / 2.0, top - roof_h)
 	poly(ci, PackedVector2Array([Vector2(x - eave, top + 1), apex + Vector2(0, -2), Vector2(x + w + eave, top + 1)]),
 			roof)
+	# The slope facing the sun (upper left) is lit; the other keeps the base colour.
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - eave + 2, top), apex + Vector2(0, 0), Vector2(apex.x, top)]),
+			roof.lightened(0.14))
 	var inset := roundf(5 * s)
 	var gable := PackedVector2Array([Vector2(x + inset, top + 1), apex + Vector2(0, inset), Vector2(x + w - inset, top + 1)])
 	ci.draw_colored_polygon(gable, wall.darkened(0.06))
@@ -219,6 +237,10 @@ static func house(ci: CanvasItem, x: float, base_y: float, w: float, h: float, p
 		y += 4.0 if not brick else 4.0
 		row += 1
 	ci.draw_rect(Rect2(x + w - 4 * s, top, 4 * s, h), Color(0, 0, 0, 0.12))
+	ci.draw_rect(Rect2(x + roundf(w * 0.62), top, roundf(w * 0.38) - 4 * s, h), Color(0, 0, 0, 0.05))   # turning away
+	ci.draw_rect(Rect2(x, top, w, roundf(4 * s)), Color(0.1, 0.05, 0.15, 0.22))   # the eaves' shadow
+	ci.draw_rect(Rect2(x, top + roundf(4 * s), w, roundf(2 * s)), Color(0.1, 0.05, 0.15, 0.1))
+	ci.draw_rect(Rect2(x, base_y - roundf(3 * s), w, roundf(3 * s)), Color(0.1, 0.05, 0.15, 0.12))   # grounded
 	box(ci, Rect2(x - 1, top, 3, h), TRIM.darkened(0.05), Color(0, 0, 0, 0))   # corner boards
 	box(ci, Rect2(x + w - 2, top, 3, h), TRIM.darkened(0.15), Color(0, 0, 0, 0))
 	frame(ci, Rect2(x - 1, top, w + 2, h + 1), OUTLINE)
@@ -246,10 +268,15 @@ static func house(ci: CanvasItem, x: float, base_y: float, w: float, h: float, p
 # --- Wood -------------------------------------------------------------------
 
 ## A deck seen from the side: a lit plank surface on top and a fascia board below it.
-static func deck(ci: CanvasItem, r: Rect2, seed_value := 0) -> void:
+## `cast_shadow`: shade what's right under it (off for decks hanging in open air, like the swing).
+static func deck(ci: CanvasItem, r: Rect2, seed_value := 0, cast_shadow := true) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var top_h := minf(4.0, r.size.y)
+	# A soft shadow cast on whatever is under the deck.
+	if cast_shadow:
+		ci.draw_rect(Rect2(r.position.x + 2, r.end.y, r.size.x - 4, 3), Color(0.1, 0.05, 0.15, 0.24))
+		ci.draw_rect(Rect2(r.position.x + 4, r.end.y + 3, r.size.x - 8, 3), Color(0.1, 0.05, 0.15, 0.1))
 	box(ci, r, WOOD_DARK, OUTLINE)
 	# the walkable surface: boards with seams
 	var surface := Rect2(r.position + Vector2(1, 1), Vector2(r.size.x - 2, top_h))
