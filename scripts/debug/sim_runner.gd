@@ -5,7 +5,8 @@ extends SceneTree
 ## Attacks: `-- kick` (or punch / pan / slipper / towel), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball): P1 fires their special
-## at a 4-player match and the log shows everyone's HP, position and meter.
+## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
+## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
 
 var _arena: Node
 var _t := 0.0
@@ -49,6 +50,9 @@ func _physics_process(delta: float) -> bool:
 		if arg.begins_with("ult_"):
 			_ult_scenario(arg.trim_prefix("ult_"))
 			return _t > (16.0 if arg == "ult_snowball" else 6.0)
+	if "props" in args:
+		_props_scenario()
+		return _t > 9.0
 	if "cat" in args:
 		_cat_scenario()
 		return _t > 7.5
@@ -168,6 +172,35 @@ func _combat_scenario(scenario: String) -> void:
 		print(line)
 
 
+## Destructible props (run with `--level suburb`): P1 (Kai) walks up to the first prop (the bridge crate) and punches it to bits; at 5 s
+## P2 (Chris) is launched right through the trash bin (onto the car), and at 6.5 s through the edge fence; at 8 s the round resets the props.
+func _props_scenario() -> void:
+	_arena.spawn_weapons = false
+	var kai = _arena.fighters[0]
+	var chris = _arena.fighters[1]
+	var crate_x: float = _arena.level.props[0].global_position.x
+	var reached: bool = crate_x - kai.torso.global_position.x < 26.0
+	_hold("p1_right", _t > 1.0 and _t < 4.8 and not reached)
+	_hold("p1_attack", _t > 1.0 and _t < 4.8 and reached and fmod(_t, 0.35) < 0.05)
+	if absf(_t - 5.0) < 0.009:
+		chris.take_hit(0.0, Vector2(720, -60), chris.torso, true, null, 0)   # (no class names here: the autoloads aren't up when this compiles)
+	if absf(_t - 6.5) < 0.009:   # from the car roof, at the edge fence
+		chris.take_hit(0.0, Vector2(500, 0), chris.torso, true, null, 0)
+		chris.set_velocity(Vector2(1000, 250))   # a low, flat launch
+	if absf(_t - 8.0) < 0.009:
+		_arena.level.reset_round()
+	if _t >= _next_print:
+		_next_print += 0.02 if _t > 6.5 and _t < 6.9 else 0.25
+		var line := "t=%.2f Kai x=%.0f | Chris pos=(%.0f,%.0f) v=%.0f stun=%.2f alive=%s |" % [_t, kai.torso.global_position.x,
+				chris.torso.global_position.x, chris.torso.global_position.y, chris.torso.linear_velocity.length(), chris.stun_time, chris.alive]
+		for prop in _arena.level.props:
+			line += " %s@%.0f hp=%.0f%s" % [["CRATE", "BIN", "FENCE", "POT"][prop.kind], prop.global_position.x, prop.hp,
+					" BROKEN" if prop.broken else ""]
+		for w in _arena.get_tree().get_nodes_in_group("weapons"):
+			line += "  | %s at (%.0f,%.0f)" % [w.weapon_name, w.global_position.x, w.global_position.y]
+		print(line)
+
+
 ## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Kai hops his crate right,
 ## Snowball (as the tiger) runs right scratching and biting.
 func _ult_scenario(caster: String) -> void:
@@ -190,4 +223,6 @@ func _ult_scenario(caster: String) -> void:
 		for f in _arena.fighters:
 			var p: Vector2 = f.torso.global_position
 			line += " | %s (%.0f,%.0f) hp=%.0f m=%.0f%s" % [f.fighter_id(), p.x, p.y, f.hp, f.meter, "" if f.alive else " KO"]
+		for prop in _arena.level.props:
+			line += " prop%d=%.0f" % [prop.kind, prop.hp]
 		print(line)

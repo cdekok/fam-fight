@@ -22,6 +22,8 @@ var rim_strength := 0.35
 var ambient := Color.WHITE
 ## The arena that owns this level (set before it's added), for its fighters and screen effects.
 var arena: Node
+## The smashable props (crates, bins, fences, pots); they come back every round.
+var props: Array[Destructible] = []
 
 
 ## Override: build the scenery, the platforms and the gimmicks.
@@ -63,6 +65,34 @@ func add_platform(rect: Rect2, painter: Callable, z := -4, one_way := false) -> 
 ## A wooden deck platform (the suburb's bridge, porches and planks).
 func add_deck(rect: Rect2, seed_value: int, cast_shadow := true) -> StaticBody2D:
 	return add_platform(rect, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, seed_value, cast_shadow))
+
+
+## A smashable prop standing on the floor at `base` (the middle of its bottom edge).
+func add_destructible(kind: Destructible.Kind, base: Vector2) -> Destructible:
+	var prop := Destructible.make(kind, base, self)
+	add_child(prop)
+	props.append(prop)
+	return prop
+
+
+## A new round: smashed props are back in one piece.
+func reset_round() -> void:
+	for prop in props:
+		prop.restore()
+
+
+## An explosion (or a sneeze, or a lightning bolt) at `at`: props within `radius` take `amount` damage, less
+## toward the edge.
+func blast(at: Vector2, radius: float, amount: float, by: Node = null) -> void:
+	for prop in props:
+		if prop.broken:
+			continue
+		var r := prop.rect()
+		var closest := at.clamp(r.position, r.end)
+		var dist := at.distance_to(closest)
+		if dist > radius:
+			continue
+		prop.damage(amount * lerpf(1.0, 0.5, dist / radius), r.get_center() - at, by)
 
 
 ## A node drawn by `painter(ci)` at the given z, for scenery.

@@ -147,6 +147,9 @@ func _explode() -> void:
 		var away := d.normalized() if dist > 1.0 else Vector2(1.0 if randf() < 0.5 else -1.0, -1.0).normalized()
 		hit(e, BLAST_DAMAGE * k, away * BLAST_KNOCKBACK * k + Vector2(0, -BLAST_LIFT * k), 2.0)
 		e.scorch(1.4)
+	var level: Level = arena().get("level")
+	if level:
+		level.blast(at, BLAST_RADIUS, 200.0, fighter)   # every crate and fence nearby goes too
 	fighter.hit_landed.emit(6.0, at, Color("ff9a3c"))
 	Vfx.burst(arena(), at, Color("ff9a3c"), 4.0)
 	Vfx.shockwave(arena(), at, 4.0)

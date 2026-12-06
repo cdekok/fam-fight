@@ -62,6 +62,7 @@ signal struck(at: Vector2, target: Fighter)
 const ZAP := Color("fff27a")
 const FLOAT_TIME := 0.3
 const STRIKE_DAMAGE := 14.0
+const BOLT_PROP_RADIUS := 40.0   # props this close to where the bolt lands take a heavy hit
 const STRIKE_KNOCKBACK := Vector2(220, -640)
 const CHAIN_RADIUS := 60.0      # the bolt jumps to anyone this close to the target ...
 const MISS_RADIUS := 40.0       # ... or this close to where the slipper landed
@@ -148,6 +149,9 @@ func _strike(at: Vector2, target: Fighter) -> void:
 	Audio.play_at("thunder", at)
 	Audio.play_at("zap", at, -2.0)
 	hit_landed.emit(4.0, at, ZAP)
+	var level: Level = parent.get("level")
+	if level:
+		level.blast(at, BOLT_PROP_RADIUS, STRIKE_DAMAGE * 3.0, caster)
 	var side := signf(_flight_velocity.x) if absf(_flight_velocity.x) > 1.0 else 1.0
 	if target and target.alive and not target.invulnerable:
 		target.take_hit(STRIKE_DAMAGE, Vector2(side * STRIKE_KNOCKBACK.x, STRIKE_KNOCKBACK.y), target.torso, true, caster,

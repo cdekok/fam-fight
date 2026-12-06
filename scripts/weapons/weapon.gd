@@ -31,6 +31,7 @@ var holder: Fighter = null
 
 var _attack_t := -1.0
 var _hit_this_attack: Array[Fighter] = []
+var _props_hit: Array[Destructible] = []
 var _thrower: Fighter = null
 var _thrown_time := 0.0
 var _exceptions: Array[PhysicsBody2D] = []
@@ -161,6 +162,7 @@ func try_attack() -> void:
 		return
 	_attack_t = 0.0
 	_hit_this_attack.clear()
+	_props_hit.clear()
 	if holder:
 		Audio.play_at(swing_sound, global_position, -6.0)
 	_on_attack_start()
@@ -192,7 +194,7 @@ func _attack_step() -> void:
 	pass
 
 
-## Hit every fighter (except the holder) touching a circle, at most once per attack.
+## Hit every fighter (except the holder) and smashable prop touching a circle, at most once per attack.
 ## (A direct physics query: Area2Ds on a held, frozen weapon don't report overlaps reliably.)
 func _hit_circle(center: Vector2, radius: float, damage: float, knockback: float, lift: float) -> void:
 	var circle := CircleShape2D.new()
@@ -200,8 +202,15 @@ func _hit_circle(center: Vector2, radius: float, damage: float, knockback: float
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = circle
 	query.transform = Transform2D(0.0, center)
-	query.collision_mask = Fighter.FIGHTER_LAYER
+	query.collision_mask = Fighter.FIGHTER_LAYER | Destructible.PROP_LAYER
 	for hit in get_world_2d().direct_space_state.intersect_shape(query, 16):
+		var hurtbox := hit.collider as Destructible.Hurtbox
+		if hurtbox:
+			var prop := hurtbox.prop
+			if holder and not prop in _props_hit:
+				_props_hit.append(prop)
+				prop.damage(damage, Vector2(holder.aim_dir().x, -0.3), holder)
+			continue
 		_try_hit(hit.collider, damage, knockback, lift)
 
 
@@ -250,10 +259,12 @@ func _end_throw() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if not body.has_meta("fighter"):
-		# Clattering onto the ground or a wall.
+		# Clattering onto the ground or a wall, or smashing into a prop.
+		var speed := _flight_velocity.length()
+		if _thrown_time > 0.0 and body is Destructible and speed > 200.0:
+			(body as Destructible).damage(throw_damage * Destructible.THROW_DAMAGE, _flight_velocity, _thrower)
 		if _thrown_time > 0.0:
 			_on_throw_landed()
-		var speed := _flight_velocity.length()
 		if speed > 140.0 and _land_cooldown <= 0.0:
 			_land_cooldown = 0.15
 			Audio.play_at(land_sound, global_position, linear_to_db(clampf(speed / 600.0, 0.15, 1.0)) - 2.0)

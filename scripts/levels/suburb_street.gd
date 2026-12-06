@@ -37,8 +37,21 @@ func build() -> void:
 	add_deck(SWING, 4, false)
 	for i in CARS.size():
 		_add_car(CARS[i], CAR_COLORS[i], 1.0 if i == 0 else -1.0)
+	_add_props()
 	var light := SunLight.new()
 	add_child(light)
+
+
+## Smashable props: a crate in the middle of the bridge (where the spawns meet), a trash bin on each side of
+## the bridge, and a picket fence at each outer edge of the banks that stops one ring-out before it gives way.
+func _add_props() -> void:
+	var deck_y := BRIDGE.position.y
+	add_destructible(Destructible.Kind.CRATE, Vector2(0, deck_y))
+	for side in [-1.0, 1.0]:
+		add_destructible(Destructible.Kind.BIN, Vector2(side * 170.0, deck_y))
+		var edge_x: float = BANKS[1].end.x * side
+		var fence := add_destructible(Destructible.Kind.FENCE, Vector2(edge_x - side * 16.0, deck_y))
+		fence.floor_span = Vector2(BANKS[0].position.x, BANKS[1].end.x)
 
 
 ## A parked car: a solid lower body and a cabin roof to stand on.

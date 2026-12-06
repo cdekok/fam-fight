@@ -11,6 +11,8 @@ extends SceneTree
 ## mode "menu" (title or select): presses Esc at 1.5 s to open the menu, then Down to the Quit row
 ## and Punch once (the "press again" state).
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
+## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
+## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -107,6 +109,8 @@ func _process(delta: float) -> bool:
 		var walk := _t > 1.0 and _t < 1.0 + _spread_time
 		_hold("p1_left", walk)
 		_hold("p2_right", walk)
+	if _mode == "props" and _t > 0.3:
+		_props_shots()
 	if _mode == "overview" and _t > 0.3:
 		# The whole stage, as fully zoomed out as the camera goes (no HUD, no camera follow).
 		_scene.spawn_weapons = false
@@ -134,6 +138,36 @@ func _process(delta: float) -> bool:
 
 
 var _pressed := {}
+func _props_shots() -> void:
+	_scene.spawn_weapons = false
+	_scene.set_process(false)
+	var args := OS.get_cmdline_user_args()
+	var index := 0
+	for arg in args:
+		if arg.begins_with("prop="):
+			index = int(arg.trim_prefix("prop="))
+	var prop = _scene.level.props[index]
+	var cam: Camera2D = _scene._camera
+	cam.zoom = Vector2.ONE * 3.0
+	cam.position = prop.global_position + Vector2(0, -10)
+	cam.offset = Vector2.ZERO
+	var third: float = prop.max_hp / 3.0
+	# Saves: intact at 0.7, worn by a third at 1.1 and two thirds at 1.5, then smashed: a burst of the debris.
+	var saves := [0.7, 1.1, 1.5]
+	if _frame < saves.size() and _t >= saves[_frame]:
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+		if _frame < saves.size():
+			prop.damage(third, Vector2(1, 0))
+		else:
+			prop.damage(prop.max_hp, Vector2(300, -100))
+			_next_frame = _t
+	elif _frame >= saves.size() and _frame < 24 and _t >= _next_frame:
+		_next_frame = _t + 0.05
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+
+
 func _hold(action: String, on: bool) -> void:
 	if on and not _pressed.get(action, false):
 		Input.action_press(action)

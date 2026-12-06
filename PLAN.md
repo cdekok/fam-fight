@@ -239,6 +239,48 @@ Stages: `suburb_street.gd`, `backyard_bbq.gd`. Debug: add `--level backyard` to 
 
 Each level also has **destructible props** (fences, crates) and **physics props** (bins, balls) to make the chaos more emergent.
 
+### 5.1 Destructible props ✅ first pass
+A `Destructible` (`scripts/levels/destructible.gd`) is a solid prop: you stand on it, it blocks you, weapons
+clatter onto it, and enough damage smashes it into debris. Props are part of the level, so they come back at the
+start of every round (`Level.reset_round()`, called by the arena).
+
+| Kind | Size | HP | Breaks into | Extra |
+|---|---|---|---|---|
+| **Crate** | 24×24 | 40 | planks and splinters, "CRASH!" | 60 % chance a weapon pops out |
+| **Trash bin** | 18×26 | 30 | the lid flies off, trash spills, "CLANG!" | |
+| **Picket fence** | 30×18 | 20 | pickets, "SNAP!" | An edge guard: walks stop at it, a launch smashes through it (and still rings you out) |
+| **Flower pot** | 14×14 | 8 | shards and soil | One good hit |
+
+**What damages a prop** (HP is in the same units as fighter damage):
+- A punch or kick: the fighter's `punch_damage × move.damage` (Kai needs 5 punches for a crate, Chris 3). Attacks
+  find a prop through its `Hurtbox`, a body on the new `PROP_LAYER` (8) that reaches 6 px past the solid shape (so a
+  chest-high punch still connects with a crate that only comes up to the chest). The fist uses a direct shape query
+  (`Fighter._props_at_fist`): a limb's Area2D doesn't report static bodies.
+- A weapon swing: the weapon's hit damage (`Weapon._hit_circle` also queries `PROP_LAYER`).
+- A thrown weapon: `throw_damage × 2` on impact.
+- A fighter flung into it: `speed × 0.1` from 380 px/s up (a 400 px/s launch smashes a crate). Sideways speed always
+  counts (running tops out at 170); a fall only while ragdolled, so landing on a crate from a double jump is safe.
+  When it breaks, the fighter keeps flying at 75 % speed: they go through it, not bounce off.
+- Blasts (`Level.blast`): Kai's BOOM breaks everything in its radius, Chris's sneeze wave smashes the props in front of
+  him (60 damage, less further out), and the lightning slipper's bolt hits props within 40 px for 42.
+
+**Feel:** each hit shakes the prop, flashes it, chips off a few bits, shows cracks as HP drops, and plays a hit
+sound. Breaking it bursts debris (cheap drawn chunks that bounce on the prop's floor and fade, no physics bodies,
+so it's fine on the Deck), dust, a comic word and a small screen shake.
+
+**Placement:**
+- Suburb Street: a crate in the middle of the bridge (the spawns meet there), a trash bin on each bank, and a picket
+  fence at each outer edge of the banks (it saves you once).
+- Backyard BBQ: a crate on the lawn, a crate on the patio, and a flower pot by the pool.
+
+Debug: `godot --headless --script res://scripts/debug/sim_runner.gd -- props --level suburb` (Kai punches the bridge
+crate to bits, Chris is flung through the bin and the edge fence, then the round reset restores them, logging every
+prop's HP), and `godot --path . --script res://scripts/debug/screenshot.gd -- arena out 3 props prop=0 --level suburb`
+(a close-up of one prop: intact, worn, then smashed).
+
+Next: physics props (bins and balls you can kick around, from the line above), a crate that's also a weapon
+spawner in the sky drop, and props on the later stages (the garage's paint cans, the kitchen's cereal boxes).
+
 ---
 
 ## 6. Technical architecture (Godot 4.3+, GDScript)

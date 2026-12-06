@@ -80,6 +80,10 @@ func build() -> void:
 	_trampoline = add_platform(TRAMPOLINE, func(_ci: CanvasItem, _r: Rect2) -> void: pass)
 	_tramp_art = add_art(_paint_trampoline, -3)
 	_grill_art = add_art(_paint_grill, -3)
+	# Smashable props: a crate on each side of the pool, and a flower pot by the grill.
+	add_destructible(Destructible.Kind.CRATE, Vector2(-62, LAWN.position.y))
+	add_destructible(Destructible.Kind.CRATE, Vector2(284, PATIO.position.y))
+	add_destructible(Destructible.Kind.POT, Vector2(62, PATIO.position.y))
 	_water_front = add_art(_paint_water, 12)   # in front of the fighters, so they look submerged
 	_lights = add_art(_paint_string_lights, 14)
 	var glow := CanvasItemMaterial.new()

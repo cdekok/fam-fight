@@ -183,6 +183,7 @@ func _start_round() -> void:
 	for w in get_tree().get_nodes_in_group("weapons"):
 		w.queue_free()
 	_weapon_timer = FIRST_WEAPON_DELAY
+	level.reset_round()
 	round_over = false
 	_round += 1
 	_banner.text = ""

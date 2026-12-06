@@ -19,6 +19,7 @@ const BACK_KNOCKBACK := 400.0
 const LIFT := 0.45              # the push angles upward a bit, so people fly instead of sliding
 const RECOIL := Vector2(-160, -100)   # Chris rocks back from his own sneeze (x is in facing direction)
 const PROP_PUSH := 520.0
+const PROP_DAMAGE := 60.0       # what the wave does to a crate or fence in front of him (less further out)
 
 var _sneezed := false
 var _origin := Vector2.ZERO
@@ -128,6 +129,18 @@ func _sweep() -> void:
 		var fall := clampf(1.0 - d.length() / RANGE, MIN_POWER, 1.0)
 		var away := Vector2(signf(d.x) if absf(d.x) > 1.0 else float(_sneeze_facing), -LIFT).normalized()
 		body.linear_velocity += away * PROP_PUSH * fall
+	# The level's crates, bins and fences in front of him get blown to bits.
+	var level: Level = arena().get("level")
+	if level == null:
+		return
+	for prop in level.props:
+		if prop.broken or prop in _done:
+			continue
+		var d := prop.global_position - _origin
+		if d.length() > _radius or (signf(d.x) != float(_sneeze_facing) and absf(d.x) > 6.0):
+			continue
+		_done.append(prop)
+		prop.damage(PROP_DAMAGE * clampf(1.0 - d.length() / RANGE, MIN_POWER, 1.0), d, fighter)
 
 
 func _on_wind_down() -> void:

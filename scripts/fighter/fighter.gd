@@ -1194,8 +1194,8 @@ func _update_attack(delta: float) -> void:
 				continue
 			_hit_this_attack.append(other)
 			_land_hit(other, body, move)
-		# Props that react to a punch or kick (Kai's BOOM crate), once per attack.
-		for body in (_hitboxes[_attack_limb] as Area2D).get_overlapping_bodies():
+		# Props that react to a punch or kick (Kai's BOOM crate, a level's crates and fences), once per attack.
+		for body in (_hitboxes[_attack_limb] as Area2D).get_overlapping_bodies() + _props_at_fist():
 			if body.has_method("struck") and not body in _struck_props:
 				_struck_props.append(body)
 				body.struck(self, aim_dir(), move)
@@ -1204,6 +1204,18 @@ func _update_attack(delta: float) -> void:
 		_move_name = ""
 		_attack_elapsed = -1.0
 		_attack_cooldown = move.cooldown
+
+
+## The level's smashable props under the attacking fist or foot. (A direct query: the limb's Area2D doesn't
+## report static bodies.)
+func _props_at_fist() -> Array:
+	var hitbox := _hitboxes[_attack_limb] as Area2D
+	var shape := hitbox.get_child(0) as CollisionShape2D
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape.shape
+	query.transform = Transform2D(0.0, shape.global_position)
+	query.collision_mask = Destructible.PROP_LAYER
+	return get_world_2d().direct_space_state.intersect_shape(query, 4).map(func(hit: Dictionary) -> Object: return hit.collider)
 
 
 func _limb_extended(reach: float) -> bool:
