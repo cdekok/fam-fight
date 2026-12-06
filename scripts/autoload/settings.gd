@@ -17,9 +17,17 @@ const RESOLUTIONS: Array[Vector2i] = [
 var display_mode := "windowed"
 var resolution := Vector2i(1280, 720)
 var vsync := true
+## Fighters drawn as toon-shaded 3D puppets (Puppet3D) instead of 2D pixel-art cut-outs.
+var fighters_3d := true
 
 
 func _ready() -> void:
+	_load()
+	if "--2d-fighters" in OS.get_cmdline_user_args():   # debug renders: compare with the 2D sprites
+		fighters_3d = false
+
+
+func _load() -> void:
 	# Debug tools pass --resolution on the command line; don't override it with saved settings.
 	if not FileAccess.file_exists(PATH) or "--resolution" in OS.get_cmdline_args():
 		resolution = get_window().size
@@ -32,6 +40,7 @@ func _ready() -> void:
 		display_mode = "windowed"
 	resolution = cfg.get_value("display", "resolution", resolution)
 	vsync = cfg.get_value("display", "vsync", vsync)
+	fighters_3d = cfg.get_value("graphics", "fighters_3d", fighters_3d)
 	apply.call_deferred()
 
 
@@ -40,6 +49,7 @@ func save() -> void:
 	cfg.set_value("display", "mode", display_mode)
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "vsync", vsync)
+	cfg.set_value("graphics", "fighters_3d", fighters_3d)
 	cfg.save(PATH)
 
 

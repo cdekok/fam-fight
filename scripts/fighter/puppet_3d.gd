@@ -1,0 +1,742 @@
+class_name Puppet3D
+extends Node2D
+## Draws a fighter as a little 3D toy instead of 2D cut-outs. The physics stay 2D: every frame each body part's
+## Art node (its 2D transform, with the facing flip and the squash) is copied onto a 3D part built from rounded
+## primitives, toon-shaded and ink-outlined (toon.gdshader, toon_outline.gdshader). The fighter is rendered in
+## its own small SubViewport, centred on the torso, and shown in the level as a sprite, so the 2D camera, z order,
+## shake and zoom all work as before. Each part turns a little toward the camera (a 3/4 view), so you see faces
+## and chests instead of flat profiles. The faces are built from parts too (eyes, brows, mouth) and change with
+## the fighter's expression. Settings.fighters_3d switches between this and the 2D sprites.
+
+const TOON := preload("res://scripts/fighter/toon.gdshader")
+const TOON_OUTLINE := preload("res://scripts/fighter/toon_outline.gdshader")
+const EXTENT := 150.0      # game units of the world the viewport sees (a square, centred on the torso)
+const TURN := 0.6          # radians: how far each part turns toward the camera
+const HEAD_TURN := 0.9     # ... and the head a bit more, so both eyes show
+const OUTLINE_WIDTH := 0.5
+const INK := Color("18141c")
+const MOUTH_INSIDE := Color("5a1e24")
+const TONGUE := Color("e0606e")
+const SWEAT := Color("8fd3ff")
+const BACK_SHADE := 0.86   # the limbs on the far side are a little darker, like the 2D art
+## How far each part sits from the middle of the body, toward the camera (+) or away (-), at body scale 1.
+const SIDE_Z := {"UpperArmL": -4.4, "LowerArmL": -4.4, "UpperArmR": 4.4, "LowerArmR": 4.4,
+		"UpperLegL": -2.3, "LowerLegL": -2.3, "UpperLegR": 2.3, "LowerLegR": 2.3}
+const CAT_SIDE_Z := {"UpperArmL": -2.7, "LowerArmL": -2.7, "UpperArmR": 2.7, "LowerArmR": 2.7,
+		"UpperLegL": -2.7, "LowerLegL": -2.7, "UpperLegR": 2.7, "LowerLegR": 2.7, "Tail1": -0.6, "Tail2": -0.6}
+
+static var _mesh_cache := {}
+
+var fighter: Fighter
+var _viewport: SubViewport
+var _camera: Camera3D
+var _sprite: Sprite2D
+var _density := 3.0
+var _nodes := {}                       # part name -> Node3D
+var _materials: Array[ShaderMaterial] = []
+var _mat_cache := {}
+var _outline: ShaderMaterial
+var _yaw := Basis(Vector3.UP, -TURN)
+var _head_yaw := Basis(Vector3.UP, -HEAD_TURN)
+var _cat := false
+var _eyes: Array[Dictionary] = []
+var _brows: Array[Dictionary] = []
+var _mouth := {}
+var _ears: Array[Dictionary] = []
+var _claws: Array[Node3D] = []
+var _sweat: Node3D
+var _welt: Node3D
+var _face := "-"
+var _facing := 0
+var _flash := -1.0
+var _grey := -1.0
+var _scorch := -1.0
+var _t := 0.0
+var _light := Vector3(-0.5, 0.8, 0.6)
+var _ambient := Color.WHITE
+var _rim := Color(1.0, 0.96, 0.82)
+var _rim_strength := 0.35
+
+
+func _init(owner_fighter: Fighter) -> void:
+	fighter = owner_fighter
+	name = "Puppet3D"
+
+
+func _ready() -> void:
+	_cat = fighter is CatFighter
+	top_level = true
+	var level: Level = fighter.get_parent().get("level") if fighter.get_parent() else null
+	if level:
+		_light = Vector3(level.light_dir.x, -level.light_dir.y, 0.9).normalized()
+		_ambient = level.ambient
+		_rim = level.rim_color
+		_rim_strength = level.rim_strength
+	# Render a bit sharper than the screen, so the camera's zoom-ins stay crisp.
+	var screen_scale := float(get_window().size.y) / 360.0
+	_density = clampf(ceilf(screen_scale * 1.5), 3.0, 6.0)
+	_density = Engine.get_meta("puppet_density", _density)   # debug renders ask for more
+	_viewport = SubViewport.new()
+	_viewport.size = Vector2i.ONE * int(EXTENT * _density)
+	_viewport.transparent_bg = true
+	_viewport.own_world_3d = true
+	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_viewport)
+	_camera = Camera3D.new()
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.size = EXTENT
+	_camera.near = 1.0
+	_camera.far = 400.0
+	_camera.position = Vector3(0, 0, 200)
+	_viewport.add_child(_camera)
+	_outline = ShaderMaterial.new()
+	_outline.shader = TOON_OUTLINE
+	_outline.set_shader_parameter("width", OUTLINE_WIDTH)
+	if _cat:
+		_build_cat()
+	else:
+		_build_human()
+	_sprite = Sprite2D.new()
+	_sprite.texture = _viewport.get_texture()
+	_sprite.scale = Vector2.ONE / _density
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_sprite)
+	z_as_relative = true
+	_sync()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_sync()
+
+
+# --- Following the 2D body --------------------------------------------------------
+
+func _sync() -> void:
+	if fighter.torso == null or not is_instance_valid(fighter.torso):
+		return
+	var shown := fighter.is_visible_in_tree()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	if not shown:
+		return
+	# Snap the centre to the viewport's texel grid, so the sprite never gets resampled between texels.
+	var anchor := (fighter.torso.global_position * _density).round() / _density
+	global_position = anchor
+	var f := float(fighter.facing)
+	var side_z: Dictionary = CAT_SIDE_Z if _cat else SIDE_Z
+	for part_name: String in _nodes:
+		var body: RigidBody2D = fighter.parts.get(part_name)
+		if body == null:
+			continue
+		var art := body.get_node("Art") as Node2D
+		var g := art.global_transform
+		var k := sqrt(absf(g.x.cross(g.y)))
+		var basis := Basis(Vector3(g.x.x, -g.x.y, 0.0), Vector3(-g.y.x, g.y.y, 0.0), Vector3(0.0, 0.0, k))
+		var o := g.origin - anchor
+		# The far/near offset turns with the body too, so a shoulder stays on its side of the turned chest.
+		var z: float = side_z.get(part_name, 0.0) * k
+		var node: Node3D = _nodes[part_name]
+		node.transform = Transform3D(basis * (_head_yaw if part_name == "Head" else _yaw), Vector3(o.x - f * z * sin(TURN), -o.y, z * cos(TURN)))
+	_update_face()
+	_update_tints()
+	if fighter.facing != _facing:
+		_facing = fighter.facing
+		_color_cat_eyes()
+	if _welt:
+		_welt.visible = fighter._welt_time > 0.0
+	if not _claws.is_empty():
+		var claws_out: bool = fighter.get("_claws_out")
+		for claw in _claws:
+			claw.visible = claws_out
+
+
+func _update_tints() -> void:
+	var flash := 1.0 if fighter._flash > 0.0 else 0.0
+	var grey := 0.0 if fighter.alive else 1.0
+	var scorch := clampf(fighter._scorch_time, 0.0, 1.0) * 0.7
+	if flash == _flash and grey == _grey and is_equal_approx(scorch, _scorch):
+		return
+	_flash = flash
+	_grey = grey
+	_scorch = scorch
+	for m in _materials:
+		m.set_shader_parameter("flash", flash)
+		m.set_shader_parameter("grey", grey)
+		m.set_shader_parameter("scorch", scorch)
+
+
+# --- Materials and shapes -----------------------------------------------------------
+
+## A toon material in `col` (cached per look). Options: back (the far-side shade), gloss, emit, stripes
+## (density) with stripe_axis, outline (default true).
+func _mat(col: Color, opts := {}) -> ShaderMaterial:
+	var key := str(col) + str(opts)
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = TOON
+	var c := col
+	if opts.get("back", false):
+		c = Color(col.r * BACK_SHADE, col.g * BACK_SHADE, col.b * (BACK_SHADE + 0.06), col.a)
+	m.set_shader_parameter("albedo", c)
+	m.set_shader_parameter("light_world", _light)
+	m.set_shader_parameter("ambient", _ambient)
+	m.set_shader_parameter("rim_color", _rim)
+	m.set_shader_parameter("rim_strength", _rim_strength)
+	m.set_shader_parameter("gloss", opts.get("gloss", 0.0))
+	m.set_shader_parameter("emit", opts.get("emit", 0.0))
+	if opts.has("stripes"):
+		m.set_shader_parameter("stripes", opts["stripes"])
+		m.set_shader_parameter("stripe_axis", opts.get("stripe_axis", Vector3.RIGHT))
+		m.set_shader_parameter("stripe_color", fighter.stats.hair_color)
+	if opts.get("outline", true):
+		m.next_pass = _outline
+	_materials.append(m)
+	_mat_cache[key] = m
+	return m
+
+
+static func _mesh(kind: String, a := 1.0, b := 1.0) -> Mesh:
+	var key := "%s:%s:%s" % [kind, a, b]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var mesh: Mesh
+	match kind:
+		"sphere":
+			var s := SphereMesh.new()
+			s.radius = 1.0
+			s.height = 2.0
+			s.radial_segments = 20
+			s.rings = 10
+			mesh = s
+		"capsule":   # a = radius, b = height
+			var c := CapsuleMesh.new()
+			c.radius = a
+			c.height = maxf(b, 2.0 * a)
+			c.radial_segments = 16
+			c.rings = 4
+			mesh = c
+		"cylinder":   # a = radius, b = height
+			var c := CylinderMesh.new()
+			c.top_radius = a
+			c.bottom_radius = a
+			c.height = b
+			c.radial_segments = 16
+			c.rings = 1
+			mesh = c
+		"cone":   # a = base radius, b = height (points along +y)
+			var c := CylinderMesh.new()
+			c.top_radius = 0.0
+			c.bottom_radius = a
+			c.height = b
+			c.radial_segments = 10
+			c.rings = 1
+			mesh = c
+		"torus":   # a = inner radius, b = outer radius
+			var t := TorusMesh.new()
+			t.inner_radius = a
+			t.outer_radius = b
+			t.rings = 16
+			t.ring_segments = 8
+			mesh = t
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+func _add(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3, basis := Basis.IDENTITY) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.transform = Transform3D(basis, at)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## An ellipsoid with these radii, turned by `rot` (Euler angles, radians).
+func _ball(parent: Node3D, at: Vector3, radii: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	return _add(parent, _mesh("sphere"), mat, at, Basis.from_euler(rot) * Basis.from_scale(radii))
+
+
+## A capsule along y (or turned by `rot`), squashed in depth by `depth`.
+func _pill(parent: Node3D, at: Vector3, radius: float, height: float, mat: Material, rot := Vector3.ZERO,
+		depth := 1.0) -> MeshInstance3D:
+	return _add(parent, _mesh("capsule", radius, height), mat, at,
+			Basis.from_euler(rot) * Basis.from_scale(Vector3(1, 1, depth)))
+
+
+func _tube(parent: Node3D, at: Vector3, radius: float, height: float, mat: Material, depth := 1.0) -> MeshInstance3D:
+	return _add(parent, _mesh("cylinder", radius, height), mat, at, Basis.from_scale(Vector3(1, 1, depth)))
+
+
+## A cone from `base` pointing along `dir`.
+func _spike(parent: Node3D, base: Vector3, dir: Vector3, radius: float, length: float, mat: Material) -> MeshInstance3D:
+	dir = dir.normalized()
+	var basis := Basis(Quaternion(Vector3.UP, dir)) if dir.dot(Vector3.UP) > -0.999 else Basis(Vector3.RIGHT, PI)
+	return _add(parent, _mesh("cone", radius, length), mat, base + dir * length * 0.5, basis)
+
+
+## A node on the surface of an ellipsoid (centre, radii), at yaw (toward +z, the near side) and pitch (up),
+## in degrees. Its +x points out of the surface, +y up and +z sideways, so features can be laid on it.
+func _on_surface(parent: Node3D, center: Vector3, radii: Vector3, yaw: float, pitch: float) -> Node3D:
+	var y := deg_to_rad(yaw)
+	var p := deg_to_rad(pitch)
+	var dir := Vector3(cos(p) * cos(y), sin(p), cos(p) * sin(y))
+	var normal := Vector3(dir.x / radii.x, dir.y / radii.y, dir.z / radii.z).normalized()
+	var up := (Vector3.UP - normal * normal.y).normalized()
+	var node := Node3D.new()
+	node.transform = Transform3D(Basis(normal, up, normal.cross(up)), center + dir * radii)
+	parent.add_child(node)
+	return node
+
+
+func _part(part_name: String) -> Node3D:
+	var node := Node3D.new()
+	node.name = part_name
+	_viewport.add_child(node)
+	_nodes[part_name] = node
+	return node
+
+
+# --- The humans ---------------------------------------------------------------------
+# Built at body scale 1 in each part's own space (the Art node's: facing +x), with y up and +z toward the camera.
+
+func _build_human() -> void:
+	var st := fighter.stats
+	_build_head(_part("Head"))
+	_build_torso(_part("Torso"))
+	for side: String in ["L", "R"]:
+		var back := side == "L"
+		_build_upper_arm(_part("UpperArm" + side), back)
+		_build_lower_arm(_part("LowerArm" + side), back)
+		_build_upper_leg(_part("UpperLeg" + side), back)
+		_build_lower_leg(_part("LowerLeg" + side), back)
+
+
+func _build_torso(node: Node3D) -> void:
+	var st := fighter.stats
+	var top := _mat(st.top_color)
+	var top_dark := _mat(st.top_color.darkened(0.12))
+	var pants := _mat(st.pants_color)
+	_tube(node, Vector3(0.6, 9.2, 0), 1.9, 3.0, _mat(st.skin_color))   # neck
+	_ball(node, Vector3(0, -6.4, 0), Vector3(4.9, 3.8, 4.0), pants)   # hips
+	_pill(node, Vector3(0, 0.6, 0), 5.0, 16.5, top, Vector3.ZERO, 0.84)
+	_ball(node, Vector3(0, 5.4, 0), Vector3(5.6, 3.4, 4.6), top)      # shoulders
+	_ball(node, Vector3(0, -3.9, 0), Vector3(5.25, 1.5, 4.5), top_dark)   # ribbed hem
+	match st.outfit:
+		"hoodie":
+			_hood(node, st.top_color)
+			_ball(node, Vector3(4.0, -1.4, 0), Vector3(1.3, 2.2, 3.2), _mat(st.top_color.darkened(0.22)))   # pocket
+			_ball(node, Vector3(4.55, 3.6, 0.4), Vector3(0.55, 1.0, 1.7), _mat(st.top_accent, {"emit": 1.0, "outline": false}))
+			for z in [-1.1, 1.1]:   # drawstrings
+				_pill(node, Vector3(4.6, 5.6, z), 0.3, 3.6, _mat(Color("d8d8dc"), {"outline": false}))
+		"sweater":
+			_add(node, _mesh("torus", 1.7, 3.0), _mat(st.top_color.darkened(0.08)), Vector3(0.4, 8.4, 0))   # crew neck
+			for z in [-2.4, 0.0, 2.4]:   # knit cables down the front
+				_ball(node, Vector3(4.55, 1.6, z), Vector3(0.6, 4.6, 0.55), _mat(st.top_accent, {"outline": false}))
+		"zip_hoodie":
+			_hood(node, st.top_color)
+			_ball(node, Vector3(3.9, 1.4, 0), Vector3(1.7, 6.6, 2.2), _mat(st.top_accent))   # the tee
+			for z in [-2.4, 2.4]:   # the open zip
+				_ball(node, Vector3(4.0, 1.2, z), Vector3(1.6, 6.8, 0.5), _mat(st.top_color.darkened(0.08)))
+	_welt = _ball(node, Vector3(-4.6, -6.8, 0), Vector3(1.7, 1.7, 1.9), _mat(Color("e8465a")))
+	_welt.visible = false
+
+
+func _hood(node: Node3D, top: Color) -> void:
+	_ball(node, Vector3(-3.2, 8.2, 0), Vector3(3.3, 2.9, 4.3), _mat(top.darkened(0.1)))
+
+
+func _build_head(node: Node3D) -> void:
+	var st := fighter.stats
+	var bald := st.hair_style == "bald"
+	var skin := _mat(st.skin_color, {"gloss": 0.55} if bald else {})
+	var skull := Vector3(0, 0.3, 0)
+	var radii := Vector3(6.0, 6.3, 5.6)
+	_ball(node, skull, radii, skin)
+	# The jaw: a touch of stubble on the bald dad.
+	_ball(node, Vector3(2.0, -2.5, 0), Vector3(3.9, 3.1, 4.3), _mat(st.skin_color.darkened(0.06)) if bald else skin)
+	_ball(node, Vector3(6.0, -0.4, 0), Vector3(1.1, 1.25, 0.95), skin)                 # nose
+	for z in [-5.3, 5.3]:
+		_ball(node, Vector3(-0.6, -0.3, z), Vector3(1.4, 1.9, 0.8), skin)                # ears
+	_ball(node, Vector3(3.6, -1.4, 3.6), Vector3(1.3, 0.9, 0.6), _mat(st.skin_color.lerp(Color(1, 0.5, 0.5), 0.3), {"outline": false}))   # cheek
+	_build_eyes(node, skull, radii, 23.0, 7.0, false)
+	_build_mouth(node, skull, radii, -30.0, false)
+	_build_hair(node, st)
+	_sweat = _ball(node, Vector3(-2.5, 6.0, 3.5), Vector3(0.8, 1.2, 0.6), _mat(SWEAT, {"emit": 0.4}))
+	_sweat.visible = false
+
+
+func _build_hair(node: Node3D, st: FighterStats) -> void:
+	var hair := _mat(st.hair_color)
+	var lit := _mat(st.hair_color.lightened(0.18))
+	var brow := _mat(st.hair_color.darkened(0.15), {"outline": false})
+	for i in _eyes.size():   # eyebrows, above each eye
+		var eye: Dictionary = _eyes[i]
+		var b := _ball(eye.node, Vector3(0.3, 2.1, 0), Vector3(0.45, 0.5, 1.6), brow)
+		_brows.append({"mesh": b, "side": eye.side})
+	match st.hair_style:
+		"messy", "spiky":
+			var cap := Vector3(-1.1, 1.4, 0)
+			var cap_r := Vector3(6.3, 5.9, 6.1)
+			_ball(node, cap, cap_r, hair)
+			# Tufts sticking out every which way: [yaw, pitch, length, radius].
+			var tufts := [[0, 80, 3.4, 2.3], [50, 65, 3.2, 2.2], [-50, 65, 3.2, 2.2], [140, 60, 3.6, 2.3],
+					[-140, 60, 3.6, 2.3], [180, 35, 3.6, 2.4], [115, 25, 3.0, 2.2], [-115, 25, 3.0, 2.2],
+					[95, 50, 3.0, 2.2], [-95, 50, 3.0, 2.2], [180, 0, 3.0, 2.3], [25, 50, 2.8, 2.1],
+					[-25, 50, 2.8, 2.1], [150, 10, 2.8, 2.1], [-150, 10, 2.8, 2.1], [70, 35, 2.6, 2.0]]
+			if st.hair_style == "spiky":
+				tufts = [[0, 80, 4.6, 1.6], [70, 60, 4.2, 1.5], [-70, 60, 4.2, 1.5], [160, 50, 4.6, 1.6],
+						[-160, 50, 4.6, 1.6], [180, 15, 4.0, 1.6], [110, 25, 3.6, 1.5], [-110, 25, 3.6, 1.5]]
+			for i in tufts.size():
+				var t: Array = tufts[i]
+				var y := deg_to_rad(t[0])
+				var p := deg_to_rad(t[1])
+				var dir := Vector3(cos(p) * cos(y), sin(p), cos(p) * sin(y))
+				var base := cap + dir * cap_r * 0.8
+				dir = (dir + Vector3(-0.35, 0.2, 0)).normalized()   # swept back a little
+				_spike(node, base, dir, t[3], t[2], lit if i % 5 == 2 else hair)
+			# Bangs falling over the forehead, down to the brows.
+			for z in [-2.4, 0.0, 2.4]:
+				_spike(node, Vector3(3.0, 4.8, z), Vector3(0.9, -0.35, z * 0.1), 1.5, 2.6, hair)
+		"long":
+			var cap := Vector3(-0.9, 1.1, 0)
+			var cap_r := Vector3(6.35, 6.0, 6.15)
+			_ball(node, cap, cap_r, hair)
+			_ball(node, Vector3(-3.8, -6.0, 0), Vector3(3.0, 9.0, 5.6), hair, Vector3(0, 0, -0.12))   # down the back
+			for z in [-4.6, 4.6]:   # falling past the ears
+				_ball(node, Vector3(-1.6, -3.0, z), Vector3(2.4, 5.0, 1.4), hair, Vector3(0, 0, -0.1))
+			_ball(node, Vector3(3.2, 4.4, 0.6), Vector3(3.0, 1.7, 4.6), hair, Vector3(0, 0, -0.35))   # side-swept fringe
+			_ball(node, Vector3(-2.0, 5.2, 2.8), Vector3(2.6, 0.9, 1.6), lit, Vector3(0, 0, 0.3))       # shine
+		_:   # bald: the famous shine comes from the gloss
+			pass
+
+
+## Two eyes on the head's surface at ±yaw (degrees). `cat`: big irises with slit pupils.
+func _build_eyes(node: Node3D, center: Vector3, radii: Vector3, yaw: float, pitch: float, cat: bool) -> void:
+	var st := fighter.stats
+	var white := _mat(Color("fbfaf6"))
+	var ink := _mat(INK, {"outline": false})
+	var glint := _mat(Color.WHITE, {"emit": 1.0, "outline": false})
+	for side in [-1.0, 1.0]:
+		var e := _on_surface(node, center, radii, yaw * side, pitch)
+		var eye := {"node": e, "side": side}
+		if cat:
+			eye.white = _ball(e, Vector3(-0.2, 0, 0), Vector3(0.6, 1.55, 1.4), _mat(st.eye_color))
+			eye.pupil = _ball(e, Vector3(0.3, 0, 0), Vector3(0.4, 1.1, 0.33), ink)
+		else:
+			eye.white = _ball(e, Vector3(-0.15, 0, 0), Vector3(0.55, 1.45, 1.15), white)
+			eye.pupil = _ball(e, Vector3(0.3, -0.1, 0), Vector3(0.4, 0.95, 0.75), _mat(st.eye_color.darkened(0.35), {"outline": false}))
+		eye.pupil_at = eye.pupil.position
+		eye.pupil_scale = eye.pupil.scale
+		eye.white_scale = eye.white.scale
+		eye.glint = _ball(e, Vector3(0.62, 0.45, 0.3 * side), Vector3(0.3, 0.32, 0.3), glint)
+		eye.lid = _ball(e, Vector3(0.25, -0.1, 0), Vector3(0.3, 0.28, 1.3), ink)
+		# x_x and >_<: two short strokes each, turned in the eye's plane.
+		eye.marks = [_ball(e, Vector3(0.25, 0, 0), Vector3(0.3, 0.26, 1.2), ink),
+				_ball(e, Vector3(0.25, 0, 0), Vector3(0.3, 0.26, 1.2), ink)]
+		_eyes.append(eye)
+
+
+func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, cat: bool) -> void:
+	var st := fighter.stats
+	var m := _on_surface(node, center, radii, 0.0, pitch)
+	var lip_col := Color("b8485a") if st.hair_style == "long" else st.skin_color.darkened(0.45)
+	if cat:
+		lip_col = Color("6a5a66")
+	var lip := _mat(lip_col, {"outline": false})
+	var inside := _mat(MOUTH_INSIDE, {"outline": false})
+	var white := _mat(Color.WHITE, {"outline": false})
+	_mouth = {"node": m}
+	# The smile: a curve of three strokes (the cat's little "w" is the same, tighter).
+	var smile := Node3D.new()
+	m.add_child(smile)
+	var w := 0.7 if cat else 1.0
+	_pill(smile, Vector3(0.1, 0.05, 0), 0.22, 1.6 * w, lip, Vector3(PI / 2, 0, 0))
+	_pill(smile, Vector3(0.0, 0.35, 1.25 * w), 0.22, 1.3 * w, lip, Vector3(PI / 2 + (0.9 if cat else 0.6), 0, 0))
+	_pill(smile, Vector3(0.0, 0.35, -1.25 * w), 0.22, 1.3 * w, lip, Vector3(PI / 2 - (0.9 if cat else 0.6), 0, 0))
+	_mouth.smile = smile
+	var open := Node3D.new()
+	m.add_child(open)
+	_mouth.hole = _ball(open, Vector3(0.05, 0, 0), Vector3(0.45, 1.0, 1.0), inside)
+	_mouth.teeth = _ball(open, Vector3(0.2, 0.55, 0), Vector3(0.35, 0.35, 1.0), white)
+	_mouth.tongue = _ball(open, Vector3(0.22, -0.55, 0), Vector3(0.35, 0.45, 0.65), _mat(TONGUE, {"outline": false}))
+	if cat:   # fangs
+		_mouth.fangs = [_spike(open, Vector3(0.25, 0.9, 0.6), Vector3.DOWN, 0.3, 0.9, white),
+				_spike(open, Vector3(0.25, 0.9, -0.6), Vector3.DOWN, 0.3, 0.9, white)]
+	_mouth.open = open
+	_mouth.grit = _ball(m, Vector3(0.1, 0, 0), Vector3(0.4, 0.6, 1.8), white)
+	_ball(_mouth.grit, Vector3(0.6, 0, 0), Vector3(0.2, 0.18, 0.95), inside)
+	_mouth.ko = _ball(m, Vector3(0.1, -0.35, 0.5), Vector3(0.35, 0.65, 0.55), _mat(Color("ff7a8a"), {"outline": false}))
+
+
+func _build_upper_arm(node: Node3D, back: bool) -> void:
+	_pill(node, Vector3.ZERO, 2.35, 11.6, _mat(fighter.stats.top_color, {"back": back}))
+
+
+func _build_lower_arm(node: Node3D, back: bool) -> void:
+	var st := fighter.stats
+	_pill(node, Vector3(0, 1.0, 0), 2.15, 8.2, _mat(st.top_color, {"back": back}))
+	_tube(node, Vector3(0, -2.4, 0), 2.35, 1.8, _mat(st.top_color.darkened(0.14), {"back": back}))   # cuff
+	var skin := _mat(st.skin_color, {"back": back})
+	_ball(node, Vector3(0.2, -4.7, 0), Vector3(2.4, 2.6, 2.2), skin)    # fist
+	_ball(node, Vector3(1.8, -3.9, 1.0), Vector3(0.9, 1.2, 0.9), skin)  # thumb
+
+
+func _build_upper_leg(node: Node3D, back: bool) -> void:
+	_pill(node, Vector3.ZERO, 2.85, 12.6, _mat(fighter.stats.pants_color, {"back": back}))
+
+
+func _build_lower_leg(node: Node3D, back: bool) -> void:
+	var st := fighter.stats
+	_pill(node, Vector3(0, 1.0, 0), 2.6, 10.0, _mat(st.pants_color, {"back": back}))
+	if st.outfit == "hoodie":   # jogger cuffs gathered at the ankle
+		_tube(node, Vector3(0, -3.4, 0), 2.75, 1.6, _mat(st.pants_color.darkened(0.22), {"back": back}))
+	var shoe := _mat(st.shoe_color, {"back": back, "gloss": 0.35})
+	match st.shoe_style:
+		"slip_on":
+			_ball(node, Vector3(1.3, -5.7, 0), Vector3(4.2, 1.8, 2.5), shoe)
+			_ball(node, Vector3(1.4, -6.8, 0), Vector3(4.5, 0.75, 2.65), _mat(st.shoe_accent, {"back": back}))
+		"light_up":
+			_ball(node, Vector3(1.5, -5.3, 0), Vector3(4.4, 2.5, 2.8), shoe)
+			_ball(node, Vector3(1.6, -6.7, 0), Vector3(4.7, 1.0, 2.9), _mat(st.shoe_color.darkened(0.35), {"back": back}))
+			_ball(node, Vector3(2.8, -3.6, 0), Vector3(1.5, 0.6, 1.5), _mat(st.shoe_color.lightened(0.45), {"back": back}))   # laces
+			var glow := _mat(st.shoe_accent, {"emit": 1.0, "outline": false})
+			for x in [-1.6, 1.0, 3.6]:
+				for z in [-2.75, 2.75]:
+					_ball(node, Vector3(x, -6.4, z), Vector3(0.55, 0.55, 0.3), glow)
+		_:
+			_ball(node, Vector3(1.4, -5.5, 0), Vector3(4.3, 2.2, 2.6), shoe)
+			_ball(node, Vector3(1.5, -6.8, 0), Vector3(4.6, 0.9, 2.75), _mat(Color("ececf0"), {"back": back}))
+			_ball(node, Vector3(2.6, -3.9, 0), Vector3(1.4, 0.5, 1.4), _mat(st.shoe_color.lightened(0.5), {"back": back}))   # laces
+			for z in [-2.45, 2.45]:   # the coloured side patch
+				_ball(node, Vector3(-0.4, -5.4, z), Vector3(1.6, 0.9, 0.3), _mat(st.shoe_accent, {"back": back, "outline": false}))
+
+
+# --- Snowball ------------------------------------------------------------------------
+
+func _fur(back := false, stripe_axis := Vector3.ZERO, density := 0.9) -> ShaderMaterial:
+	var opts := {"back": back}
+	if fighter.stats.fur_pattern == "tiger" and stripe_axis != Vector3.ZERO:
+		opts.stripes = density
+		opts.stripe_axis = stripe_axis
+	return _mat(fighter.stats.skin_color, opts)
+
+
+func _build_cat() -> void:
+	var st := fighter.stats
+	var tiger := st.fur_pattern == "tiger"
+	# The body: lying flat along x, fuller at the chest and the rump.
+	var body := _part("Torso")
+	var fur := _fur(false, Vector3.RIGHT, 0.95)
+	_pill(body, Vector3(0.4, 0, 0), 4.8, 19.0, fur, Vector3(0, 0, PI / 2), 0.95)
+	_ball(body, Vector3(7.2, -1.4, 0), Vector3(3.6, 4.0, 4.2), fur)    # chest fluff
+	_ball(body, Vector3(-6.0, 0.4, 0), Vector3(5.2, 5.0, 4.7), fur)    # rump
+	_welt = _ball(body, Vector3(-10.4, 1.0, 0), Vector3(1.6, 1.6, 1.8), _mat(Color("e8465a")))
+	_welt.visible = false
+
+	var head := _part("Head")
+	var hfur := _fur(false, Vector3.BACK, 1.4)
+	var skull := Vector3.ZERO
+	var radii := Vector3(5.3, 5.0, 5.2)
+	_ball(head, skull, radii, hfur)
+	_ball(head, Vector3(4.1, -1.7, 0), Vector3(2.6, 2.1, 2.7), _fur())             # muzzle
+	_ball(head, Vector3(6.5, -0.6, 0), Vector3(0.6, 0.55, 0.8), _mat(st.top_accent.darkened(0.1)))   # nose
+	for z in [-3.3, 3.3]:
+		_ball(head, Vector3(-3.4, -2.4, z), Vector3(2.6, 2.0, 2.1), _fur())         # cheek fluff
+	if not tiger:
+		_ball(head, Vector3(-0.4, 4.5, 0), Vector3(2.6, 1.1, 2.4), _mat(st.hair_color))   # the grey patch
+	var pink := _mat(st.top_accent, {"outline": false})
+	for side in [-1.0, 1.0]:
+		var ear := Node3D.new()
+		ear.position = Vector3(0.4, 3.6, 2.9 * side)
+		head.add_child(ear)
+		_spike(ear, Vector3.ZERO, Vector3(0.15, 1.0, 0.3 * side), 2.3, 4.6, _fur())
+		_ball(ear, Vector3(0.95, 1.6, 0.35 * side), Vector3(0.35, 1.5, 0.9), pink, Vector3(0, 0, -0.15))
+		_ears.append({"node": ear, "side": side})
+	var whisker := _mat(Color(0.75, 0.73, 0.8), {"outline": false})
+	for side in [-1.0, 1.0]:
+		for tilt in [0.12, -0.12]:
+			var dir := Vector3(0.75, tilt, 0.65 * side)
+			_add(head, _mesh("cylinder", 0.12, 5.0), whisker, Vector3(5.2, -1.9 + tilt * 4.0, 2.0 * side) + dir.normalized() * 2.5,
+					Basis(Quaternion(Vector3.UP, dir.normalized())))
+	_build_eyes(head, skull, radii, 30.0, 12.0, true)
+	_build_mouth(head, Vector3(4.1, -1.7, 0), Vector3(2.6, 2.1, 2.7), -35.0, true)
+	_sweat = _ball(head, Vector3(-2.0, 5.0, 3.0), Vector3(0.7, 1.0, 0.5), _mat(SWEAT, {"emit": 0.4}))
+	_sweat.visible = false
+
+	for side: String in ["L", "R"]:
+		var back := side == "L"
+		var leg := _fur(back, Vector3.UP, 1.5)
+		_pill(_part("UpperArm" + side), Vector3(0, 0.2, 0), 2.1, 9.0, leg)
+		var paw := _part("LowerArm" + side)
+		_pill(paw, Vector3(0, 0.6, 0), 1.9, 8.0, leg)
+		_ball(paw, Vector3(0.9, -3.9, 0), Vector3(2.4, 1.5, 2.1), _fur(back))
+		var claw := _mat(Color.WHITE)
+		for z in [-1.0, 0.0, 1.0]:
+			_claws.append(_spike(paw, Vector3(2.8, -3.9, z), Vector3(1.0, -0.35, 0), 0.4, 2.0, claw))
+		_ball(_part("UpperLeg" + side), Vector3(0, 0.3, 0), Vector3(3.3, 5.6, 3.1), leg)   # thigh
+		var hind := _part("LowerLeg" + side)
+		_pill(hind, Vector3(0, 0.6, 0), 1.9, 8.5, leg)
+		_ball(hind, Vector3(0.9, -4.2, 0), Vector3(2.4, 1.5, 2.1), _fur(back))
+	for i in 2:
+		_pill(_part("Tail%d" % (i + 1)), Vector3.ZERO, 1.8 - 0.15 * i, 10.0, _fur(false, Vector3.UP, 1.6))
+
+
+## Her eyes are odd: amber is her right eye, blue her left. The one nearer the camera is the one the 2D art shows.
+func _color_cat_eyes() -> void:
+	if not _cat:
+		return
+	var st := fighter.stats
+	for eye in _eyes:
+		var near: bool = eye.side > 0.0
+		var amber := near == (fighter.facing > 0)
+		(eye.white as MeshInstance3D).material_override = _mat(st.eye_color if amber else st.shoe_accent)
+
+
+# --- Faces ------------------------------------------------------------------------
+
+func _update_face() -> void:
+	var face := (fighter._face if fighter._face != "" else "normal") if fighter.alive else "ko"
+	if face == "dizzy":   # the pupils spin
+		for eye in _eyes:
+			var a: float = _t * 14.0 * eye.side
+			(eye.pupil as Node3D).position = eye.pupil_at + Vector3(0, sin(a), cos(a)) * 0.45
+	if face == _face:
+		return
+	_face = face
+	for eye in _eyes:
+		_set_eye(eye, face)
+	for brow in _brows:
+		_set_brow(brow, face)
+	_set_mouth(face)
+	if _sweat:
+		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince"]
+	for ear in _ears:   # the cat pins her ears back
+		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry"]
+		(ear.node as Node3D).rotation = Vector3(-0.9 * ear.side, 0, 1.0) if flat else Vector3.ZERO
+
+
+func _set_eye(eye: Dictionary, face: String) -> void:
+	var white: MeshInstance3D = eye.white
+	var pupil: MeshInstance3D = eye.pupil
+	var glint: MeshInstance3D = eye.glint
+	var lid: MeshInstance3D = eye.lid
+	var marks: Array = eye.marks
+	var open := true
+	var mark_mode := ""
+	white.scale = eye.white_scale
+	pupil.scale = eye.pupil_scale
+	pupil.position = eye.pupil_at
+	match face:
+		"blink":
+			open = false
+		"ko":
+			open = false
+			mark_mode = "x"
+		"hurt", "sting_front":
+			open = false
+			mark_mode = "chevron"
+		"wince":   # one eye squeezed shut
+			if eye.side < 0.0:
+				white.scale = eye.white_scale * Vector3(1, 0.7, 1)
+			else:
+				open = false
+				mark_mode = "chevron"
+		"shout", "angry":
+			white.scale = eye.white_scale * Vector3(1, 0.72, 1)
+			pupil.scale = eye.pupil_scale * Vector3(1, 0.8, 1)
+		"launch", "sting_back":
+			white.scale = eye.white_scale * 1.3
+			pupil.scale = eye.pupil_scale * (1.25 if _cat and face == "launch" else 0.45)
+	white.visible = open
+	pupil.visible = open
+	glint.visible = open and face != "dizzy"
+	lid.visible = not open and mark_mode == ""
+	marks[0].visible = mark_mode != ""
+	marks[1].visible = mark_mode != ""
+	match mark_mode:
+		"x":
+			marks[0].rotation = Vector3(0.8, 0, 0)
+			marks[1].rotation = Vector3(-0.8, 0, 0)
+			marks[0].position = Vector3(0.25, 0, 0)
+			marks[1].position = Vector3(0.25, 0, 0)
+		"chevron":   # > pointing at the nose
+			var s: float = eye.side
+			marks[0].rotation = Vector3(0.5, 0, 0)
+			marks[1].rotation = Vector3(-0.5, 0, 0)
+			marks[0].position = Vector3(0.25, 0.35, 0.1 * s)
+			marks[1].position = Vector3(0.25, -0.35, 0.1 * s)
+			marks[0].scale = Vector3(0.3, 0.26, 0.75)
+			marks[1].scale = Vector3(0.3, 0.26, 0.75)
+	if mark_mode == "x":
+		marks[0].scale = Vector3(0.3, 0.26, 1.2)
+		marks[1].scale = Vector3(0.3, 0.26, 1.2)
+
+
+func _set_brow(brow: Dictionary, face: String) -> void:
+	var mesh: MeshInstance3D = brow.mesh
+	var s: float = brow.side
+	var tilt := 0.0      # + : the inner end (toward the nose) goes down
+	var lift := 0.0
+	match face:
+		"shout", "angry":
+			tilt = 0.45
+			lift = -0.3
+		"hurt", "sting_front", "wince", "ko":
+			tilt = -0.35
+		"launch", "sting_back":
+			lift = 0.7
+			tilt = -0.15
+	mesh.position = Vector3(0.3, 2.1 + lift, 0)
+	# The brow lies along the eye's z; its inner end is toward -z on the near eye and +z on the far one.
+	mesh.rotation = Vector3(-tilt * s, 0, 0)
+
+
+func _set_mouth(face: String) -> void:
+	var smile: Node3D = _mouth.smile
+	var open: Node3D = _mouth.open
+	var hole: MeshInstance3D = _mouth.hole
+	var teeth: MeshInstance3D = _mouth.teeth
+	var tongue: MeshInstance3D = _mouth.tongue
+	var grit: MeshInstance3D = _mouth.grit
+	var ko: MeshInstance3D = _mouth.ko
+	smile.visible = false
+	open.visible = false
+	grit.visible = false
+	ko.visible = false
+	teeth.visible = false
+	tongue.visible = false
+	for fang: Node3D in _mouth.get("fangs", []):
+		fang.visible = _cat
+	var k := 0.75 if _cat else 1.0
+	match face:
+		"shout", "angry" when not _cat:
+			open.visible = true
+			teeth.visible = true
+			hole.scale = Vector3(0.45, 1.5, 1.8) * Vector3(1, k, k)
+			if face == "angry":
+				open.visible = false
+				grit.visible = true
+		"shout", "angry", "hurt", "launch", "sting_back" when _cat:
+			open.visible = true
+			tongue.visible = true
+			hole.scale = Vector3(0.45, 1.4, 1.3)
+		"hurt":
+			open.visible = true
+			tongue.visible = true
+			hole.scale = Vector3(0.45, 1.3, 1.0)
+		"launch", "sting_back":
+			open.visible = true
+			tongue.visible = true
+			hole.scale = Vector3(0.45, 1.9, 1.25)
+		"sting_front", "wince":
+			grit.visible = true
+		"ko", "dizzy":
+			smile.visible = true
+			smile.scale = Vector3(1, -0.6, 0.8)   # a wobbly frown
+			ko.visible = face == "ko" or _cat
+		_:
+			smile.visible = true
+			smile.scale = Vector3.ONE

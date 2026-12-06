@@ -325,6 +325,11 @@ func _build_overlays() -> void:
 	_xray.visible = false
 	_xray.draw.connect(_paint_xray)
 	add_child(_xray)
+	# The 3D look: a toon-shaded 3D puppet follows the ragdoll and the 2D art is hidden.
+	if Settings.fighters_3d:
+		for visual in _visuals:
+			visual.visible = false
+		add_child(Puppet3D.new(self))
 
 
 ## A swing trail for an attacking limb (a key of _trails), following `target` (a global point).
