@@ -61,8 +61,8 @@ func add_platform(rect: Rect2, painter: Callable, z := -4, one_way := false) -> 
 
 
 ## A wooden deck platform (the suburb's bridge, porches and planks).
-func add_deck(rect: Rect2, seed_value: int) -> StaticBody2D:
-	return add_platform(rect, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, seed_value))
+func add_deck(rect: Rect2, seed_value: int, cast_shadow := true) -> StaticBody2D:
+	return add_platform(rect, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, seed_value, cast_shadow))
 
 
 ## A node drawn by `painter(ci)` at the given z, for scenery.

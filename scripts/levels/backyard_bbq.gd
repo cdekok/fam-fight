@@ -191,17 +191,20 @@ func _grill_check(f: Fighter) -> void:
 func _build_backdrop() -> void:
 	_layer(0.0, -30, _draw_sky)
 	_layer(0.12, -29, _draw_far_clouds)
-	_layer(0.3, -28, _draw_far)
-	_layer(0.6, -27, _draw_fence)
+	# Aerial perspective: the neighbours' roofs sink into the sunset glow, more toward the horizon,
+	# and the fence's top boards fade slightly so the yard in front stands out.
+	_layer(0.3, -28, _draw_far, SuburbArt.haze_material(SKY_MID.lerp(SKY_LOW, 0.35), 0.1, 0.26, -40.0, 60.0, 0.0))
+	_layer(0.6, -27, _draw_fence, SuburbArt.haze_material(SKY_LOW, 0.14, 0.0, 30.0, 110.0, 0.3))
 	add_art(_draw_fireflies, -5)
 
 
-func _layer(scroll: float, z: int, painter: Callable) -> void:
+func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> void:
 	var layer := Parallax2D.new()
 	layer.scroll_scale = Vector2(scroll, scroll)
 	layer.z_index = z
 	add_child(layer)
 	var canvas := Node2D.new()
+	canvas.material = mat
 	canvas.draw.connect(painter.bind(canvas))
 	layer.add_child(canvas)
 
@@ -271,7 +274,6 @@ func _draw_far(ci: CanvasItem) -> void:
 			var cx := x + w * 0.7
 			ci.draw_rect(Rect2(cx, top - w * 0.3, 7, 16), DUSK.darkened(0.25))
 		x += w + rng.randf_range(30, 70)
-	ci.draw_rect(Rect2(-1000, -300, 2000, 400), Color(SKY_LOW, 0.12))   # haze
 
 
 func _draw_fence(ci: CanvasItem) -> void:

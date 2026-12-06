@@ -7,6 +7,7 @@ extends Node2D
 
 const HORIZON := 30.0
 const STREET_Y := 108.0
+const HAZE := Color("cdeefa")   # the sky at the horizon
 
 ## Without parallax (the menus), the layers stay put.
 @export var parallax := true
@@ -18,8 +19,10 @@ var _cloud_drift := 0.0
 func _ready() -> void:
 	_layer(0.0, -30, _draw_sky)
 	_clouds = _layer(0.08, -29, _draw_clouds)
-	_layer(0.3, -28, _draw_far)
-	_layer(0.6, -27, _draw_street)
+	# Aerial perspective: the far hills and houses fade well into the sky; the street row fades a little
+	# at the rooftops and not at all at the kerb.
+	_layer(0.3, -28, _draw_far, SuburbArt.haze_material(HAZE, 0.62, 0.42, HORIZON - 10.0, HORIZON + 40.0))
+	_layer(0.6, -27, _draw_street, SuburbArt.haze_material(HAZE, 0.28, 0.0, STREET_Y - 80.0, STREET_Y, 0.6))
 	if parallax:
 		var front := Node2D.new()
 		front.z_index = 22
@@ -47,8 +50,9 @@ func _process(delta: float) -> void:
 	_clouds.position.x = fmod(_cloud_drift, 400.0)
 
 
-func _layer(scroll: float, z: int, painter: Callable) -> Node2D:
+func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> Node2D:
 	var canvas := Node2D.new()
+	canvas.material = mat
 	canvas.draw.connect(painter.bind(canvas))
 	if parallax:
 		var layer := Parallax2D.new()
@@ -100,7 +104,6 @@ func _draw_far(ci: CanvasItem) -> void:
 		SuburbArt.house(ci, roundf(x), HORIZON + 30, roundf(w), roundf(h), i, 100 + i, 0.6)
 		x += w + rng.randf_range(16, 40)
 		i += 1
-	ci.draw_rect(Rect2(-1000, -200, 2000, 400), Color(haze, 0.35))   # atmospheric haze
 	ci.draw_rect(Rect2(-1000, HORIZON + 30, 2000, 600), Color("8cc47a").lerp(haze, 0.25))
 
 
@@ -162,7 +165,8 @@ func _draw_street(ci: CanvasItem) -> void:
 	for j in 125:
 		ci.draw_rect(Rect2(-1000.0 + j * 16.0, walk + 1, 1, 8), Color("b4afa5"))
 	ci.draw_rect(Rect2(-1000, STREET_Y - 1, 2000, 3), Color("a39e95"))
-	ci.draw_rect(Rect2(-1000, STREET_Y + 2, 2000, 70), Color("5d6068"))
+	# The asphalt darkens toward the camera: the far lane catches the sky's haze.
+	SuburbArt.bands(ci, Rect2(-1000, STREET_Y + 2, 2000, 70), Color("6a6d75"), Color("53565e"), 7)
 	ci.draw_rect(Rect2(-1000, STREET_Y + 2, 2000, 2), Color("4a4d55"))
 	for j in 72:
 		ci.draw_rect(Rect2(-1000.0 + j * 28.0, STREET_Y + 34, 13, 2), Color("e8c84a"))
