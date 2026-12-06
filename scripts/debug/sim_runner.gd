@@ -2,6 +2,8 @@ extends SceneTree
 ## Headless physics smoke test. Run with:
 ##   godot --headless --script res://scripts/debug/sim_runner.gd
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
+## Attacks: `-- kick` (or punch / pan / slipper / towel), plus `block` or `parry` to have P2 guard,
+## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter.
 
@@ -39,7 +41,7 @@ func _physics_process(delta: float) -> bool:
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
 	var args := OS.get_cmdline_user_args()
-	for scenario in ["kick", "pan", "slipper", "towel"]:
+	for scenario in ["kick", "punch", "pan", "slipper", "towel"]:
 		if scenario in args:
 			_combat_scenario(scenario)
 			return _t > 5.0
@@ -125,25 +127,42 @@ func _cat_scenario() -> void:
 var _spawned := false
 func _combat_scenario(scenario: String) -> void:
 	_arena.spawn_weapons = false
-	if scenario != "kick" and not _spawned and _t > 0.5:
+	if scenario not in ["kick", "punch"] and not _spawned and _t > 0.5:
 		_spawned = true
 		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel"}
 		_arena.spawn_weapon(load("res://scripts/weapons/%s.gd" % types[scenario]), Vector2(-105, 85))
 	var walk_until := 1.5 if scenario == "slipper" else 2.9
 	_hold("p1_pickup", _t > 1.0 and _t < 1.05)
-	_hold("p1_right", _t > 1.2 and _t < walk_until)
-	if scenario == "kick":
+	var gap: float = _arena.fighters[1].torso.global_position.x - _arena.fighters[0].torso.global_position.x
+	_hold("p1_right", _t > 1.2 and (_t < walk_until or (scenario in ["punch", "kick"] and _t < 3.0 and gap > 26.0)))
+	if scenario == "punch":
+		_hold("p1_attack", (_t > 3.0 and _t < 3.05) or (_t > 3.5 and _t < 3.55) or (_t > 4.0 and _t < 4.05))
+	elif scenario == "kick":
 		_hold("p1_kick", (_t > 3.0 and _t < 3.05) or (_t > 3.5 and _t < 3.55) or (_t > 4.0 and _t < 4.05))
 	else:
 		_hold("p1_attack", _t > 3.0 and _t < 3.05)
+	# Add `block` (Chris holds his guard) or `parry` (he raises it just before the first hit).
+	var args := OS.get_cmdline_user_args()
+	if "block" in args:
+		_hold("p2_block", _t > 2.0)
+	elif "parry" in args:
+		_hold("p2_block", _t > 3.03)
+	elif "duck" in args:
+		_hold("p2_down", (_t > 2.75 and _t < 3.4) or (_t > 3.45 and _t < 4.2))   # two ducks, too short to lie down
+	elif "lie" in args:
+		_hold("p2_down", _t > 2.0 and _t < 4.6)
+	if "low" in args:
+		_hold("p1_down", _t > 2.9 and _t < 4.5 and (gap < 30.0 or _pressed.get("p1_down", false)))   # Kai ducks too and his attacks aim low
 	if _t >= _next_print and _t > 2.8:
 		_next_print = _t + (0.05 if _t < 3.4 else 0.25)
 		var kai = _arena.fighters[0]
 		var chris = _arena.fighters[1]
 		var held: String = kai.weapon.weapon_name if kai.weapon else "-"
-		var line := "t=%.1f  Kai x=%.0f holding=%s meter=%.0f  |  Chris pos=(%.0f,%.0f) hp=%.0f stiff=%.2f alive=%s meter=%.0f" % [
+		var head: Vector2 = chris.parts["Head"].global_position
+		var line := "t=%.1f  Kai x=%.0f holding=%s meter=%.0f  |  Chris pos=(%.0f,%.0f) rot=%.2f head=(%.0f,%.0f) posture=%d hp=%.0f stiff=%.2f alive=%s meter=%.0f" % [
 			_t, kai.torso.global_position.x, held, kai.meter, chris.torso.global_position.x,
-			chris.torso.global_position.y, chris.hp, chris.stiffness, chris.alive, chris.meter]
+			chris.torso.global_position.y, chris.torso.global_rotation, head.x, head.y, chris.posture, chris.hp,
+			chris.stiffness, chris.alive, chris.meter]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f) v=%.0f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.linear_velocity.length()]
 		print(line)

@@ -165,7 +165,8 @@ func _grill_check(f: Fighter) -> void:
 			if dir == 0.0:
 				dir = 1.0
 			var at := part.global_position
-			f.take_hit(GRILL_DAMAGE, Vector2(GRILL_KNOCKBACK.x * dir, GRILL_KNOCKBACK.y), part, true)
+			f.take_hit(GRILL_DAMAGE, Vector2(GRILL_KNOCKBACK.x * dir, GRILL_KNOCKBACK.y), part, true, null,
+					Fighter.Guard.NONE)
 			f.scorch()
 			Vfx.sparks(self, at, Color("ff9a3a"), 16, 220.0, Vector2.UP)
 			Vfx.smoke(self, at, 6, Color(0.35, 0.32, 0.32, 0.8))

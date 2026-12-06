@@ -141,7 +141,8 @@ func _try_hit(body: Node, damage: float, _knockback: float, _lift: float) -> voi
 	var dir := Vector2(signf(holder.aim_dir().x) if holder.aim_dir().x != 0.0 else float(holder.facing), 0.0)
 	var push := dir * KNOCKBACK * 0.5 + Vector2(0, -LIFT * 0.6) if front \
 			else dir * KNOCKBACK * 0.45 + Vector2(0, -LIFT)
-	other.take_hit(damage, push, other.torso, false, holder)
+	if other.take_hit(damage, push, other.torso, false, holder):
+		return   # blocked
 	other.sting(front)
 	Audio.play_at("crack", at)
 	if front:

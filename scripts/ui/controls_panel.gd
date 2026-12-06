@@ -5,6 +5,7 @@ extends PanelContainer
 const ROWS := [
 	["Move / aim", "A D", "Left Right", "Left stick"],
 	["Jump (hold = higher)", "W", "Up", "A"],
+	["Duck (hold = lie down)", "S", "Down", "Stick down"],
 	["Punch / use weapon", "F", ".", "X"],
 	["Kick", "G", "/", "B"],
 	["Pick up / throw", "R", ",", "Y"],

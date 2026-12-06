@@ -166,12 +166,12 @@ func enemies() -> Array[Fighter]:
 
 
 ## Hit `other` with the ultimate: damage, a full ragdoll launch, dazed, plus the shared hit effects
-## (burst, hit-stop and shake through the fighter's hit_landed signal).
+## (burst, hit-stop and shake through the fighter's hit_landed signal). A guard facing it halves the knockback.
 func hit(other: Fighter, damage: float, knockback: Vector2, strength := 3.0, word := "") -> void:
 	if not other.alive or other.invulnerable:
 		return
 	fighter.ignore_collisions_with(other, 0.4)
-	other.take_hit(damage, knockback, other.torso, true, fighter)
+	other.take_hit(damage, knockback, other.torso, true, fighter, Fighter.Guard.HALF)
 	other.daze(1.2)
 	var at := other.torso.global_position
 	fighter.hit_landed.emit(strength, at, fighter.stats.vfx_color)

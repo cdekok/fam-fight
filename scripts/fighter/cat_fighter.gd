@@ -13,6 +13,8 @@ const CAT_RIDE := 12.0          # torso centre -> ground while standing
 const FRONT_X := 6.0            # shoulders, ahead of the torso centre (times facing)
 const HIND_X := -6.0            # hips
 const MOUTH := Vector2(5.5, 1.5)   # in the head's space, facing +x
+const CAT_DUCK_RIDE := 0.7      # ducking: belly low, legs folded (a share of CAT_RIDE)
+const CAT_LIE_RIDE := 0.42      # lying down: belly on the floor
 const CAT_MOVES := {
 	"scratch": {"windup": 0.06, "hold_end": 0.18, "total": 0.25, "cooldown": 0.03, "reach": 8.0,
 			"damage": 1.0, "knockback": 0.3, "lift": 15.0, "snap": 260.0},
@@ -100,6 +102,14 @@ func _build_body() -> void:
 
 func _standing_height(body_scale: float) -> float:
 	return CAT_RIDE * body_scale
+
+
+func _duck_ride() -> float:
+	return CAT_DUCK_RIDE
+
+
+func _lie_ride() -> float:
+	return CAT_LIE_RIDE
 
 
 func _reset_body() -> void:
@@ -213,6 +223,28 @@ func _apply_pose(delta: float) -> void:
 		var arm := weapon.arm_pose()
 		overrides["UpperArmR"] = [arm.x, arm.z]
 		overrides["LowerArmR"] = [arm.y, arm.z]
+	if blocking:
+		# Guard up: front paws raised to bat hits away, hind legs crouched.
+		for side: String in ["L", "R"]:
+			if side == "R" and weapon:
+				continue
+			overrides["UpperArm" + side] = [2.2 + (0.15 if side == "L" else 0.0), 35.0]
+			overrides["LowerArm" + side] = [0.7, 35.0]
+	if posture == Posture.DUCK:
+		# Crouched low like she's about to pounce: all four legs folded under.
+		for side: String in ["L", "R"]:
+			overrides["UpperArm" + side] = [0.9, 30.0]
+			overrides["LowerArm" + side] = [-1.8, 30.0]
+			overrides["UpperLeg" + side] = [1.2, 30.0]
+			overrides["LowerLeg" + side] = [-2.4, 30.0]
+	elif posture == Posture.LIE:
+		# Loafing: front paws stretched out ahead, hind legs tucked in.
+		for side: String in ["L", "R"]:
+			if not (side == "R" and weapon):
+				overrides["UpperArm" + side] = [1.45 + (0.05 if side == "L" else 0.0), 22.0]
+				overrides["LowerArm" + side] = [0.0, 22.0]
+			overrides["UpperLeg" + side] = [1.4, 22.0]
+			overrides["LowerLeg" + side] = [-2.6, 22.0]
 	if ultimate and ultimate.is_running():
 		overrides.merge(ultimate.pose_overrides(), true)
 	for part_name: String in overrides:

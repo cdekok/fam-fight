@@ -76,6 +76,9 @@ What makes this genre fun, and what we must nail:
 | Special (full FAM meter) | Left bumper | T / ' |
 
 Holding up or down while attacking aims high or low. A kick in the air becomes a diving kick.
+Holding down on the ground ducks: punches, kicks and swung weapons aimed level or high from someone clearly taller
+go over you (thrown weapons, ultimates and the level still hit). Keep holding for 0.8 s and you lie flat on the floor;
+only attacks aimed low reach you there. Let go (or jump) to get up. `Fighter.Posture`, `Fighter.dodges()`.
 
 ---
 
@@ -143,7 +146,7 @@ Balance notes:
 - An ultimate does at most ~25 damage per target. The kill comes from the launch and the stage edge.
 - Kai's crate has a visible fuse and can be kicked away. Chris's area covers one platform only. Philas gets one throw that can miss. Snowball's tiger lasts longest but its hits are normal-sized (no ultimate launches) and its HP pool can be broken. Each has a clear weakness.
 - The tiger was toned down from the first idea (20 s, 300 HP) to 12 s and 150 HP, so it doesn't eat a whole round.
-- A blocking target takes 50% of the knockback (once block exists). The freeze, the lock-on and Philas's lightning can't be blocked (but blocking the slipper itself stops the bolt).
+- A blocking target takes 50% of the knockback (built: `Fighter.Guard.HALF`). The freeze, the lock-on and Philas's lightning can't be blocked (but blocking the slipper itself stops the bolt, built).
 - An ultimate that lands the last KO of a round triggers the normal slow-mo, plus a bigger confetti burst.
 - Settings get an **Ultimates: on / off** toggle for "pure" matches.
 
@@ -163,7 +166,7 @@ Balance notes:
 | U5 ✅ | **Audio**: `ult_ready`, `ult_start`, `thunder`, `zap`, `cannonball`, `fuse`, `fuse_tick`, `kaboom`, `roar`, `frost_poof`, `ult_voice_<id>` (`python3 tools/audio/gen_audio.py ult` makes just these) | `tools/audio/gen_audio.py` |
 | U6 | **Family playtest + tuning**: meter gain, launch strength, how often ultimates happen per match. Bots (M9) fire their ultimate when ≥2 enemies are in its area | data `.tres`, the constants at the top of each ultimate |
 
-**Not done yet:** block's 50% knockback reduction against ultimates (block isn't built), the **Ultimates: on / off**
+**Not done yet:** the **Ultimates: on / off**
 setting, a tiger roar for the tiger's hit voices (she still meows), and weapons swinging at Kai's crate (only fists and kicks shove it).
 
 **Open questions:** should the meter carry over between rounds (current plan) or reset each round with faster gain?

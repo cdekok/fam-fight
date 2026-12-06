@@ -63,6 +63,30 @@ const KO_METER := 15.0          # for knocking someone out (or off the screen) .
 const KO_CREDIT_TIME := 4.0     # ... if you hit them this recently
 const XRAY_TIME := 0.3          # the lightning skeleton flash
 
+# Block: hold the button to raise a guard. It stops hits from the front only, and you can't walk or attack.
+const BLOCK_CHIP := 0.2         # a blocked hit still does this share of its damage (never enough to KO)
+const BLOCK_KNOCKBACK := 0.5    # ... and pushes you back with this share of its knockback
+const BLOCK_MAX_LIFT := 60.0    # a blocked hit can't pop you off your feet
+const PARRY_WINDOW := 0.15      # a guard raised this soon before the hit is a parry: no damage, no push
+const PARRY_COOLDOWN := 0.35    # dropping the guard and raising it again this soon doesn't count as a parry
+const PARRY_RANGE := 70.0       # a parried attacker this close staggers
+const PARRY_STAGGER := 0.6
+
+# Duck / lie down: hold down on the ground to crouch (high hits sail over), keep holding to lie flat.
+const DUCK_RIDE := 0.5          # share of the standing height the torso rides at while ducking ...
+const LIE_RIDE := 0.2           # ... and while lying down
+const DUCK_LEAN := 0.85         # ducking hunches the torso forward (radians), so the head drops under a punch
+const LIE_DELAY := 0.8          # keep holding down this long and the duck becomes lying down
+const POSTURE_SPEED := 10.0
+const LOW_AIM := -0.3           # an attack aimed lower than this (down + attack, a diving kick) still hits a ducker
+const DUCK_UNDER := 1.3         # ... and so does one from someone not this much taller than the ducker is now     # how fast the body sinks or rises (share of the standing height per second)
+
+enum Posture { STAND, DUCK, LIE }
+
+## How a hit treats a raised guard. NORMAL: blocked from the front. HALF: lands anyway, at half the knockback
+## (ultimates). NONE: ignores the guard (lightning, the grill).
+enum Guard { NORMAL, HALF, NONE }
+
 @export var player_index := 0
 @export var stats: FighterStats
 @export var color := Color(0.85, 0.3, 0.3)
@@ -149,6 +173,14 @@ var _getup_time := 0.0                  # > 0: just got back up, shaking it off
 var _knocked_down := false              # a heavy hit's stun is running
 var _anim_t := 0.0
 var _launch_free := 0.0                 # > 0: bounced by the level, so letting go of jump doesn't cut it short
+## True while the guard is up.
+var blocking := false
+var _block_time := 0.0                  # seconds since the guard went up (a parry needs it short)
+var _parry_cooldown := 0.0
+## Standing, ducking or lying down (hold down).
+var posture := Posture.STAND
+var _down_time := 0.0                   # seconds down has been held on the ground
+var _crouch := 1.0                      # the ride height right now, as a share of the standing height
 
 
 func _ready() -> void:
@@ -477,10 +509,18 @@ func _physics_process(delta: float) -> void:
 		can_act = false
 		ult_running = true
 		ult_blocks = true
-	if can_act:
+	_update_block(can_act)
+	_update_posture(can_act and not ult_running, vertical, delta)
+	if can_act and blocking:
+		_move(0.0, delta)   # planted: no walking or turning behind the guard
+	elif can_act and posture == Posture.LIE:
+		_move(0.0, delta)   # flat on the floor: only jumping gets you up
+		if Input.is_action_just_pressed(_act("jump")):
+			_try_jump()
+	elif can_act:
 		if absf(move) > 0.2 and not is_attacking():
 			facing = 1 if move > 0.0 else -1
-		_move(move, delta)
+		_move(0.0 if posture == Posture.DUCK else move, delta)   # ducked: turn on the spot, attacks aim low
 		if Input.is_action_just_pressed(_act("jump")):
 			_try_jump()
 		if Input.is_action_just_pressed(_act("attack")):
@@ -515,6 +555,56 @@ func _physics_process(delta: float) -> void:
 		weapon.follow_hand(parts["LowerArmR"])
 		weapon.update_attack(delta)
 	_update_visuals(delta)
+
+
+## Hold block to raise the guard (not mid-attack). A guard raised fresh, right before a hit, is a parry.
+func _update_block(can_act: bool) -> void:
+	var want := can_act and Input.is_action_pressed(_act("block")) and not is_attacking()
+	if want and not blocking:
+		# Mashing block doesn't parry everything: a quick re-raise starts outside the parry window.
+		_block_time = PARRY_WINDOW + 0.01 if _parry_cooldown > 0.0 else 0.0
+	elif not want and blocking:
+		_parry_cooldown = PARRY_COOLDOWN
+	blocking = want
+
+
+## Hold down on the ground to duck; keep holding to lie down. Letting go (or jumping, or a hit) stands you up.
+## A duck that is mid-attack waits for the attack to finish before lying down.
+func _update_posture(can_act: bool, vertical: float, delta: float) -> void:
+	var want := can_act and grounded and vertical > 0.5 and not blocking
+	_down_time = _down_time + delta if want else 0.0
+	if not want:
+		posture = Posture.STAND
+	elif posture == Posture.LIE or (_down_time >= LIE_DELAY and not is_attacking()):
+		posture = Posture.LIE
+	else:
+		posture = Posture.DUCK
+	var goal := {Posture.STAND: 1.0, Posture.DUCK: _duck_ride(), Posture.LIE: _lie_ride()}[posture] as float
+	_crouch = move_toward(_crouch, goal, POSTURE_SPEED * delta)
+
+
+## True if this fighter is ducked or lying under the attacker's swing (a punch, kick or held weapon).
+## Ragdoll heights alone don't settle it, since a ducked adult is as tall as a standing kid: a duck dodges
+## anything not aimed low from someone clearly taller and standing (a ducked attacker's moves are all low).
+## Thrown weapons, ultimates and the level still hit.
+func dodges(attacker: Fighter) -> bool:
+	if posture == Posture.STAND or attacker == null or attacker == self or attacker.posture != Posture.STAND:
+		return false
+	return attacker._aim_angle > LOW_AIM and attacker._ride_now() > _ride_now() * DUCK_UNDER
+
+
+## The ride height ducking and lying down, as a share of the standing height (a cat is already low).
+func _duck_ride() -> float:
+	return DUCK_RIDE
+
+
+func _lie_ride() -> float:
+	return LIE_RIDE
+
+
+## Torso centre -> ground right now (lower while ducking or lying down).
+func _ride_now() -> float:
+	return _ride_height * _crouch
 
 
 func _act(action: String) -> String:
@@ -603,6 +693,9 @@ func _update_timers(delta: float) -> void:
 	_coyote -= delta
 	_jump_lock -= delta
 	_attack_cooldown -= delta
+	_parry_cooldown -= delta
+	if blocking:
+		_block_time += delta
 	_combo_timer -= delta
 	if _combo_timer <= 0.0:
 		_combo_count = 0
@@ -637,7 +730,12 @@ func _check_ground() -> void:
 func _apply_balance() -> void:
 	_hold_up()
 	var lean := clampf(torso.linear_velocity.x / 900.0, -0.25, 0.25)
-	_drive(torso, lean, 18.0, 0.35 * stiffness)
+	if posture == Posture.DUCK and alive:
+		_drive(torso, facing * DUCK_LEAN, 24.0, 0.6 * stiffness)   # snap into the hunch: it has to beat a punch
+	elif posture == Posture.LIE and alive:
+		_drive(torso, facing * PI / 2.0, 10.0, 0.5 * stiffness)   # face down, head toward the facing side
+	else:
+		_drive(torso, lean, 18.0, 0.35 * stiffness)
 	if _recoil_time > 0.0 and alive:
 		# Flinch: rock back from a hit to the front, lurch forward from one in the back.
 		var k := _recoil_time / RECOIL_TIME
@@ -725,7 +823,7 @@ func scorch(time := 1.6) -> void:
 ## The spring under the torso that holds the body at standing height while grounded.
 func _hold_up() -> void:
 	if grounded:
-		var offset := clampf(_ride_height - _ground_dist, -GROUND_SNAP, 10.0)
+		var offset := clampf(_ride_now() - _ground_dist, -GROUND_SNAP, 10.0)
 		var up := _total_mass * (_gravity + SPRING_K * offset + SPRING_C * torso.linear_velocity.y) * stiffness
 		if up > 0.0:
 			torso.apply_central_force(Vector2(0, -up))
@@ -774,7 +872,9 @@ func _apply_pose(delta: float) -> void:
 			overrides["Upper" + limb] = [1.4 if is_leg else -0.2, 30.0]       # chamber the knee / cock the fist
 			overrides["Lower" + limb] = [-2.0 if is_leg else 2.6, 30.0]
 		elif _attack_elapsed < move.hold_end:
-			overrides["Upper" + limb] = [PI / 2.0 + _aim_angle, 45.0]        # snap straight out
+			# Snap straight out (the aim is from the world's level, so undo a duck's hunch).
+			var hunch := DUCK_LEAN if posture == Posture.DUCK else 0.0
+			overrides["Upper" + limb] = [PI / 2.0 + _aim_angle + hunch, 45.0]
 			overrides["Lower" + limb] = [0.0, 45.0]
 	if weapon:
 		var arm := weapon.arm_pose()   # (upper, lower, gain)
@@ -790,6 +890,31 @@ func _apply_pose(delta: float) -> void:
 			overrides["LowerArm" + side] = [arm.y, 28.0]
 		overrides["UpperLegL"] = [-0.45 if _recoil_front else 0.5, 24.0]
 		overrides["LowerLegL"] = [-0.35, 24.0]
+	if blocking:
+		# Guard up: both forearms raised in front of the face, knees a little bent.
+		for side: String in ["L", "R"]:
+			if side == "R" and weapon:
+				continue
+			overrides["UpperArm" + side] = [1.55 + (0.2 if side == "L" else 0.0), 35.0]
+			overrides["LowerArm" + side] = [1.9, 35.0]
+			overrides["UpperLeg" + side] = [0.35 if side == "L" else -0.15, 22.0]
+			overrides["LowerLeg" + side] = [-0.55, 22.0]
+	if posture == Posture.DUCK:
+		# Squatting: knees up to the chest, heels under the hips (the torso hunches forward, see _apply_balance).
+		for side: String in ["L", "R"]:
+			if _move_name != "" and _attack_limb == "Leg" + side:
+				continue   # the kicking leg sweeps out
+			overrides["UpperLeg" + side] = [2.0 + (0.15 if side == "L" else 0.0), 30.0]
+			overrides["LowerLeg" + side] = [-2.5, 30.0]
+	elif posture == Posture.LIE:
+		# Flat on the belly: legs straight out behind, arms folded in front under the chin.
+		for side: String in ["L", "R"]:
+			overrides["UpperLeg" + side] = [0.05 if side == "L" else -0.05, 20.0]
+			overrides["LowerLeg" + side] = [-0.15, 20.0]
+			if side == "R" and weapon:
+				continue
+			overrides["UpperArm" + side] = [2.6 + (0.1 if side == "L" else 0.0), 25.0]
+			overrides["LowerArm" + side] = [1.2, 25.0]
 	if ultimate and ultimate.is_running():
 		overrides.merge(ultimate.pose_overrides(), true)
 	for part_name: String in overrides:
@@ -809,7 +934,9 @@ func _apply_pose(delta: float) -> void:
 			var upper_target := base - facing * float(pose[upper_name])
 			_drive(parts[upper_name], upper_target, gain, blend)
 			_drive(parts[lower_name], upper_target - facing * float(pose[lower_name]), gain, blend)
-	_drive(parts["Head"], base * 0.4, 15.0, 0.3 * stiffness)
+	# The head stays upright, and lying down it lifts to look ahead.
+	var head_target := base * 0.4 if posture != Posture.LIE else facing * 0.35
+	_drive(parts["Head"], head_target, 15.0, 0.3 * stiffness)
 	if _sting_time > 0.0 and alive:
 		_apply_sting_pose(base)
 	if _flail_time > 0.0 and alive and not grounded:
@@ -887,7 +1014,9 @@ func aim_dir() -> Vector2:
 
 ## Up = aim high, down = aim low. A kick in the air with no direction becomes a diving kick.
 func set_aim(vertical: float, move_name := "punch") -> void:
-	if vertical < -0.5:
+	if posture == Posture.DUCK and move_name == "kick":
+		_aim_angle = -0.1   # ducked, the hips are near the floor already: a leg sweep
+	elif vertical < -0.5:
 		_aim_angle = 0.8
 	elif vertical > 0.5 or (move_name == "kick" and not grounded):
 		_aim_angle = -0.6
@@ -969,7 +1098,7 @@ func _update_attack(delta: float) -> void:
 			if not body.has_meta("fighter"):
 				continue
 			var other: Fighter = body.get_meta("fighter")
-			if other == self or not other.alive or other in _hit_this_attack:
+			if other == self or not other.alive or other in _hit_this_attack or other.dodges(self):
 				continue
 			_hit_this_attack.append(other)
 			_land_hit(other, body, move)
@@ -1002,7 +1131,8 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 	if _combo_count >= COMBO_FINISHER:
 		_combo_count = 0
 		var knockback := aim_dir() * stats.punch_knockback * FINISHER_KNOCKBACK + Vector2(0, -FINISHER_LIFT)
-		other.take_hit(damage * 1.5, knockback, body, true, self)
+		if other.take_hit(damage * 1.5, knockback, body, true, self):
+			return
 		other.daze(0.9)
 		hit_landed.emit(damage / 5.0, _limb_tip(), stats.vfx_color)
 		Audio.play_at("punch_heavy", _limb_tip())
@@ -1010,7 +1140,9 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 		_on_hit_fx(_limb_tip(), true)
 	else:
 		var knockback: Vector2 = aim_dir() * stats.punch_knockback * move.knockback + Vector2(0, -move.lift)
-		other.take_hit(damage, knockback, body, false, self)
+		if other.take_hit(damage, knockback, body, false, self):
+			_combo_count = 0   # a blocked hit breaks the combo
+			return
 		hit_landed.emit(damage / 15.0, _limb_tip(), stats.vfx_color)
 		Audio.play_at(_hit_sound(), _limb_tip(), -2.0)
 		if _combo_count == COMBO_FINISHER - 1 and randf() < 0.5:
@@ -1067,9 +1199,17 @@ func drop_weapon() -> void:
 ## heavy = full ragdoll launch. Otherwise the target only flinches: it is pushed back
 ## and loses control for a moment, but stays on its feet.
 ## `attacker` (if any) charges their FAM meter and gets the KO bonus if this hit leads to a knockout.
-func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := true, attacker: Fighter = null) -> void:
+## `guard` says what a raised guard does against this hit. Returns true if the guard stopped it
+## (the caller then skips its own follow-ups: daze, sting, lightning...).
+func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := true, attacker: Fighter = null,
+		guard := Guard.NORMAL) -> bool:
 	if not alive or invulnerable:
-		return
+		return false
+	if blocking and guard != Guard.NONE and _faces_hit(knockback, attacker):
+		if guard == Guard.NORMAL:
+			_block_hit(damage, knockback, attacker)
+			return true
+		knockback *= BLOCK_KNOCKBACK
 	# A heavy hit knocks a fighter out of their ultimate (the caster is invulnerable when it can't be).
 	if heavy and ultimate and ultimate.is_running() and ultimate.interruptible:
 		ultimate.interrupt()
@@ -1119,6 +1259,71 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 		Audio.voice(fighter_id(), torso.global_position, heavy and kb.length() > 380.0)
 	if hp <= 0.0 and not (ultimate and ultimate.is_running() and ultimate.absorb_ko()):
 		kill()
+	return false
+
+
+## True if a hit with this knockback (or else from this attacker) comes from the side we face.
+## Pushed backwards = hit from the front.
+func _faces_hit(knockback: Vector2, attacker: Fighter) -> bool:
+	if absf(knockback.x) > 1.0:
+		return signf(knockback.x) != float(facing)
+	if attacker and attacker != self and attacker.torso:
+		return (attacker.torso.global_position.x - torso.global_position.x) * facing >= 0.0
+	return true
+
+
+## A hit stopped by the guard: a little chip damage and a shove back, or (a parry) nothing at all,
+## and an attacker in reach staggers.
+func _block_hit(damage: float, knockback: Vector2, attacker: Fighter) -> void:
+	var parry := _block_time <= PARRY_WINDOW
+	_block_time = PARRY_WINDOW + 0.01   # one parry per raise
+	var chip := 0.0 if parry else damage * BLOCK_CHIP
+	add_meter(damage * stats.ult_gain_taken * (1.0 if parry else 0.5))
+	if attacker and attacker != self:
+		attacker.add_meter(chip * attacker.stats.ult_gain_dealt)
+		_last_attacker = attacker
+		_last_hit_time = Time.get_ticks_msec() / 1000.0
+	if chip > 0.0:
+		hp = maxf(minf(hp, 1.0), hp - chip)   # chip damage never knocks anyone out
+		health_changed.emit(self)
+	var kb := knockback * (0.0 if parry else BLOCK_KNOCKBACK) / stats.weight
+	kb.y = maxf(kb.y, -BLOCK_MAX_LIFT)
+	for p: RigidBody2D in parts.values():
+		p.apply_central_impulse(kb * p.mass)
+	var at := torso.to_global(Vector2(facing * 9.0, -6.0) * _s)
+	Vfx.sparks(get_parent(), at, Color.WHITE if parry else Color("cfe6ff"), 8 if parry else 4, 160.0,
+			Vector2(-facing, -0.4).normalized())
+	Audio.play_at("clunk", at, -2.0 if parry else -6.0, 1.4 if parry else 1.1)
+	if not parry:
+		return
+	Audio.play_at("sparkle", at, -4.0)
+	Vfx.comic_word(get_parent(), at + Vector2(0, -10), "PARRY!", stats.vfx_color.lightened(0.3), true)
+	if attacker and attacker != self and attacker.alive and attacker.torso \
+			and attacker.torso.global_position.distance_to(torso.global_position) <= PARRY_RANGE:
+		var away := signf(attacker.torso.global_position.x - torso.global_position.x)
+		attacker.stagger(PARRY_STAGGER, Vector2((away if away != 0.0 else float(facing)) * 160.0, -40.0))
+
+
+## Knocked off balance (a parried attack): the move is cut off, a stumble back and a moment wide open.
+func stagger(time: float, push: Vector2) -> void:
+	if not alive or invulnerable:
+		return
+	if _move_name != "":
+		(_trails[_attack_limb] as SwingTrail).emitting = false
+		_move_name = ""
+		_attack_elapsed = -1.0
+	_attack_cooldown = maxf(_attack_cooldown, 0.2)
+	_combo_count = 0
+	if stun_time <= 0.0:
+		_stun_floor = FLINCH_STIFFNESS
+	stun_time = maxf(stun_time, time)
+	stiffness = minf(stiffness, _stun_floor)
+	_recoil_time = RECOIL_TIME
+	_recoil_front = true
+	for p: RigidBody2D in parts.values():
+		p.apply_central_impulse(push / stats.weight * p.mass)
+	_set_face("hurt", time)
+	daze(time)
 
 
 ## The fighter's id for sounds and portraits: "kai", "chris", "philas".
@@ -1385,7 +1590,7 @@ func _update_shadow() -> void:
 	_shadow.visible = not hit.is_empty() and alive
 	if _shadow.visible:
 		_shadow.global_position = (hit.position as Vector2).round()
-		var height: float = hit.position.y - from.y - _ride_height
+		var height: float = hit.position.y - from.y - _ride_now()
 		_shadow.scale = Vector2.ONE * clampf(1.0 - height / 220.0, 0.35, 1.0)
 
 
@@ -1395,7 +1600,7 @@ func _redraw_all() -> void:
 
 
 func _feet() -> Vector2:
-	return torso.global_position + Vector2(0, _ride_height)
+	return torso.global_position + Vector2(0, _ride_now())
 
 
 ## The colour to draw with: white while the hit flash is on, dull grey once knocked out.

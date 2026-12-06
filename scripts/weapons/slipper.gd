@@ -116,6 +116,20 @@ func _on_throw_hit(other: Fighter) -> void:
 		_strike(other.torso.global_position, other)
 
 
+## Blocking the electrified slipper stops the bolt: the charge fizzles out.
+func _on_throw_blocked(_other: Fighter) -> void:
+	if not electrified:
+		return
+	electrified = false
+	gravity_scale = 1.0
+	hit_word = "THWACK!"
+	if _crackle:
+		_crackle.queue_free()
+		_crackle = null
+	Vfx.sparks(get_parent(), global_position, ZAP, 10, 150.0)
+	Audio.play_at("hiss", global_position, -4.0)
+
+
 func _on_throw_landed() -> void:
 	if electrified:
 		_strike(global_position, null)
@@ -136,7 +150,8 @@ func _strike(at: Vector2, target: Fighter) -> void:
 	hit_landed.emit(4.0, at, ZAP)
 	var side := signf(_flight_velocity.x) if absf(_flight_velocity.x) > 1.0 else 1.0
 	if target and target.alive and not target.invulnerable:
-		target.take_hit(STRIKE_DAMAGE, Vector2(side * STRIKE_KNOCKBACK.x, STRIKE_KNOCKBACK.y), target.torso, true, caster)
+		target.take_hit(STRIKE_DAMAGE, Vector2(side * STRIKE_KNOCKBACK.x, STRIKE_KNOCKBACK.y), target.torso, true, caster,
+				Fighter.Guard.NONE)
 		target.xray()
 		target.daze(1.4)   # (the throw hit already popped a "ZAP!")
 	else:
@@ -153,7 +168,8 @@ func _strike(at: Vector2, target: Fighter) -> void:
 			continue
 		Vfx.lightning(parent, at, f.torso.global_position, ZAP, 0.6)
 		var away := signf(d.x) if absf(d.x) > 1.0 else side
-		f.take_hit(CHAIN_DAMAGE, Vector2(away * CHAIN_KNOCKBACK.x, CHAIN_KNOCKBACK.y), f.torso, true, caster)
+		f.take_hit(CHAIN_DAMAGE, Vector2(away * CHAIN_KNOCKBACK.x, CHAIN_KNOCKBACK.y), f.torso, true, caster,
+				Fighter.Guard.NONE)
 		f.xray()
 		f.daze(1.0)
 	struck.emit(at, target)

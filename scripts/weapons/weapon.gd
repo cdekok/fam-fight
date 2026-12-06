@@ -130,6 +130,11 @@ func _on_throw_hit(_other: Fighter) -> void:
 	pass
 
 
+## A thrown weapon was blocked by `_other`'s guard.
+func _on_throw_blocked(_other: Fighter) -> void:
+	pass
+
+
 ## A thrown weapon hit the level while still in flight.
 func _on_throw_landed() -> void:
 	pass
@@ -198,11 +203,12 @@ func _try_hit(body: Node, damage: float, knockback: float, lift: float) -> void:
 	if holder == null or not body.has_meta("fighter"):
 		return
 	var other: Fighter = body.get_meta("fighter")
-	if other == holder or not other.alive or other in _hit_this_attack:
+	if other == holder or not other.alive or other in _hit_this_attack or other.dodges(holder):
 		return
 	_hit_this_attack.append(other)
 	var dir := Vector2(holder.aim_dir().x, minf(holder.aim_dir().y, 0.0)).normalized()
-	other.take_hit(damage, dir * knockback + Vector2(0, -lift), body, true, holder)
+	if other.take_hit(damage, dir * knockback + Vector2(0, -lift), body, true, holder):
+		return   # blocked
 	other.daze(1.0)
 	var at := (body as Node2D).global_position
 	hit_landed.emit(damage / 5.0, at, holder.stats.vfx_color)
@@ -256,8 +262,12 @@ func _on_body_entered(body: Node) -> void:
 	if not other.alive or impact.length() < 120.0:
 		return
 	var dir := impact.normalized()
-	other.take_hit(throw_damage, Vector2(dir.x, 0).normalized() * throw_knockback + Vector2(0, -throw_lift), body, true,
-			_thrower)
+	if other.take_hit(throw_damage, Vector2(dir.x, 0).normalized() * throw_knockback + Vector2(0, -throw_lift), body,
+			true, _thrower):
+		_on_throw_blocked(other)
+		linear_velocity = Vector2(-dir.x * 120.0, -180.0)   # swatted away
+		_end_throw()
+		return
 	_on_throw_hit(other)
 	var col: Color = _thrower.stats.vfx_color if _thrower else Color.WHITE
 	hit_landed.emit(throw_damage / 4.0, global_position, col)
