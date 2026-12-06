@@ -58,7 +58,7 @@ var _fireflies: Array[Dictionary] = []
 
 
 func build() -> void:
-	spawns = [Vector2(-190, 60), Vector2(160, 60), Vector2(-215, -10), Vector2(210, -10)]
+	spawns = [Vector2(-290, 60), Vector2(160, 60), Vector2(-215, -10), Vector2(210, -10)]
 	drop_range = Vector2(-440, 440)
 	light_dir = Vector2(1.0, -0.35)          # the low sun on the right
 	rim_color = Color(1.0, 0.62, 0.35)
@@ -69,13 +69,13 @@ func build() -> void:
 	add_platform(LAWN, _paint_lawn)
 	add_platform(PATIO, _paint_patio)
 	add_platform(POOL_FLOOR, _paint_pool_floor, -7)
-	add_platform(TREEHOUSE, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, 11))
+	add_platform(TREEHOUSE, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, 11), -4, true)
 	add_platform(SHED_ROOF, _paint_shed_roof)
-	add_platform(PERGOLA, _paint_pergola_top)
-	add_platform(SWING_SET, _paint_swing_bar)
+	add_platform(PERGOLA, _paint_pergola_top, -4, true)
+	add_platform(SWING_SET, _paint_swing_bar, -4, true)
 	add_platform(DOGHOUSE, _paint_doghouse, -3)
 	add_platform(TABLE, _paint_table, -3)
-	add_platform(UMBRELLA, _paint_umbrella)
+	add_platform(UMBRELLA, _paint_umbrella, -4, true)
 	_trampoline = add_platform(TRAMPOLINE, func(_ci: CanvasItem, _r: Rect2) -> void: pass)
 	_tramp_art = add_art(_paint_trampoline, -3)
 	_grill_art = add_art(_paint_grill, -3)
@@ -328,16 +328,26 @@ func _draw_scenery(ci: CanvasItem) -> void:
 
 ## The big oak on the left that holds the treehouse.
 func _draw_oak(ci: CanvasItem) -> void:
-	var trunk := Rect2(-238, -60, 26, 175)
+	var trunk := Rect2(-238, -100, 26, 215)
+	# Roots flaring into the lawn.
+	SuburbArt.poly(ci, PackedVector2Array([Vector2(trunk.position.x - 10, 111), Vector2(trunk.position.x, 85),
+			Vector2(trunk.end.x, 85), Vector2(trunk.end.x + 12, 111)]), SuburbArt.BARK)
 	SuburbArt.box(ci, trunk, SuburbArt.BARK)
 	ci.draw_rect(Rect2(trunk.position.x + 3, trunk.position.y + 2, 4, trunk.size.y - 4), SuburbArt.BARK.lightened(0.15))
 	ci.draw_rect(Rect2(trunk.end.x - 7, trunk.position.y + 2, 5, trunk.size.y - 4), SuburbArt.BARK.darkened(0.25))
-	for k in 9:
-		ci.draw_rect(Rect2(trunk.position.x + 9 + (k % 3) * 4, trunk.position.y + 12 + k * 17, 2, 6), SuburbArt.BARK.darkened(0.3))
-	SuburbArt.beam(ci, Vector2(-215, -40), Vector2(-150, -95), 7, SuburbArt.BARK)
-	SuburbArt.beam(ci, Vector2(-232, -30), Vector2(-300, -90), 6, SuburbArt.BARK)
-	for i in 8:
-		SuburbArt.tree(ci, -300.0 + i * 26.0, -70.0 - (i % 3) * 10.0, 30.0, Color("4f8a3c"), 700 + i)
+	for k in 11:
+		ci.draw_rect(Rect2(trunk.position.x + 9 + (k % 3) * 4, trunk.position.y + 14 + k * 17, 2, 6), SuburbArt.BARK.darkened(0.3))
+	# Limbs growing out of the trunk and up into the crown (their tips end inside the leaves).
+	SuburbArt.beam(ci, Vector2(-214, -50), Vector2(-160, -112), 8, SuburbArt.BARK)
+	SuburbArt.beam(ci, Vector2(-236, -40), Vector2(-292, -108), 7, SuburbArt.BARK)
+	SuburbArt.beam(ci, Vector2(-222, -88), Vector2(-200, -140), 6, SuburbArt.BARK)
+	# One big crown, built from overlapping clumps.
+	var leaf := Color("4f8a3c")
+	var clumps := [Vector3(-292, -112, 30), Vector3(-160, -114, 30), Vector3(-262, -138, 34),
+			Vector3(-190, -142, 34), Vector3(-225, -122, 36), Vector3(-226, -160, 30)]
+	for i in clumps.size():
+		var c: Vector3 = clumps[i]
+		SuburbArt.canopy(ci, Vector2(c.x, c.y), c.z, leaf, 700 + i)
 
 
 func _draw_treehouse(ci: CanvasItem) -> void:

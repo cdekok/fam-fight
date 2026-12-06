@@ -38,8 +38,9 @@ func fighters() -> Array:
 	return arena.fighters if arena else []
 
 
-## A solid platform; `painter(ci, local_rect)` draws it (centred on the body).
-func add_platform(rect: Rect2, painter: Callable, z := -4) -> StaticBody2D:
+## A solid platform; `painter(ci, local_rect)` draws it (centred on the body). A `one_way` platform only
+## holds you up from above: you jump up through it from below instead of bonking your head on it.
+func add_platform(rect: Rect2, painter: Callable, z := -4, one_way := false) -> StaticBody2D:
 	var body := StaticBody2D.new()
 	body.position = rect.get_center()
 	body.collision_layer = Fighter.WORLD_LAYER
@@ -48,6 +49,8 @@ func add_platform(rect: Rect2, painter: Callable, z := -4) -> StaticBody2D:
 	shape.size = rect.size
 	var collision := CollisionShape2D.new()
 	collision.shape = shape
+	collision.one_way_collision = one_way
+	collision.one_way_collision_margin = 6.0
 	body.add_child(collision)
 	var art := Node2D.new()
 	art.z_index = z

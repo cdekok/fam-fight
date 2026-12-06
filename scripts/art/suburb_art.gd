@@ -87,7 +87,16 @@ static func tree(ci: CanvasItem, x: float, base_y: float, size: float, leaf := L
 	rng.seed = seed_value
 	var trunk_w := maxf(2.0, roundf(size * 0.22))
 	box(ci, Rect2(x - trunk_w / 2.0, base_y - size * 1.3, trunk_w, size * 1.3), BARK, BARK.darkened(0.5))
-	var center := Vector2(x, base_y - size * 1.45)
+	canopy(ci, Vector2(x, base_y - size * 1.45), size, leaf, rng)
+
+
+## A leafy crown of overlapping blobs around `center`, with no trunk (for big trees drawn by hand).
+## `rng` is a RandomNumberGenerator or an int seed.
+static func canopy(ci: CanvasItem, center: Vector2, size: float, leaf := LEAF, rng: Variant = 0) -> void:
+	if rng is int:
+		var seeded := RandomNumberGenerator.new()
+		seeded.seed = rng
+		rng = seeded
 	var blobs: Array[Vector3] = []
 	for i in 8:
 		var offset := Vector2(rng.randf_range(-0.75, 0.75) * size, rng.randf_range(-0.7, 0.45) * size)
