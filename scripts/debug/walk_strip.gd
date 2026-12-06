@@ -16,7 +16,6 @@ func _initialize() -> void:
 		_out = args[0]
 	var id := args[1] if args.size() > 1 and not args[1].begins_with("--") else "chris"
 	root.get_node("Settings").fighters_3d = not ("--2d" in args)
-	Engine.set_meta("puppet_density", 7.0)
 	var world := Node2D.new()
 	root.add_child(world)
 	var bg := ColorRect.new()

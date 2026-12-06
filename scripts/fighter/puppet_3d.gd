@@ -2,18 +2,18 @@ class_name Puppet3D
 extends Node2D
 ## Draws a fighter as a little 3D toy instead of 2D cut-outs. The physics stay 2D: every frame each body part's
 ## Art node (its 2D transform, with the facing flip and the squash) is copied onto a 3D part built from rounded
-## primitives, toon-shaded and ink-outlined (toon.gdshader, toon_outline.gdshader). The fighter is rendered in
-## its own small SubViewport, centred on the torso, and shown in the level as a sprite, so the 2D camera, z order,
+## primitives, toon-shaded with hard pixel-art tones and ink-edged (toon.gdshader). The fighter is rendered in
+## its own small SubViewport, centred on the torso, at the 2D sprites' texel density with no anti-aliasing, and
+## shown in the level as crisp pixel art (puppet_pixels.gdshader), so the 2D camera, z order,
 ## shake and zoom all work as before. Each part turns a little toward the camera (a 3/4 view), so you see faces
 ## and chests instead of flat profiles. The faces are built from parts too (eyes, brows, mouth) and change with
 ## the fighter's expression. Settings.fighters_3d switches between this and the 2D sprites.
 
 const TOON := preload("res://scripts/fighter/toon.gdshader")
-const TOON_OUTLINE := preload("res://scripts/fighter/toon_outline.gdshader")
+const PIXELS := preload("res://scripts/fighter/puppet_pixels.gdshader")
 const EXTENT := 150.0      # game units of the world the viewport sees (a square, centred on the torso)
 const TURN := 0.6          # radians: how far each part turns toward the camera
 const HEAD_TURN := 0.9     # ... and the head a bit more, so both eyes show
-const OUTLINE_WIDTH := 0.5
 const INK := Color("18141c")
 const MOUTH_INSIDE := Color("5a1e24")
 const TONGUE := Color("e0606e")
@@ -35,7 +35,6 @@ var _density := 3.0
 var _nodes := {}                       # part name -> Node3D
 var _materials: Array[ShaderMaterial] = []
 var _mat_cache := {}
-var _outline: ShaderMaterial
 var _yaw := Basis(Vector3.UP, -TURN)
 var _head_yaw := Basis(Vector3.UP, -HEAD_TURN)
 var _cat := false
@@ -72,15 +71,14 @@ func _ready() -> void:
 		_ambient = level.ambient
 		_rim = level.rim_color
 		_rim_strength = level.rim_strength
-	# Render a bit sharper than the screen, so the camera's zoom-ins stay crisp.
-	var screen_scale := float(get_window().size.y) / 360.0
-	_density = clampf(ceilf(screen_scale * 1.5), 3.0, 6.0)
-	_density = Engine.get_meta("puppet_density", _density)   # debug renders ask for more
+	# Pixel art: render at the 2D sprites' texel density, with no anti-aliasing, and blow it up crisp.
+	_density = Fighter.SPRITE_DENSITY
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i.ONE * int(EXTENT * _density)
 	_viewport.transparent_bg = true
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.msaa_3d = Viewport.MSAA_DISABLED
+	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_camera = Camera3D.new()
@@ -90,9 +88,6 @@ func _ready() -> void:
 	_camera.far = 400.0
 	_camera.position = Vector3(0, 0, 200)
 	_viewport.add_child(_camera)
-	_outline = ShaderMaterial.new()
-	_outline.shader = TOON_OUTLINE
-	_outline.set_shader_parameter("width", OUTLINE_WIDTH)
 	if _cat:
 		_build_cat()
 	else:
@@ -100,7 +95,11 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = _viewport.get_texture()
 	_sprite.scale = Vector2.ONE / _density
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # the shader keeps the texels crisp
+	var pixels := ShaderMaterial.new()
+	pixels.shader = PIXELS
+	pixels.set_shader_parameter("ink", INK)
+	_sprite.material = pixels
 	add_child(_sprite)
 	z_as_relative = true
 	_sync()
@@ -169,7 +168,7 @@ func _update_tints() -> void:
 # --- Materials and shapes -----------------------------------------------------------
 
 ## A toon material in `col` (cached per look). Options: back (the far-side shade), gloss, emit, stripes
-## (density) with stripe_axis, outline (default true).
+## (density) with stripe_axis, outline (default true) and ink (the outline's width, in texels-ish; default 2).
 func _mat(col: Color, opts := {}) -> ShaderMaterial:
 	var key := str(col) + str(opts)
 	if _mat_cache.has(key):
@@ -191,7 +190,8 @@ func _mat(col: Color, opts := {}) -> ShaderMaterial:
 		m.set_shader_parameter("stripe_axis", opts.get("stripe_axis", Vector3.RIGHT))
 		m.set_shader_parameter("stripe_color", fighter.stats.hair_color)
 	if opts.get("outline", true):
-		m.next_pass = _outline
+		m.set_shader_parameter("ink_edge", opts.get("ink", 2.0))
+		m.set_shader_parameter("ink", INK)
 	_materials.append(m)
 	_mat_cache[key] = m
 	return m
@@ -357,9 +357,10 @@ func _build_head(node: Node3D) -> void:
 	_ball(node, skull, radii, skin)
 	# The jaw: a touch of stubble on the bald dad.
 	_ball(node, Vector3(2.0, -2.5, 0), Vector3(3.9, 3.1, 4.3), _mat(st.skin_color.darkened(0.06)) if bald else skin)
-	_ball(node, Vector3(6.0, -0.4, 0), Vector3(1.1, 1.25, 0.95), skin)                 # nose
+	var bare := _mat(st.skin_color, {"outline": false})   # no ink inside the face: shading only, like the 2D art
+	_ball(node, Vector3(6.0, -0.4, 0), Vector3(1.1, 1.25, 0.95), bare)                 # nose
 	for z in [-5.3, 5.3]:
-		_ball(node, Vector3(-0.6, -0.3, z), Vector3(1.4, 1.9, 0.8), skin)                # ears
+		_ball(node, Vector3(-0.6, -0.3, z), Vector3(1.4, 1.9, 0.8), bare)                # ears
 	_ball(node, Vector3(3.6, -1.4, 3.6), Vector3(1.3, 0.9, 0.6), _mat(st.skin_color.lerp(Color(1, 0.5, 0.5), 0.3), {"outline": false}))   # cheek
 	_build_eyes(node, skull, radii, 23.0, 7.0, false)
 	_build_mouth(node, skull, radii, -30.0, false)
@@ -416,14 +417,14 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 ## Two eyes on the head's surface at ±yaw (degrees). `cat`: big irises with slit pupils.
 func _build_eyes(node: Node3D, center: Vector3, radii: Vector3, yaw: float, pitch: float, cat: bool) -> void:
 	var st := fighter.stats
-	var white := _mat(Color("fbfaf6"))
+	var white := _mat(Color("fbfaf6"), {"ink": 0.9})
 	var ink := _mat(INK, {"outline": false})
 	var glint := _mat(Color.WHITE, {"emit": 1.0, "outline": false})
 	for side in [-1.0, 1.0]:
 		var e := _on_surface(node, center, radii, yaw * side, pitch)
 		var eye := {"node": e, "side": side}
 		if cat:
-			eye.white = _ball(e, Vector3(-0.2, 0, 0), Vector3(0.6, 1.55, 1.4), _mat(st.eye_color))
+			eye.white = _ball(e, Vector3(-0.2, 0, 0), Vector3(0.6, 1.55, 1.4), _mat(st.eye_color, {"ink": 0.9}))
 			eye.pupil = _ball(e, Vector3(0.3, 0, 0), Vector3(0.4, 1.1, 0.33), ink)
 		else:
 			eye.white = _ball(e, Vector3(-0.15, 0, 0), Vector3(0.55, 1.45, 1.15), white)

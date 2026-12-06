@@ -17,7 +17,6 @@ func _initialize() -> void:
 	if args.size() > 0:
 		_out = args[0]
 	root.get_node("Settings").fighters_3d = not ("--2d" in args)
-	Engine.set_meta("puppet_density", 7.0)   # sharp at this zoom
 	var world := Node2D.new()
 	root.add_child(world)
 	var bg := ColorRect.new()
