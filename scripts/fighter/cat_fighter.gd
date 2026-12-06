@@ -21,6 +21,7 @@ const CAT_MOVES := {
 }
 const SCRATCH_WORDS := ["SCRATCH!", "SWIPE!", "MRROW!"]
 const BITE_WORDS := ["CHOMP!", "NOM!", "CRUNCH!"]
+const TIGER_WORDS := ["RAWR!", "MAUL!", "GRRR!"]
 
 var _rig_facing := 1
 var _joint_specs: Array = []   # [joint, body a, body b, anchor in a's local space]
@@ -35,7 +36,6 @@ func _build_body() -> void:
 	var s := _s
 	var f := float(facing)
 	_rig_facing = facing
-	_ride_height = CAT_RIDE * s
 	torso = _add_part("Torso", _capsule(4.5 * s, 19.0 * s), 1.2, Vector2.ZERO, _paint_cat_body, 0)
 	(torso.get_child(0) as CollisionShape2D).rotation = PI / 2.0   # lying flat
 	var head := _add_part("Head", _circle(5.2 * s), 0.35, Vector2(f * 11.0, -4.0) * s, _paint_cat_head, 3)
@@ -96,6 +96,16 @@ func _build_body() -> void:
 		var paw: RigidBody2D = parts["LowerArm" + side]
 		_add_trail("Arm" + side, func() -> Vector2: return paw.to_global(Vector2(0, 3) * _s), 3.5)
 	_add_trail("Bite", _mouth, 4.0)
+
+
+func _standing_height(body_scale: float) -> float:
+	return CAT_RIDE * body_scale
+
+
+func _reset_body() -> void:
+	_joint_specs = []
+	_inks = []
+	_claws_out = false
 
 
 func _cat_join(a: RigidBody2D, b: RigidBody2D, at: Vector2) -> void:
@@ -321,7 +331,9 @@ func _hit_sound() -> String:
 	return "bite" if _move_name == "bite" else "scratch"
 
 
-func _hit_word(_finisher: bool) -> String:
+func _hit_word(finisher: bool) -> String:
+	if _tiger() and finisher:
+		return TIGER_WORDS.pick_random()
 	return (BITE_WORDS if _move_name == "bite" else SCRATCH_WORDS).pick_random()
 
 
@@ -417,11 +429,28 @@ func _paint_cat_body(ci: Node2D) -> void:
 	ci.draw_line(Vector2(-4.5, 0.5), Vector2(-8.0, -1.2), _c(fur.darkened(0.1)), 0.7)   # haunch
 	for x in [7.0, 8.6]:                                              # chest fluff
 		ci.draw_line(Vector2(x, 3.0), Vector2(x + 0.8, 4.6), _c(fur.darkened(0.12)), 0.6)
+	if _tiger():
+		# Tiger stripes: dark wedges down from the back, thinning toward the belly.
+		for x in [-8.5, -5.5, -2.5, 0.5, 3.5]:
+			_stripe(ci, [Vector2(x, -5.2), Vector2(x + 1.4, -2.0), Vector2(x + 0.4, 1.4)], 1.3)
 	if _welt_time > 0.0:
 		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
 		ci.draw_circle(Vector2(-8.5, -1.0), 2.3, Color(_c(OUTLINE), a))
 		ci.draw_circle(Vector2(-8.5, -1.0), 1.8, Color(_c(Color("e8465a")), a))
 		ci.draw_circle(Vector2(-9.0, -1.5), 0.6, Color(_c(Color("ffb3bd")), a))
+
+
+func _tiger() -> bool:
+	return stats.fur_pattern == "tiger"
+
+
+## A tapering stripe along `points`, `width` at its start.
+func _stripe(ci: Node2D, points: Array, width: float) -> void:
+	var col := _c(stats.hair_color)
+	for i in points.size() - 1:
+		var w := width * (1.0 - 0.45 * float(i) / maxf(points.size() - 1.0, 1.0))
+		ci.draw_line(points[i], points[i + 1], col, w)
+		ci.draw_circle(points[i + 1], w * 0.45, col)
 
 
 func _paint_cat_head(ci: Node2D) -> void:
@@ -439,9 +468,17 @@ func _paint_cat_head(ci: Node2D) -> void:
 	ci.draw_circle(Vector2(4.3, 1.6), 2.3, _c(fur))
 	ci.draw_rect(Rect2(-4, 2, 3, 2), _c(fur.darkened(0.07)))           # jaw shading
 	_fill(ci, PackedVector2Array([Vector2(-5.2, 0.5), Vector2(-7.2, 2.2), Vector2(-5.0, 3.4)]), fur)   # cheek fluff
-	# The grey patch on top of her head.
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.0, -4.6), Vector2(1.0, -5.2), Vector2(2.6, -4.2),
-			Vector2(0.8, -2.8), Vector2(-1.6, -3.2)]), _c(stats.hair_color))
+	if _tiger():
+		# Forehead and cheek stripes instead of her grey patch, and a fluffy ruff.
+		_fill(ci, PackedVector2Array([Vector2(-5.0, 1.0), Vector2(-8.0, 3.6), Vector2(-4.6, 4.4)]), fur)
+		for x in [-1.6, 0.4, 2.2]:
+			_stripe(ci, [Vector2(x, -5.0), Vector2(x + 0.2, -3.2)], 0.9)
+		_stripe(ci, [Vector2(-4.8, 0.4), Vector2(-2.4, 1.0)], 0.8)
+		_stripe(ci, [Vector2(-4.6, 2.2), Vector2(-2.6, 2.4)], 0.7)
+	else:
+		# The grey patch on top of her head.
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.0, -4.6), Vector2(1.0, -5.2), Vector2(2.6, -4.2),
+				Vector2(0.8, -2.8), Vector2(-1.6, -3.2)]), _c(stats.hair_color))
 	var near_ear := [Vector2(-0.5, -4.5), Vector2(-3.5, -8.5), Vector2(3.0, -4.6)] if flat \
 			else [Vector2(0.0, -4.2), Vector2(2.2, -10.0), Vector2(4.6, -3.4)]
 	_fill(ci, PackedVector2Array(near_ear), fur)
@@ -527,12 +564,24 @@ func _paint_cat_mouth(ci: Node2D, face: String) -> void:
 func _paint_cat_leg(ci: Node2D) -> void:
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(-0.5, -3, 1, 5), _c(Color.WHITE))
+	_limb_stripes(ci, [-1.5, 1.5])
+
+
+## Bands across a leg or tail segment (the tiger only).
+func _limb_stripes(ci: Node2D, ys: Array) -> void:
+	if not _tiger():
+		return
+	var shape: CapsuleShape2D = ci.get_meta("art_shape")
+	var r := shape.radius + 0.3
+	for y: float in ys:
+		_stripe(ci, [Vector2(-r, y - 0.4), Vector2(r * 0.5, y + 0.3)], 1.0)
 
 
 func _paint_cat_thigh(ci: Node2D) -> void:
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(0.5, -3, 1, 5), _c(Color.WHITE))
 	ci.draw_arc(Vector2(-0.5, 1.5), 2.0, 0.3, 2.2, 6, _c(stats.skin_color.darkened(0.1)), 0.6)
+	_limb_stripes(ci, [-2.5, 0.5, 3.0])
 
 
 func _paint_cat_paw(ci: Node2D) -> void:
@@ -552,3 +601,4 @@ func _paint_cat_paw(ci: Node2D) -> void:
 func _paint_cat_tail(ci: Node2D) -> void:
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(0, -3, 1, 6), _c(Color.WHITE))
+	_limb_stripes(ci, [-2.5, 1.0, 4.0])

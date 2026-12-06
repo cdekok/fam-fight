@@ -639,11 +639,6 @@ def ult_start():
     return reverb(soft_clip(out, 1.8), 0.6, 0.35, 0.7)
 
 
-def ult_lock():
-    """Kai's lock-on: a sharp double beep."""
-    return blip_seq([96, 96], 0.05, "square", 0.5, 0.03, 0.05)
-
-
 def thunder():
     """A lightning strike: a razor crack straight into a rolling rumble."""
     d = 2.2
@@ -683,23 +678,67 @@ def cannonball():
     return reverb(soft_clip(x, 2.2), 0.5, 0.3, 0.6)
 
 
-def zoomies():
-    """Tiny claws scrabbling at full speed."""
-    d = 0.35
+def fuse():
+    """Kai's BOOM: the fuse catching, a fizzing hiss that crackles."""
+    d = 1.2
+    fizz = bp(noise(d), 2500, 9000) * env(d, 0.03, 1.0)
     out = np.zeros(int(SR * d))
-    for i in range(7):
-        tick = bp(noise(0.02), 2500, 7000) * env(0.02, 0.0005, 0.008)
-        place(out, tick * rng.uniform(0.5, 1.0), i * 0.045 + rng.uniform(0, 0.01))
-    return out
+    for _ in range(30):
+        pop = hp(noise(0.006), 4000) * env(0.006, 0.0002, 0.002) * rng.uniform(0.2, 0.7)
+        place(out, pop, rng.uniform(0.0, 1.1))
+    strike = bp(noise(0.08), 1500, 6000) * env(0.08, 0.001, 0.05)
+    place(out, strike * 0.8, 0.0)
+    return mix(fizz * 0.5, out)
+
+
+def fuse_tick():
+    """One tick of the countdown: a dry wooden tock."""
+    return mix(blip_seq([86], 0.04, "square", 0.5, 0.02, 0.03) * 0.6,
+               bp(noise(0.05), 1200, 3500) * env(0.05, 0.0005, 0.015) * 0.6)
+
+
+def kaboom():
+    """The crate going off: a crack, a huge low boom, debris raining down."""
+    d = 2.4
+    crack_ = hp(noise(d), 1500) * env(d, 0.0003, 0.05)
+    boom = thump(90, 22, d, 1.0)
+    roar = sweep_lp(noise(d), 2500, 120) * env(d, 0.005, 1.2)
+    debris = np.zeros(int(SR * d))
+    for i in range(14):
+        f = rng.uniform(600, 1800)
+        knock = bp(noise(0.04), f * 0.6, f * 1.4) * env(0.04, 0.0005, 0.02) * rng.uniform(0.15, 0.4)
+        place(debris, knock, 0.3 + rng.uniform(0.0, 1.4))
+    x = mix(crack_ * 1.0, boom * 1.3, roar * 1.1, debris)
+    return reverb(soft_clip(x, 2.6), 0.7, 0.35, 0.8)
+
+
+def roar():
+    """The snow tiger: a big growl rising into a roar."""
+    d = 1.1
+    t = secs(d)
+    growl = voice(85, 140, d, "uh", "a", breath=0.5, rough=0.8, scale=0.7)
+    rumble = lp(noise(d), 400) * (1 + 0.6 * np.sin(2 * np.pi * 28 * t)) * env(d, 0.08, 0.8)
+    return reverb(soft_clip(mix(growl * 1.2, rumble * 0.5), 2.0), 0.4, 0.25, 0.6)
+
+
+def frost_poof():
+    """A soft burst of snow with an icy shimmer."""
+    d = 0.8
+    puff = sweep_lp(noise(d), 4000, 500) * env(d, 0.01, 0.35)
+    out = np.zeros(int(SR * d))
+    for i, m in enumerate([93, 98, 100, 105]):
+        f = const(midi_hz(m), 0.35)
+        place(out, (sine(f) + 0.3 * tri(f * 2)) * env(0.35, 0.002, 0.2) * 0.2, 0.05 + i * 0.04)
+    return reverb(mix(puff * 0.8, out), 0.4, 0.3, 0.5)
 
 
 def ult_voices():
     # Battle cries for the super-freeze.
-    sfx("ult_voice_kai", voice(320, 520, 0.5, "a", "i", scale=1.1))              # "Let's GO!"
+    sfx("ult_voice_kai", voice(360, 260, 0.5, "a", "u", scale=1.1))              # "BOOM!"
     sfx("ult_voice_chris", voice(115, 160, 0.6, "uh", "a", breath=0.3, rough=0.3))  # "Watch THIS!"
     sfx("ult_voice_philas", voice(280, 380, 0.55, "e", "a", scale=1.15))         # the mom shout
     sfx("ult_voice_snowball", mix(voice(700, 1100, 0.45, "i", "a", breath=0.05, scale=1.5),
-                                  hp(noise(0.45), 3000) * env(0.45, 0.01, 0.3) * 0.3))   # yowl + hiss
+                                  hp(noise(0.45), 3000) * env(0.45, 0.01, 0.3) * 0.3))   # a yowl calling for backup
 
 
 def ult_sounds():
@@ -707,12 +746,15 @@ def ult_sounds():
     rng = np.random.default_rng(11)   # its own seed, so running just these gives the same sounds
     sfx("ult_ready", ult_ready(), 0.6)
     sfx("ult_start", ult_start(), 0.9)
-    sfx("ult_lock", ult_lock(), 0.4)
     sfx("thunder", thunder(), 0.95)
     sfx("zap", zap(), 0.6)
     sfx("cannonball", cannonball(), 0.95)
-    sfx("zoomies", zoomies(), 0.5)
     ult_voices()
+    sfx("fuse", fuse(), 0.5)
+    sfx("fuse_tick", fuse_tick(), 0.45)
+    sfx("kaboom", kaboom(), 0.95)
+    sfx("roar", roar(), 0.85)
+    sfx("frost_poof", frost_poof(), 0.55)
 
 
 # --- Stage sounds (Backyard BBQ) ------------------------------------------------

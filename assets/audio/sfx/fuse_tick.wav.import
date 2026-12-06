@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c5wn8sjxnjy4l"
-path="res://.godot/imported/ult_lock.wav-0e194d21b3b43fb314df7200aec68d10.sample"
+uid="uid://r1ojgsgqxqas"
+path="res://.godot/imported/fuse_tick.wav-e47a26548f5bb0f7bfdb6de26ffbf7bc.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/ult_lock.wav"
-dest_files=["res://.godot/imported/ult_lock.wav-0e194d21b3b43fb314df7200aec68d10.sample"]
+source_file="res://assets/audio/sfx/fuse_tick.wav"
+dest_files=["res://.godot/imported/fuse_tick.wav-e47a26548f5bb0f7bfdb6de26ffbf7bc.sample"]
 
 [params]
 

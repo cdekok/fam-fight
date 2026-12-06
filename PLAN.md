@@ -93,7 +93,7 @@ Each has **stat tweaks + one special** (their ultimate, §3.1), so picking a cha
 | Punch power | ★★★ | ★ | ★★★★★ | ★★★ |
 | Jump | Double jump, highest | Triple jump + wall-cling | Double jump (a bit lower) + ground-pound | Double jump |
 | HP | 100 | 70 | 120 | 100 |
-| Special | **Speedrun** (§3.1) | **3 AM Zoomies** (§3.1) | **Cannonball!** (§3.1) | **Lightning Slipper** (§3.1) |
+| Special | **BOOM!** (§3.1) | **Close Relative** (§3.1) | **Cannonball!** (§3.1) | **Lightning Slipper** (§3.1) |
 | Idle / taunt | Hair flick | Licks paw, "mrrp" | Checks phone, "back in my day" | Fans herself |
 | Hit SFX flavour | Teen yelps | Hisses and meows | Dad grunts | Scolding shout |
 
@@ -134,14 +134,15 @@ When the meter is full, the fighter has a soft glow in their VFX colour, a spark
 
 | | Name | What happens | Counterplay | Wind-down |
 |---|---|---|---|---|
-| **Kai** | **SPEEDRUN** | The light-up sneakers blaze blue. Kai becomes a blur and dash-kicks the **nearest enemy, then the next nearest, up to 3 hits** (re-targets each hop, max 220 px per hop), leaving blue afterimages. Each hit is a full ragdoll launch away from the last hop. Ends on "NEW RECORD!" | Each hop has a 0.15 s lock-on flash on the target, so you can jump or fall out of range and break the chain | Lands panting for 0.6 s |
-| **Snowball** | **3 AM ZOOMIES** | A crazed hiss, pupils go huge, then 3.5 s as an orange-streaked pinball: she ricochets off floors, walls and platforms. The player steers loosely. Every fighter she touches is scratched (claw marks) and flung with a fixed knockback that ignores her tiny mass | Not invulnerable: a good hit knocks her out of it, so a frying pan swing is a real answer | Flops into a "loaf" for 1 s, wide open |
+| **Kai** | **BOOM!** | Kai dives into a wooden **TNT crate** with a lit fuse on top (he peeks out through the planks). The fuse burns for **3 s**, ticking faster and faster, and he can make the crate **hop** (stick left/right, or jump for a big hop) to chase people. When the fuse is gone he bursts out of the top ("BYE!") and 0.18 s later the crate **explodes**: up to 25 damage and a big launch to everyone within ~110 px (weaker toward the edge), plus scorch smoke. "KA-BOOM!" | The fuse is a clear timer: run, get onto another platform, or **punch/kick the crate away** (a punch shoves it ~90 px; knocking it off the stage rings Kai out with it) | Sooty and dizzy for 0.6 s |
+| **Snowball** | **CLOSE RELATIVE** | A burst of snow and out steps her big cousin: a **snow tiger** (white with dark stripes, icy blue eyes, 1.7× her size). For **12 s** she plays normally (scratch, bite, jump) but is fast and hits hard, and has a **150 HP tiger pool** on top of Snowball's HP (a temporary boost: her own HP waits underneath, untouched). A frosty bar above her head counts down, and her HUD bar turns icy blue | Heavy hits don't cancel it, but everyone can gang up on the tiger HP; when it runs out the tiger breaks early. A ring-out still KOs her | A dizzy Snowball tumbles out with the HP she had before: wide open for 1 s |
 | **Chris** | **CANNONBALL!** | "Watch this!" He leaps straight up out of frame. A target shadow shows where he'll land, and he steers it for 1.2 s. He crashes down in a tucked cannonball: a big shockwave launches **everyone standing on that platform/floor** upward and away, plus a dust crater and splash rings. A direct landing on someone is a huge launch | Jump: airborne fighters aren't hit by the shockwave. The shadow gives a clear warning | Stuck in the crater for 0.8 s ("my back…") |
 | **Philas** | **LIGHTNING SLIPPER** | She pulls off a slipper and raises it overhead. A storm cloud rolls in above her, and the slipper crackles with sparks for 0.4 s while a glowing aim line shows where it's going. She hurls it: a fast, spinning, electrified slipper. The first fighter it hits gets a **lightning bolt from the sky**: a white flash, an x-ray skeleton frame, "ZAP!", and a big upward launch. The bolt **chains** to anyone within ~60 px of the target (a smaller launch). On a miss, lightning strikes where the slipper lands (a small area). The slipper then lies there as a normal pickup | During the wind-up the aim line telegraphs the throw: jump or drop off the line. It's a projectile, so platforms and props block it. Stay spread out to avoid the chain | Hops on one shoe for 0.5 s, wide open |
 
 Balance notes:
 - An ultimate does at most ~25 damage per target. The kill comes from the launch and the stage edge.
-- Kai's chain is short and stops at walls. Chris's area covers one platform only. Philas gets one throw that can miss. Snowball's lasts the longest but can be interrupted. Each has a clear weakness.
+- Kai's crate has a visible fuse and can be kicked away. Chris's area covers one platform only. Philas gets one throw that can miss. Snowball's tiger lasts longest but its hits are normal-sized (no ultimate launches) and its HP pool can be broken. Each has a clear weakness.
+- The tiger was toned down from the first idea (20 s, 300 HP) to 12 s and 150 HP, so it doesn't eat a whole round.
 - A blocking target takes 50% of the knockback (once block exists). The freeze, the lock-on and Philas's lightning can't be blocked (but blocking the slipper itself stops the bolt).
 - An ultimate that lands the last KO of a round triggers the normal slow-mo, plus a bigger confetti burst.
 - Settings get an **Ultimates: on / off** toggle for "pure" matches.
@@ -157,13 +158,13 @@ Balance notes:
 | U0 ✅ | **Debug**: `--full-meter`; `sim_runner.gd -- ult_<id> --full-meter` (log) and `screenshot.gd -- arena out 5 ult_<id> --full-meter` (frames) | `scripts/debug/*` |
 | U1 ✅ | **Chris: Cannonball**. Landing on someone triggers the hit just before the bodies touch (otherwise he crushes them through the floor). The splash hits fighters whose `ground_body` is the same platform | `ultimates/cannonball.gd` |
 | U2 ✅ | **Philas: Lightning Slipper**. A real `Slipper` in her hand, `electrify()`d; the strike, chain and x-ray live in `Slipper._strike()`, so they still work after her ultimate ends. `Vfx.lightning()`, `Fighter.xray()` | `ultimates/lightning_slipper.gd`, `weapons/slipper.gd`, `vfx/vfx.gd` |
-| U3 ✅ | **Kai: Speedrun**. Only targets with a clear line (a platform in the way would break the dash). First hop up to 300 px, then 220. The last kick of the chain is a 1.35× finisher. `Vfx.afterimage()` | `ultimates/speedrun.gd` |
-| U4 ✅ | **Snowball: Zoomies**. Always on a diagonal (never skims flat or bounces straight up and down), bounces off the level and the screen edges | `ultimates/zoomies.gd` |
-| U5 ✅ | **Audio**: `ult_ready`, `ult_start`, `ult_lock`, `thunder`, `zap`, `cannonball`, `zoomies`, `ult_voice_<id>` (`python3 tools/audio/gen_audio.py ult` makes just these) | `tools/audio/gen_audio.py` |
+| U3 ✅ | **Kai: BOOM!** (replaces Speedrun). `BoomCrate` is a `RigidBody2D` on the fighter layer (upright, leans as it moves). Kai is hidden inside with his body's collisions off, riding along. Fighters' punches and kicks call `struck()` on props they hit. Tuning: the constants at the top | `ultimates/boom.gd`, `fighter.gd` |
+| U4 ✅ | **Snowball: Close Relative** (replaces 3 AM Zoomies). Swaps in a duplicated `FighterStats` (`TIGER` constants, `fur_pattern = "tiger"`) and rebuilds the body at 1.7× with `Fighter.rebuild_body()`. New `Ultimate` hooks: `keeps_control` (normal input during the move), `interruptible`, `absorb_ko()` (the tiger HP breaking ends the move instead of a KO) and `hp_bar_color` (HUD) | `ultimates/close_relative.gd`, `cat_fighter.gd`, `player_card.gd` |
+| U5 ✅ | **Audio**: `ult_ready`, `ult_start`, `thunder`, `zap`, `cannonball`, `fuse`, `fuse_tick`, `kaboom`, `roar`, `frost_poof`, `ult_voice_<id>` (`python3 tools/audio/gen_audio.py ult` makes just these) | `tools/audio/gen_audio.py` |
 | U6 | **Family playtest + tuning**: meter gain, launch strength, how often ultimates happen per match. Bots (M9) fire their ultimate when ≥2 enemies are in its area | data `.tres`, the constants at the top of each ultimate |
 
 **Not done yet:** block's 50% knockback reduction against ultimates (block isn't built), the **Ultimates: on / off**
-setting, and the "huge pupils" face for Snowball (she uses the shout face).
+setting, a tiger roar for the tiger's hit voices (she still meows), and weapons swinging at Kai's crate (only fists and kicks shove it).
 
 **Open questions:** should the meter carry over between rounds (current plan) or reset each round with faster gain?
 In a 2v2 Kids vs. Parents mode, should ultimates hit teammates? Should a full meter be visible to the other players

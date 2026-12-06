@@ -74,8 +74,10 @@ func _process(delta: float) -> bool:
 		_scene.spawn_weapons = false
 		_hold("p1_special", _t > 1.5 and _t < 1.7)
 		_hold("p1_right", (_mode == "ult_chris" and _t > 2.0 and _t < 3.05)
-				or (_mode == "ult_snowball" and _t > 2.2 and _t < 3.0))
-		if _t > 1.5 and _t >= _next_frame and _frame < 40:
+				or (_mode == "ult_kai" and _t > 2.3 and _t < 4.0)
+				or (_mode == "ult_snowball" and _t > 2.2 and _t < 3.4))
+		_hold("p1_attack", _mode == "ult_snowball" and _t > 2.2 and fmod(_t, 0.3) < 0.05)
+		if _t > 1.5 and _t >= _next_frame and _frame < (60 if _mode in ["ult_kai", "ult_snowball"] else 40):
 			_next_frame = _t + 0.07
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1

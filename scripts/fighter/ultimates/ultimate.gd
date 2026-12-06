@@ -22,6 +22,12 @@ var title := "ULTIMATE"
 var wind_down := 0.5
 ## Can't be hit while the move is active (the freeze is always safe).
 var invulnerable_while_active := false
+## A heavy hit knocks the fighter out of the move (off for a transformation that has its own HP).
+var interruptible := true
+## The player keeps the normal controls during the active phase (a transformation, not a scripted move).
+var keeps_control := false
+## While running, the HUD shows the HP bar in this colour (transparent = the player's colour).
+var hp_bar_color := Color.TRANSPARENT
 
 var fighter: Fighter
 var phase := Phase.IDLE
@@ -32,6 +38,17 @@ var _freeze_start_ms := 0
 
 func is_running() -> bool:
 	return phase != Phase.IDLE
+
+
+## The ultimate drives the fighter right now, so their normal input is off.
+func blocks_input() -> bool:
+	return is_running() and not (keeps_control and phase == Phase.ACTIVE)
+
+
+## The fighter's HP just ran out while the move runs. Return true if the move takes the KO instead
+## (a transformation's own HP pool breaking): the fighter then survives.
+func absorb_ko() -> bool:
+	return false
 
 
 func can_start() -> bool:

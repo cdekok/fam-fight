@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c2cw0anpwq42m"
-path="res://.godot/imported/zoomies.wav-8bef2b4b83eff1f38ddd75f0486fcffe.sample"
+uid="uid://cfwlvaasgal4j"
+path="res://.godot/imported/kaboom.wav-d3ca22a0d30dbc15fdc000c2dbd54ca8.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/zoomies.wav"
-dest_files=["res://.godot/imported/zoomies.wav-8bef2b4b83eff1f38ddd75f0486fcffe.sample"]
+source_file="res://assets/audio/sfx/kaboom.wav"
+dest_files=["res://.godot/imported/kaboom.wav-d3ca22a0d30dbc15fdc000c2dbd54ca8.sample"]
 
 [params]
 

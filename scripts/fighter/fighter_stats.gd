@@ -45,6 +45,8 @@ extends Resource
 ## The sneaker's side patch or the light-up dots.
 @export var shoe_accent := Color("f2c230")
 @export var eye_color := Color("3a2a1e")
+## Cats only: "" (plain fur) or "tiger" (dark stripes in hair_color: Snowball's snow tiger form).
+@export var fur_pattern := ""
 ## A folder of pixel-art body-part sprites (made by tools/art/gen_fighter_sprites.py).
 ## Empty: the fighter is drawn in code from the colours above.
 @export_dir var sprite_dir := ""

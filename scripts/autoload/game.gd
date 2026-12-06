@@ -6,13 +6,13 @@ const PLAYER_COLORS := [Color("e04040"), Color("3f7fe0"), Color("3fbf5f"), Color
 ## Every fighter on the select screen, in display order. A locked fighter is shown but can't be picked yet.
 const ROSTER := [
 	{"id": "kai", "stats": preload("res://data/fighters/kai.tres"),
-	 "role": "All-rounder", "special": "Speedrun"},
+	 "role": "All-rounder", "special": "BOOM!"},
 	{"id": "chris", "stats": preload("res://data/fighters/chris.tres"),
 	 "role": "Power hitter", "special": "Cannonball!"},
 	{"id": "philas", "stats": preload("res://data/fighters/philas.tres"),
 	 "role": "Technical", "special": "Lightning Slipper"},
 	{"id": "snowball", "stats": preload("res://data/fighters/snowball.tres"),
-	 "role": "Tiny trickster", "special": "3 AM Zoomies"},
+	 "role": "Tiny trickster", "special": "Close Relative"},
 ]
 
 ## The stages, in the order the select screen cycles through them. "random" picks one per match.

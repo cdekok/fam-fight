@@ -46,7 +46,7 @@ func _physics_process(delta: float) -> bool:
 	for arg in args:
 		if arg.begins_with("ult_"):
 			_ult_scenario(arg.trim_prefix("ult_"))
-			return _t > 6.0
+			return _t > (16.0 if arg == "ult_snowball" else 6.0)
 	if "cat" in args:
 		_cat_scenario()
 		return _t > 7.5
@@ -149,20 +149,25 @@ func _combat_scenario(scenario: String) -> void:
 		print(line)
 
 
-## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Snowball steers right.
+## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Kai hops his crate right,
+## Snowball (as the tiger) runs right scratching and biting.
 func _ult_scenario(caster: String) -> void:
 	_arena.spawn_weapons = false
 	_hold("p1_special", _t > 1.5 and _t < 1.7)
 	if caster == "chris":
 		_hold("p1_right", _t > 2.0 and _t < 3.05)
+	if caster == "kai":
+		_hold("p1_right", _t > 2.3 and _t < 4.0)
 	if caster == "snowball":
-		_hold("p1_right", _t > 2.2 and _t < 3.0)
-		_hold("p1_down", _t > 3.0 and _t < 3.5)
+		_hold("p1_right", _t > 2.2 and _t < 3.4)
+		_hold("p1_attack", _t > 2.2 and fmod(_t, 0.3) < 0.05)
+		_hold("p1_jump", _t > 6.0 and _t < 6.3)
 	if _t >= _next_print:
 		_next_print += 0.1
 		var p1 = _arena.fighters[0]
 		var ult = p1.ultimate
-		var line := "t=%.1f ts=%.2f %s phase=%d inv=%s" % [_t, Engine.time_scale, caster, ult.phase, p1.invulnerable]
+		var line := "t=%.1f ts=%.2f %s phase=%d inv=%s scale=%.1f" % [_t, Engine.time_scale, caster, ult.phase,
+				p1.invulnerable, p1.stats.body_scale]
 		for f in _arena.fighters:
 			var p: Vector2 = f.torso.global_position
 			line += " | %s (%.0f,%.0f) hp=%.0f m=%.0f%s" % [f.fighter_id(), p.x, p.y, f.hp, f.meter, "" if f.alive else " KO"]

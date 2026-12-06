@@ -94,11 +94,17 @@ func _draw() -> void:
 		draw_string(font, Vector2(0, 10), w, HORIZONTAL_ALIGNMENT_RIGHT, SIZE.x - 4, 7, Color("a8d8ff"))
 	# HP bar: frame, trail, fill with a highlight, then the number
 	var bar := BAR
+	# A transformation's own HP pool (Snowball's snow tiger) shows in its own colour.
+	var ult := fighter.ultimate
+	var bar_col := col
+	if fighter.alive and ult and ult.is_running() and ult.hp_bar_color.a > 0.0:
+		bar_col = ult.hp_bar_color
 	draw_rect(bar.grow(1), OUTLINE)
 	draw_rect(bar, Color("2a2230"))
 	draw_rect(Rect2(bar.position, Vector2(roundf(bar.size.x * _trail_hp), bar.size.y)), Color("fff2d6"))
 	var fill := Rect2(bar.position, Vector2(roundf(bar.size.x * _shown_hp), bar.size.y))
-	var fill_col := col if _shown_hp > 0.25 or fmod(Time.get_ticks_msec() / 150.0, 2.0) < 1.0 else col.lightened(0.4)
+	var fill_col := bar_col if _shown_hp > 0.25 or fmod(Time.get_ticks_msec() / 150.0, 2.0) < 1.0 \
+			else bar_col.lightened(0.4)
 	draw_rect(fill, fill_col)
 	draw_rect(Rect2(fill.position, Vector2(fill.size.x, 2)), fill_col.lightened(0.35))
 	draw_rect(Rect2(fill.position.x, fill.end.y - 2, fill.size.x, 2), fill_col.darkened(0.3))

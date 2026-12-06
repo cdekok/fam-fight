@@ -100,6 +100,7 @@ var _attack_limb := "ArmL"      # ArmL / ArmR / LegR
 var _last_punch_arm := "L"
 var _aim_angle := 0.0
 var _hit_this_attack: Array[Fighter] = []
+var _struck_props: Array[Node] = []
 var _combo_count := 0
 var _combo_timer := 0.0
 var _hitboxes := {}             # limb name -> Area2D at the fist / foot
@@ -156,15 +157,11 @@ func _ready() -> void:
 	hp = stats.max_hp
 	_s = stats.body_scale
 	_hs = stats.head_scale
-	_ride_height = RIDE_HEIGHT * _s
+	_ride_height = _standing_height(_s)
 	add_to_group("fighters")
 	_gravity = ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)
 	_build_body()
-	# Code-drawn fighters (Snowball) take the stage's light tint too; sprites get it in their shader.
-	var level: Level = get_parent().get("level") if get_parent() else null
-	if level and _sprite_material == null:
-		for visual in _visuals:
-			visual.self_modulate = level.ambient
+	_tint_to_level()
 	if stats.ultimate:
 		ultimate = stats.ultimate.new()
 		ultimate.fighter = self
@@ -172,6 +169,54 @@ func _ready() -> void:
 
 
 # --- Body construction -------------------------------------------------------
+
+## Code-drawn fighters (Snowball) take the stage's light tint too; sprites get it in their shader.
+func _tint_to_level() -> void:
+	var level: Level = get_parent().get("level") if get_parent() else null
+	if level and _sprite_material == null:
+		for visual in _visuals:
+			visual.self_modulate = level.ambient
+
+
+## Throw the body away and build it again at a new size (a transformation: Snowball's snow tiger).
+## The feet stay where they were and the body keeps its speed. Call it while something hides the pop.
+func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
+	var feet := _feet()
+	var velocity := torso.linear_velocity
+	for child in get_children():
+		if child != ultimate:
+			remove_child(child)
+			child.queue_free()
+	parts = {}
+	_hitboxes = {}
+	_rids = []
+	_trails = {}
+	_visuals = []
+	_total_mass = 0.0
+	_drawn_facing = 0
+	_move_name = ""
+	_attack_elapsed = -1.0
+	_s = body_scale
+	_hs = head_scale if head_scale > 0.0 else body_scale
+	_ride_height = _standing_height(_s)
+	_reset_body()
+	# The body is built around the fighter's origin (the torso): put it where the feet stay on the ground.
+	global_position = feet - Vector2(0, _ride_height)
+	_build_body()
+	for part: RigidBody2D in parts.values():
+		part.linear_velocity = velocity
+	_tint_to_level()
+	_redraw_all()
+
+
+## Torso centre -> ground while standing, at a body scale.
+func _standing_height(body_scale: float) -> float:
+	return RIDE_HEIGHT * body_scale
+
+
+## Subclasses clear their own per-body bookkeeping here before a rebuild.
+func _reset_body() -> void:
+	pass
 
 func _build_body() -> void:
 	var s := _s
@@ -425,11 +470,13 @@ func _physics_process(delta: float) -> void:
 	_check_ground()
 
 	var ult_running := ultimate != null and ultimate.is_running()
-	var can_act := alive and stun_time <= 0.0 and stiffness > 0.6 and not ult_running
+	var ult_blocks := ult_running and ultimate.blocks_input()
+	var can_act := alive and stun_time <= 0.0 and stiffness > 0.6 and not ult_blocks
 	if can_act and _ultimate_pressed() and ultimate and ultimate.can_start():
 		_start_ultimate()
 		can_act = false
 		ult_running = true
+		ult_blocks = true
 	if can_act:
 		if absf(move) > 0.2 and not is_attacking():
 			facing = 1 if move > 0.0 else -1
@@ -455,7 +502,7 @@ func _physics_process(delta: float) -> void:
 		torso.linear_velocity = velocity
 
 	# Releasing jump early cuts the jump short.
-	if alive and not grounded and torso.linear_velocity.y < 0.0 and not ult_running and _launch_free <= 0.0 \
+	if alive and not grounded and torso.linear_velocity.y < 0.0 and not ult_blocks and _launch_free <= 0.0 \
 			and not Input.is_action_pressed(_act("jump")):
 		torso.apply_central_force(Vector2(0, _total_mass * _gravity * 1.2))
 
@@ -860,6 +907,7 @@ func _start_move(move_name: String, vertical: float) -> void:
 	_move_name = move_name
 	_attack_elapsed = 0.0
 	_hit_this_attack.clear()
+	_struck_props.clear()
 	Audio.play_at(_swing_sound(move_name), torso.global_position, -9.0)
 	_set_face("shout")
 
@@ -925,6 +973,11 @@ func _update_attack(delta: float) -> void:
 				continue
 			_hit_this_attack.append(other)
 			_land_hit(other, body, move)
+		# Props that react to a punch or kick (Kai's BOOM crate), once per attack.
+		for body in (_hitboxes[_attack_limb] as Area2D).get_overlapping_bodies():
+			if body.has_method("struck") and not body in _struck_props:
+				_struck_props.append(body)
+				body.struck(self, aim_dir(), move)
 	if _attack_elapsed >= move.total:
 		(_trails[_attack_limb] as SwingTrail).emitting = false
 		_move_name = ""
@@ -1018,7 +1071,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	if not alive or invulnerable:
 		return
 	# A heavy hit knocks a fighter out of their ultimate (the caster is invulnerable when it can't be).
-	if heavy and ultimate and ultimate.is_running():
+	if heavy and ultimate and ultimate.is_running() and ultimate.interruptible:
 		ultimate.interrupt()
 	add_meter(damage * stats.ult_gain_taken)
 	if attacker and attacker != self:
@@ -1064,7 +1117,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	if _voice_cooldown <= 0.0 and (heavy or randf() < 0.35):
 		_voice_cooldown = 0.35
 		Audio.voice(fighter_id(), torso.global_position, heavy and kb.length() > 380.0)
-	if hp <= 0.0:
+	if hp <= 0.0 and not (ultimate and ultimate.is_running() and ultimate.absorb_ko()):
 		kill()
 
 
