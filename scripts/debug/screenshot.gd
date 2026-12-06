@@ -5,6 +5,7 @@ extends SceneTree
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
+## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -17,6 +18,7 @@ var _wait := 2.0
 var _mode := ""
 var _next_frame := 0.0
 var _frame := 0
+var _spread_time := 2.5
 
 
 func _initialize() -> void:
@@ -31,6 +33,9 @@ func _initialize() -> void:
 		_wait = float(args[2])
 	if args.size() > 3:
 		_mode = args[3]
+	var walk_at := args.find("--walk")
+	if walk_at != -1 and walk_at + 1 < args.size():
+		_spread_time = float(args[walk_at + 1])
 	if _mode == "four":
 		var game: Node = root.get_node("Game")
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
@@ -70,6 +75,11 @@ func _process(delta: float) -> bool:
 			_next_frame = _t + 0.05
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
+	if _mode == "spread":
+		# P1 and P2 walk away from each other, so the camera has to zoom out to keep both in view.
+		var walk := _t > 1.0 and _t < 1.0 + _spread_time
+		_hold("p1_left", walk)
+		_hold("p2_right", walk)
 	if _mode.begins_with("ult_"):
 		_scene.spawn_weapons = false
 		_hold("p1_special", _t > 1.5 and _t < 1.7)

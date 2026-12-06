@@ -2,11 +2,11 @@ class_name AmbientLife
 extends Node2D
 ## Little things that keep the suburb alive between hits: a flock of birds flapping across the sky
 ## now and then, leaves drifting down from the trees and a couple of butterflies near the bushes.
-## Purely decorative; drawn in world space around the arena centre (the view is 640x360).
+## Purely decorative; drawn in world space over the whole stage.
 
-const AREA := Rect2(-340, -190, 680, 380)
+const AREA := Rect2(-540, -260, 1080, 450)
 const LEAF_COLORS := [Color("5f9e3e"), Color("7cb84a"), Color("e0a33a"), Color("c8642c")]
-const MAX_LEAVES := 14
+const MAX_LEAVES := 24
 
 var _birds: Array[Dictionary] = []
 var _leaves: Array[Dictionary] = []
@@ -18,7 +18,7 @@ var _t := 0.0
 
 func _ready() -> void:
 	for i in 2:
-		_butterflies.append({"home": Vector2(randf_range(-250, 250), randf_range(40, 80)),
+		_butterflies.append({"home": Vector2(randf_range(-420, 420), randf_range(40, 80)),
 				"phase": randf() * TAU, "col": [Color("ffd23f"), Color("ff8fb1")][i]})
 
 

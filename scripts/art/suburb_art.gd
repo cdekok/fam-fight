@@ -274,3 +274,48 @@ static func railing(ci: CanvasItem, x0: float, x1: float, base_y: float, h := 14
 		ci.draw_rect(Rect2(x, base_y - h + 3, 2, h - 3), shade)
 		ci.draw_rect(Rect2(x, base_y - h + 3, 1, h - 3), col)
 		x += 6.0
+
+
+## A parked car seen from the side, nose to the right (mirror with `facing` = -1). `r` is its whole
+## outline: the lower body fills the bottom 20 px and the cabin the top, inset from both ends.
+static func car(ci: CanvasItem, r: Rect2, paint: Color, facing := 1.0) -> void:
+	var body := Rect2(r.position.x, r.end.y - 22, r.size.x, 16)
+	var cabin_l := r.position.x + (14.0 if facing > 0.0 else 26.0)
+	var cabin_r := r.end.x - (26.0 if facing > 0.0 else 14.0)
+	var top := r.position.y
+	# The cabin: slanted windscreen toward the nose, glass split by a pillar.
+	var nose_slant := 12.0
+	var pts := PackedVector2Array()
+	if facing > 0.0:
+		pts = PackedVector2Array([Vector2(cabin_l - 4, body.position.y), Vector2(cabin_l, top),
+				Vector2(cabin_r, top), Vector2(cabin_r + nose_slant, body.position.y)])
+	else:
+		pts = PackedVector2Array([Vector2(cabin_l - nose_slant, body.position.y), Vector2(cabin_l, top),
+				Vector2(cabin_r, top), Vector2(cabin_r + 4, body.position.y)])
+	poly(ci, pts, paint)
+	var glass := PackedVector2Array([pts[0] + Vector2(4, -1), pts[1] + Vector2(2, 3), pts[2] + Vector2(-2, 3),
+			pts[3] + Vector2(-4, -1)])
+	ci.draw_colored_polygon(glass, Color("9fd0e8"))
+	ci.draw_line(glass[1] + Vector2(2, 1), glass[0] + Vector2(6, -2), Color(1, 1, 1, 0.6), 1.0)   # glint
+	var mid := floorf((cabin_l + cabin_r) / 2.0)
+	ci.draw_rect(Rect2(mid - 1, top + 2, 3, body.position.y - top - 2), paint)
+	# Lower body with a stripe, door seams, lights and a bumper.
+	box(ci, body, paint)
+	ci.draw_rect(Rect2(body.position.x + 1, body.position.y + 1, body.size.x - 2, 1), paint.lightened(0.3))
+	ci.draw_rect(Rect2(body.position.x + 1, body.position.y + 8, body.size.x - 2, 2), paint.darkened(0.25))
+	for x in [mid, cabin_l + 2.0, cabin_r - 2.0]:
+		ci.draw_rect(Rect2(floorf(x), body.position.y + 1, 1, body.size.y - 4), paint.darkened(0.3))
+	ci.draw_rect(Rect2(mid - 6, body.position.y + 4, 3, 1), TRIM)
+	ci.draw_rect(Rect2(mid + 4, body.position.y + 4, 3, 1), TRIM)
+	var front := body.end.x - 3.0 if facing > 0.0 else body.position.x + 1.0
+	var back := body.position.x + 1.0 if facing > 0.0 else body.end.x - 3.0
+	ci.draw_rect(Rect2(front, body.position.y + 3, 2, 3), Color("fff1b0"))
+	ci.draw_rect(Rect2(back, body.position.y + 3, 2, 3), Color("e04040"))
+	box(ci, Rect2(body.position.x - 2, body.end.y - 4, body.size.x + 4, 3), Color("8a8f99"))
+	# Wheels.
+	for x in [body.position.x + 16.0, body.end.x - 16.0]:
+		var c := Vector2(x, r.end.y - 6)
+		ci.draw_circle(c, 7, OUTLINE)
+		ci.draw_circle(c, 5.5, Color("33333a"))
+		ci.draw_circle(c, 3, Color("b4b8c0"))
+		ci.draw_circle(c, 1, Color("6a6e78"))

@@ -2,21 +2,26 @@ class_name BackyardBBQ
 extends Level
 ## Backyard BBQ at sunset: a lawn with a trampoline on the left, a swimming pool in the middle,
 ## a stone patio with a hot grill on the right, a treehouse deck, the garden shed's roof and a
-## pergola with string lights over the pool.
+## pergola with string lights over the pool. Further out: a swing set and a doghouse on the lawn, and a
+## picnic table under a patio umbrella on the right. The yard is wider than one screen.
 ##   Trampoline: land on it and you're bounced sky-high (great for escaping, or for a cheeky dive).
 ##   Pool: wading slows you down and the water holds you up; you can always jump back out.
 ##   Grill: walk past it freely, but get knocked into it (or jump/fall onto the grate) and you're
 ##   seared and popped into the air.
 ## The yard ends at the walls on both sides: off the edge (or the screen) is a ring-out.
 
-const LAWN := Rect2(-250, 110, 205, 70)
-const PATIO := Rect2(45, 110, 205, 70)
+const LAWN := Rect2(-500, 110, 455, 70)
+const PATIO := Rect2(45, 110, 455, 70)
 const POOL_FLOOR := Rect2(-45, 162, 90, 18)
 const WATER := Rect2(-45, 121, 90, 41)
 const TREEHOUSE := Rect2(-265, 40, 95, 10)       # one jump from the lawn
 const SHED_ROOF := Rect2(165, 40, 95, 10)        # one jump from the patio
 const PERGOLA := Rect2(-75, -25, 150, 8)         # a double jump from the ground, one from the decks
 const TRAMPOLINE := Rect2(-142, 94, 58, 6)
+const SWING_SET := Rect2(-488, 2, 104, 6)        # the top bar: a double jump from the lawn
+const DOGHOUSE := Rect2(-360, 76, 48, 34)        # hop over it, or onto its roof
+const TABLE := Rect2(316, 88, 76, 22)            # the picnic table and its benches
+const UMBRELLA := Rect2(306, 8, 96, 6)           # the patio umbrella's canopy, one jump from the table
 const GRILL_X := 120.0
 const GRILL_HOT := Rect2(GRILL_X - 17, 72, 34, 16)   # the flames over the grate
 
@@ -54,7 +59,7 @@ var _fireflies: Array[Dictionary] = []
 
 func build() -> void:
 	spawns = [Vector2(-190, 60), Vector2(160, 60), Vector2(-215, -10), Vector2(210, -10)]
-	drop_range = Vector2(-220, 220)
+	drop_range = Vector2(-440, 440)
 	light_dir = Vector2(1.0, -0.35)          # the low sun on the right
 	rim_color = Color(1.0, 0.62, 0.35)
 	rim_strength = 0.55
@@ -67,6 +72,10 @@ func build() -> void:
 	add_platform(TREEHOUSE, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, 11))
 	add_platform(SHED_ROOF, _paint_shed_roof)
 	add_platform(PERGOLA, _paint_pergola_top)
+	add_platform(SWING_SET, _paint_swing_bar)
+	add_platform(DOGHOUSE, _paint_doghouse, -3)
+	add_platform(TABLE, _paint_table, -3)
+	add_platform(UMBRELLA, _paint_umbrella)
 	_trampoline = add_platform(TRAMPOLINE, func(_ci: CanvasItem, _r: Rect2) -> void: pass)
 	_tramp_art = add_art(_paint_trampoline, -3)
 	_grill_art = add_art(_paint_grill, -3)
@@ -82,8 +91,8 @@ func build() -> void:
 	sun.strength = 0.09
 	sun.length = 1000.0
 	add_child(sun)
-	for i in 14:
-		_fireflies.append({"home": Vector2(randf_range(-300, 300), randf_range(-60, 90)),
+	for i in 22:
+		_fireflies.append({"home": Vector2(randf_range(-480, 480), randf_range(-60, 90)),
 				"phase": randf() * TAU, "speed": randf_range(0.4, 0.9)})
 
 
@@ -309,6 +318,8 @@ func _draw_fireflies(ci: CanvasItem) -> void:
 # --- Scenery right behind the play area -------------------------------------------
 
 func _draw_scenery(ci: CanvasItem) -> void:
+	_draw_swing_set(ci)
+	_draw_umbrella_pole(ci)
 	_draw_oak(ci)
 	_draw_treehouse(ci)
 	_draw_shed(ci)
@@ -604,3 +615,86 @@ func _paint_string_lights(ci: CanvasItem) -> void:
 			ci.draw_circle(p + Vector2(0, 3), 3.5, Color(col, 0.25 * flicker))
 			ci.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(2, 3)), Color(col.lightened(0.4), 0.9))
 			n += 1
+
+
+# --- The outer yard ----------------------------------------------------------------
+
+## The swing set's A-frame legs and two swings hanging from the bar (the bar itself is the platform).
+func _draw_swing_set(ci: CanvasItem) -> void:
+	var bar := SWING_SET
+	var col := Color("d8402e")
+	for x in [bar.position.x + 8.0, bar.end.x - 8.0]:
+		SuburbArt.beam(ci, Vector2(x, bar.end.y), Vector2(x - 14, 110), 3, col)
+		SuburbArt.beam(ci, Vector2(x, bar.end.y), Vector2(x + 14, 110), 3, col)
+	for k in 2:
+		var x0 := bar.position.x + 28.0 + k * 34.0
+		var sway := 2.0 if k == 0 else -1.0   # the scenery is drawn once, so the swings hang still
+		var seat := Vector2(x0 + 8 + sway, 80)
+		ci.draw_line(Vector2(x0, bar.end.y), seat + Vector2(-8, 0), Color("6a6e78"), 1.0)
+		ci.draw_line(Vector2(x0 + 16, bar.end.y), seat + Vector2(8, 0), Color("6a6e78"), 1.0)
+		SuburbArt.box(ci, Rect2(seat.x - 9, seat.y, 18, 3), Color("f2c94c"))
+
+
+func _draw_umbrella_pole(ci: CanvasItem) -> void:
+	var x := UMBRELLA.get_center().x
+	SuburbArt.box(ci, Rect2(x - 1, UMBRELLA.end.y, 3, TABLE.position.y - UMBRELLA.end.y), Color("e8dcc4"))
+
+
+## A striped patio umbrella canopy; the flat top is what you stand on.
+func _paint_umbrella(ci: CanvasItem, r: Rect2) -> void:
+	var stripes := 8
+	var w := r.size.x / stripes
+	for k in stripes:
+		var col := Color("2f8f8a") if k % 2 == 0 else Color("f4f1e6")
+		var x := r.position.x + k * w
+		ci.draw_rect(Rect2(x, r.position.y, w, r.size.y), col)
+		# The scalloped valance hanging under the canopy.
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(x, r.end.y), Vector2(x + w, r.end.y),
+				Vector2(x + w / 2.0, r.end.y + 4)]), col)
+	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1), Color(1.0, 0.75, 0.55))   # sunlit top
+	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
+	SuburbArt.box(ci, Rect2(-2, r.position.y - 4, 5, 4), Color("e8dcc4"))   # the finial
+
+
+## A wooden picnic table with benches either side, and a bowl of chips on it.
+func _paint_table(ci: CanvasItem, r: Rect2) -> void:
+	var top := Rect2(r.position.x + 8, r.position.y, r.size.x - 16, 5)
+	for x in [top.position.x + 10.0, top.end.x - 10.0]:   # crossed legs
+		SuburbArt.beam(ci, Vector2(x - 8, r.end.y), Vector2(x + 4, top.end.y), 2)
+		SuburbArt.beam(ci, Vector2(x + 8, r.end.y), Vector2(x - 4, top.end.y), 2)
+	for b in [Rect2(r.position.x, r.position.y + 11, 14, 4), Rect2(r.end.x - 14, r.position.y + 11, 14, 4)]:
+		SuburbArt.box(ci, b, SuburbArt.WOOD)
+		SuburbArt.post(ci, b.get_center().x, b.end.y, r.end.y, 3)
+	SuburbArt.box(ci, top, SuburbArt.WOOD_LIGHT)
+	ci.draw_rect(Rect2(top.position.x + 1, top.position.y + 1, top.size.x - 2, 1), SuburbArt.WOOD_LIGHT.lightened(0.2))
+	ci.draw_rect(Rect2(top.position.x + 20, top.position.y - 3, 12, 3), Color("e8e8f0"))
+	ci.draw_rect(Rect2(top.position.x + 21, top.position.y - 5, 10, 2), Color("f2c94c"))   # chips
+	ci.draw_rect(Rect2(top.end.x - 18, top.position.y - 7, 4, 7), Color("c0392b"))          # ketchup
+	ci.draw_rect(Rect2(top.end.x - 17, top.position.y - 9, 2, 2), Color("f4f1e6"))
+
+
+## A doghouse with a red roof and a bone over the door.
+func _paint_doghouse(ci: CanvasItem, r: Rect2) -> void:
+	var walls := Rect2(r.position.x + 3, r.position.y + 8, r.size.x - 6, r.size.y - 8)
+	SuburbArt.box(ci, walls, Color("c98d55"))
+	var y := walls.position.y + 4
+	while y < walls.end.y:
+		ci.draw_rect(Rect2(walls.position.x + 1, y, walls.size.x - 2, 1), Color("a8703e"))
+		y += 5.0
+	var door := Rect2(walls.get_center().x - 7, walls.end.y - 16, 14, 16)
+	ci.draw_rect(door, Color("2a1c14"))
+	ci.draw_circle(Vector2(door.get_center().x, door.position.y), 7, Color("2a1c14"))
+	ci.draw_rect(Rect2(door.get_center().x - 4, door.position.y - 12, 8, 2), Color("f4f1e6"))   # the bone
+	ci.draw_circle(Vector2(door.get_center().x - 4, door.position.y - 11), 1.5, Color("f4f1e6"))
+	ci.draw_circle(Vector2(door.get_center().x + 4, door.position.y - 11), 1.5, Color("f4f1e6"))
+	SuburbArt.box(ci, Rect2(r.position.x, r.position.y, r.size.x, 9), Color("b44a3a"))   # flat roof to stand on
+	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("ff9a5a"))
+	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 7, r.size.x - 2, 1), Color("8a3428"))
+	# A food bowl by the door.
+	ci.draw_rect(Rect2(r.end.x + 2, r.end.y - 3, 9, 3), Color("3f7fe0"))
+	ci.draw_rect(Rect2(r.end.x + 3, r.end.y - 4, 7, 1), Color("8a5a32"))
+
+
+func _paint_swing_bar(ci: CanvasItem, r: Rect2) -> void:
+	SuburbArt.box(ci, r, Color("d8402e"))
+	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("ff9a5a"))

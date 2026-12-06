@@ -2,16 +2,18 @@ class_name Level
 extends Node2D
 ## A stage: its scenery, platforms, spawn points and gimmicks. The arena (test_arena.gd) adds one,
 ## picked by Game.level_id, and runs the round loop, camera and HUD on top of it.
-## World (0, 0) is the centre of the screen at zoom 1; the view is 640x360.
+## World (0, 0) is the centre of the screen at zoom 1; the view is 640x360. A stage is wider than one
+## screen: the camera follows the fighters and zooms out as they spread, down to showing all of view_rect.
 
 ## Where P1..P4 start.
 var spawns: Array[Vector2] = [Vector2(-120, 60), Vector2(120, 60), Vector2(-245, -10), Vector2(245, -10)]
 ## A fighter whose torso leaves this rect is out (rung out).
-var kill_rect := Rect2(-460, -420, 920, 680)
-## The camera never shows anything outside this rect.
-var view_rect := Rect2(-320, -180, 640, 360)
+var kill_rect := Rect2(-650, -440, 1300, 700)
+## The camera never shows anything outside this rect. Keep it 16:9: zoomed all the way out it fills the screen
+## (1024 wide = zoom 0.625).
+var view_rect := Rect2(-512, -396, 1024, 576)
 ## Weapons drop from the sky at a random x in this range.
-var drop_range := Vector2(-200, 200)
+var drop_range := Vector2(-420, 420)
 ## How the stage lights the fighters: the direction toward the light (world space), the rim colour
 ## and a tint over the whole body.
 var light_dir := Vector2(-0.55, -0.85)

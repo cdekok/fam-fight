@@ -461,7 +461,10 @@ func _update_camera(delta: float) -> void:
 	if first:
 		box = Rect2(Vector2.ZERO, Vector2.ZERO)
 	box = box.grow_individual(140, 110, 140, 80)
-	var zoom := clampf(minf(VIEW_SIZE.x / box.size.x, VIEW_SIZE.y / box.size.y), 1.0, 1.8)
+	# Zoom out as the fighters spread apart, down to the zoom that shows the level's whole view rect.
+	var limits := level.view_rect
+	var min_zoom := maxf(VIEW_SIZE.x / limits.size.x, VIEW_SIZE.y / limits.size.y)
+	var zoom := clampf(minf(VIEW_SIZE.x / box.size.x, VIEW_SIZE.y / box.size.y), min_zoom, 1.8)
 	var t := 1.0 - exp(-4.0 * delta)
 	if _focus and is_instance_valid(_focus) and _focus.alive:
 		# The super-freeze: push in on the caster, on real time (the game is nearly paused).
@@ -473,9 +476,8 @@ func _update_camera(delta: float) -> void:
 	# A quick punch-in on big hits (on real time, so it still plays out during hit-stop).
 	_zoom_kick = move_toward(_zoom_kick, 0.0, delta / maxf(Engine.time_scale, 0.05) * 0.5)
 	_camera.zoom = Vector2.ONE * (_base_zoom + _zoom_kick)
-	# Keep the arena framed: at zoom 1 the camera sits at the centre.
+	# Keep the camera inside the level's view rect: zoomed all the way out it sits at its centre.
 	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
-	var limits := level.view_rect
 	var center := box.get_center()
 	center.x = clampf(center.x, limits.position.x + half.x, limits.end.x - half.x)
 	center.y = clampf(center.y, limits.position.y + half.y, limits.end.y - half.y)

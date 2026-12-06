@@ -12,7 +12,7 @@ The last fighter standing wins the round, and the first to **5 round wins** wins
 |---|---|
 | Style | **Bright 16-bit-style pixel art** with clean outlines and saturated colours |
 | Setting | **Sunny American-style suburb**: clapboard houses, picket fences, porches, trees, an asphalt street |
-| Camera | Side view, single screen, with a slow dynamic zoom that keeps all fighters in frame |
+| Camera | Side view; stages are wider than one screen (about 1.6×). A slow dynamic zoom keeps all fighters in frame, zooming out as they spread, down to the whole stage (zoom 0.625) |
 | Layering | 3–4 parallax layers: sky → far houses/trees → street → playable platforms (porches, decks, a wooden bridge) |
 | HUD | A top bar with 4 player cards: portrait, name + `(P1..P4)`, a coloured HP bar (P1 red, P2 blue, P3 green, P4 yellow) and the round-win count |
 | VFX | Anime-style impact bursts (blue for Kai, green for Chris, pink for Philas, orange for Snowball), dust clouds and speed lines |
@@ -312,7 +312,7 @@ fam-fight/
 | **Game** (autoload) | Match state machine: `CharacterSelect → RoundStart (3-2-1) → Fighting → RoundEnd (slow-mo on last KO) → next round / Results` |
 | **Data-driven stats** | `FighterStats` and `WeaponData` as `Resource`s, so balance can be tuned in the inspector without code |
 | **WeaponSpawner** | Weighted random crates dropped from spawn points, with a max of N weapons on the map |
-| **Camera** | Camera2D that tracks the bounding box of living fighters, with clamped zoom and screen shake on big hits |
+| **Camera** | Camera2D that tracks the bounding box of living fighters, with screen shake on big hits. Zoom is clamped between 1.8 and the zoom that shows the level's whole `view_rect` (keep it 16:9) |
 | **Juice** | Hit-stop (40–80 ms freeze), screen shake, impact sprites, dust particles, slow-mo final KO, and character voice barks |
 | **AI bots** (later) | A simple state machine (seek weapon → approach → attack → avoid edges), so you can play with fewer than 4 humans |
 | **Online** (stretch) | Physics ragdolls are hard to sync, so start local-only and consider Steam Remote Play Together instead of netcode |
