@@ -18,6 +18,9 @@ const RIDE_HEIGHT := 27.0      # torso centre -> ground while standing, at body_
 const GROUND_SNAP := 8.0       # extra ray length that still counts as grounded
 const SPRING_K := 600.0
 const SPRING_C := 45.0
+const WALK_LEG := 21.0         # hip -> foot, at body_scale 1 (sets the stride, so feet don't skate)
+const WALK_HIP := 0.8          # radians the thighs swing to each side at full walking speed
+const WALK_BOB := 1.6          # how far the body rises as each leg passes under it and dips as it lands
 
 # Unarmed moves. Phases are seconds since the button press: wind up, snap the limb out and hold it,
 # then recover. A hit counts while the limb is out (`reach` = joint-to-tip distance that counts as extended).
@@ -830,36 +833,71 @@ func scorch(time := 1.6) -> void:
 ## The spring under the torso that holds the body at standing height while grounded.
 func _hold_up() -> void:
 	if grounded:
-		var offset := clampf(_ride_now() - _ground_dist, -GROUND_SNAP, 10.0)
+		var offset := clampf(_ride_now() + _walk_bob() - _ground_dist, -GROUND_SNAP, 10.0)
 		var up := _total_mass * (_gravity + SPRING_K * offset + SPRING_C * torso.linear_velocity.y) * stiffness
 		if up > 0.0:
 			torso.apply_central_force(Vector2(0, -up))
+
+
+## Walking, the body rides highest as a leg passes under it and lowest with both feet down.
+func _walk_bob() -> float:
+	if posture != Posture.STAND:
+		return 0.0
+	return WALK_BOB * _s * _gait_amount() * cos(2.0 * _walk_phase)
+
+
+## Standing up, the spring under the torso holds the body and the legs only animate: they pass through the
+## floor, or a planted foot would catch on it and drag the legs back behind the walk. Ducking, lying down
+## and as a ragdoll they collide again. (A part with no mask at all is being hidden by an ultimate: left alone.)
+func _legs_touch_floor(touch: bool) -> void:
+	for side: String in ["L", "R"]:
+		for part_name: String in ["UpperLeg" + side, "LowerLeg" + side]:
+			var leg: RigidBody2D = parts[part_name]
+			if leg.collision_mask != 0:
+				leg.set_collision_mask_value(1, touch)   # layer 1 = WORLD_LAYER
+
+
+## How much of the walk cycle shows: 0 standing still, 1 (a bit more when quick) at walking speed.
+func _gait_amount() -> float:
+	if not grounded:
+		return 0.0
+	return clampf(absf(torso.linear_velocity.x) / 120.0, 0.0, 1.2)
 
 
 ## Pose angles are "forward-positive" radians relative to the parent part:
 ## 0 = hanging straight down, PI/2 = pointing straight ahead in the facing direction.
 func _apply_pose(delta: float) -> void:
 	var speed := absf(torso.linear_velocity.x)
+	var amount := _gait_amount()
+	_legs_touch_floor(not (grounded and alive and stiffness > 0.6 and posture == Posture.STAND))
 	if grounded and speed > 15.0:
-		_walk_phase += delta * speed * 0.09
-		var step := int(_walk_phase / PI)
+		# Advance the cycle by the ground covered, so the planted foot stays put instead of skating:
+		# one step (PI of phase) moves the body one stride, which is about 2 * leg * sin(hip swing).
+		var stride := 2.0 * WALK_LEG * _s * sin(WALK_HIP * maxf(amount, 0.35))
+		_walk_phase += delta * speed * PI / stride
+		# A footfall is when a leg reaches the front of its swing (phase PI/2 for the left, 3PI/2 for the right).
+		var step := floori((_walk_phase - PI / 2.0) / PI)
 		if step != _step_index:
 			_step_index = step
 			if speed > 60.0:
 				Audio.play_at("step", _feet(), -15.0, 1.0, 0.12)
 	var pose := {}
 	if grounded:
-		var amount := clampf(speed / 100.0, 0.0, 1.0)
-		var s := sin(_walk_phase) * amount
-		var c := cos(_walk_phase) * amount
-		pose["UpperLegL"] = 0.1 + 0.7 * s
-		pose["LowerLegL"] = -0.1 - 0.8 * maxf(0.0, -c)
-		pose["UpperLegR"] = -0.1 - 0.7 * s
-		pose["LowerLegR"] = -0.1 - 0.8 * maxf(0.0, c)
-		pose["UpperArmL"] = 0.35 - 0.2 * s
-		pose["LowerArmL"] = 2.4
-		pose["UpperArmR"] = 0.5 + 0.2 * s
-		pose["LowerArmR"] = 2.3
+		# Each leg: the hip swings forward and back. While it swings forward (cos > 0) the foot is in the air:
+		# the knee bends to pick it up, most just after toe-off, and straightens out before the heel lands.
+		# While it sweeps back the foot is planted, and the knee is nearly straight, giving a little as it
+		# takes the weight. The arms swing against the legs, fists kept up in a loose guard.
+		for side: String in ["L", "R"]:
+			var p := _walk_phase + (0.0 if side == "L" else PI)
+			var hip := sin(p)
+			var lift := maxf(0.0, cos(p + 0.45))
+			var q := fposmod(p, TAU)
+			var give := sin(2.0 * (q - PI / 2.0)) if q > PI / 2.0 and q < PI else 0.0   # just after heel-strike
+			var stance := 0.1 if side == "L" else -0.1   # feet a little apart when standing still
+			pose["UpperLeg" + side] = stance * maxf(0.0, 1.0 - amount) + WALK_HIP * amount * hip + 0.12 * amount * lift
+			pose["LowerLeg" + side] = -0.1 - amount * (1.25 * lift * lift + 0.25 * give)
+			pose["UpperArm" + side] = (0.35 if side == "L" else 0.5) - 0.38 * amount * hip
+			pose["LowerArm" + side] = (2.4 if side == "L" else 2.3) - 0.25 * amount * maxf(0.0, hip)   # elbow opens as it swings back
 	else:
 		pose["UpperLegL"] = 0.6
 		pose["LowerLegL"] = -1.0

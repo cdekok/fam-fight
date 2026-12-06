@@ -210,6 +210,11 @@ func _apply_balance() -> void:
 
 ## Pose angles as in Fighter: 0 = hanging straight down, positive = toward the facing direction.
 ## Standing legs point at the ground (not along the tilted torso), so the cat can rear up and still stand.
+## The cat trots on its own rhythm (see _apply_pose), so it keeps a level ride.
+func _walk_bob() -> float:
+	return 0.0
+
+
 func _apply_pose(delta: float) -> void:
 	var speed := absf(torso.linear_velocity.x)
 	if grounded and speed > 15.0:
