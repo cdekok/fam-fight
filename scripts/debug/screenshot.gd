@@ -8,6 +8,8 @@ extends SceneTree
 ## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
 ## mode "kick" / "kick_high" / "kick_low" / "kick_duck" / "kick_air": P1 walks up to P2 and throws one kick
 ## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
+## mode "menu" (title or select): presses Esc at 1.5 s to open the menu, then Down to the Quit row
+## and Punch once (the "press again" state).
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
@@ -60,6 +62,15 @@ func _initialize() -> void:
 
 func _process(delta: float) -> bool:
 	_t += delta
+	if _mode == "menu":
+		if _t > 1.5 and _frame == 0:
+			var esc := InputEventKey.new()
+			esc.physical_keycode = KEY_ESCAPE
+			esc.pressed = true
+			Input.parse_input_event(esc)
+			_frame = 1
+		_hold("p1_down", fmod(_t, 0.2) < 0.05 and _t > 1.7 and _t < 2.5)
+		_hold("p1_attack", _t > 2.7 and _t < 2.75)
 	if _mode in ["fight", "ko", "towel", "towel_butt", "cat"]:
 		var armed := _mode not in ["fight", "cat"]
 		if armed and _frame == 0 and _t > 0.5 and _scene.get("spawn_weapons"):

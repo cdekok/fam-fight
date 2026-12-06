@@ -1,7 +1,7 @@
 extends Control
 ## The title screen: the suburb drifting by, a spinning sunburst behind the bouncing FAM FIGHT logo,
 ## the family sliding in underneath and a blinking "PRESS ANY BUTTON". Any key or button goes on to
-## the character select.
+## the character select; Esc / Tab / Select opens the menu (stage, settings, quit).
 
 const VIEW_SIZE := Vector2(640, 360)
 const FAMILY := ["kai", "chris", "philas", "snowball"]
@@ -12,6 +12,8 @@ var _backdrop: SuburbBackdrop
 var _art: Control
 var _portraits: Array[FighterPortrait] = []
 var _leaving := false
+var _frames: Control
+var _menu: SettingsMenu
 
 
 func _ready() -> void:
@@ -40,11 +42,11 @@ func _ready() -> void:
 		tween.tween_property(p, "position", target, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(p, "rotation", 0.0, 0.6).from(randf_range(-0.5, 0.5)) \
 				.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	var frames := Control.new()
-	frames.size = VIEW_SIZE
-	frames.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frames.draw.connect(_draw_frames.bind(frames))
-	add_child(frames)
+	_frames = Control.new()
+	_frames.size = VIEW_SIZE
+	_frames.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frames.draw.connect(_draw_frames.bind(_frames))
+	add_child(_frames)
 	Audio.play_music("menu")
 
 
@@ -55,7 +57,7 @@ func _process(delta: float) -> void:
 		if _t > 1.2:
 			_portraits[i].scale = Vector2.ONE * (1.0 + 0.03 * sin(_t * 3.0 + i * 1.3))
 	_art.queue_redraw()
-	(get_child(get_child_count() - 1) as Control).queue_redraw()
+	_frames.queue_redraw()
 
 
 func _draw_art() -> void:
@@ -101,14 +103,25 @@ func _draw_frames(ci: Control) -> void:
 		var y := 344.0
 		ci.draw_string_outline(font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, VIEW_SIZE.x, 14, 6, MenuArt.LOGO_BLUE)
 		ci.draw_string(font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, VIEW_SIZE.x, 14, MenuArt.GOLD)
+	if _t > 1.2:
+		ci.draw_string(ThemeDB.fallback_font, Vector2(0, VIEW_SIZE.y - 4), "[Esc] [Tab] [Select]: menu   ",
+				HORIZONTAL_ALIGNMENT_RIGHT, VIEW_SIZE.x, 8, Color(1, 1, 1, 0.7))
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _leaving or _t < 0.5:
+	if _leaving or _menu or _t < 0.5:
 		return
 	var key := event as InputEventKey
 	var button := event as InputEventJoypadButton
 	var mouse := event as InputEventMouseButton
+	if (key and key.pressed and not key.echo and key.physical_keycode in [KEY_ESCAPE, KEY_TAB]) \
+			or (button and button.pressed and button.button_index == JOY_BUTTON_BACK):
+		get_viewport().set_input_as_handled()
+		Audio.play("ui_confirm")
+		_menu = SettingsMenu.new()
+		_menu.closed.connect(func() -> void: _menu = null)
+		add_child(_menu)
+		return
 	if (key and key.pressed and not key.echo and key.physical_keycode != KEY_F11 and not key.alt_pressed) \
 			or (button and button.pressed) or (mouse and mouse.pressed):
 		_leaving = true

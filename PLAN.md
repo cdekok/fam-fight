@@ -42,8 +42,9 @@ The concept art still sets the colours, the suburb setting and the HUD layout ei
 resolution (`stretch_mode = canvas_items`, `aspect = keep`, `scale_mode = fractional`, 4× MSAA 2D), so the
 code-drawn art and text stay sharp at 1080p, 1440p and 4K: ×3 on 1080p, ×4 on 1440p, ×6 on 4K, and ×2 on the
 Steam Deck (1280×800). Other aspect ratios get letterbox bars (thin ones on the Deck's 16:10 screen).
-F11 or Alt+Enter toggles fullscreen. The **Settings** menu ([Esc] / [Tab] / Select on character select) sets
-the display mode (windowed / fullscreen / exclusive), the window resolution and VSync; saved to `user://settings.cfg`.
+F11 or Alt+Enter toggles fullscreen. The **Menu** ([Esc] / [Tab] / Select on the title screen or character select)
+picks the stage, sets the display mode (windowed / fullscreen / exclusive), the window resolution and VSync
+(saved to `user://settings.cfg`), and has Quit Game (press twice).
 Character sprites are about 48–64 px tall, and Snowball is about 24 px.
 
 ---

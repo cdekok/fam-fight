@@ -147,11 +147,8 @@ func _build() -> void:
 	add_child(_stage_panel)
 
 
-## Every stage id, then "random".
 func _stage_ids() -> Array:
-	var ids := Game.LEVELS.map(func(e: Dictionary) -> String: return e.id)
-	ids.append("random")
-	return ids
+	return Game.stage_ids()
 
 
 func _cycle_stage(step: int) -> void:
@@ -210,6 +207,7 @@ func _open_settings() -> void:
 	_settings.closed.connect(func() -> void:
 		_settings = null
 		_settings_closed_frame = Engine.get_process_frames()
+		_stage_panel.stage = maxi(_stage_ids().find(Game.level_id), 0)
 		_refresh())
 	add_child(_settings)
 
@@ -490,7 +488,7 @@ class StagePanel extends Control:
 				Color("a8d8ff"))
 		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y]: change stage", 8, MenuArt.GOLD)
 		var help := ["Punch [F] [.] [X]: join, then lock in", "Left / Right: choose   Kick: back out",
-				"[Enter] [Space] [Start]: fight now!", "[Esc] [Tab] [Select]: settings"]
+				"[Enter] [Space] [Start]: fight now!", "[Esc] [Tab] [Select]: menu"]
 		for i in help.size():
 			draw_string(ThemeDB.fallback_font, Vector2(tx, 77 + i * 9), help[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 7,
 					Color(1, 1, 1, 0.75))

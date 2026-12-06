@@ -49,6 +49,13 @@ func level_script() -> GDScript:
 	return LEVELS.pick_random().script
 
 
+## Every stage id, in menu order, then "random".
+func stage_ids() -> Array:
+	var ids := LEVELS.map(func(e: Dictionary) -> String: return e.id)
+	ids.append("random")
+	return ids
+
+
 func level_name(id: String) -> String:
 	for entry: Dictionary in LEVELS:
 		if entry.id == id:

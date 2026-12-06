@@ -1,14 +1,14 @@
 class_name SettingsMenu
 extends Control
-## The settings overlay: display mode, resolution and vsync. Any player can drive it:
-## Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it. Changes apply at once
-## and are saved.
+## The menu overlay: the stage for the next match, display mode, resolution, vsync and quitting the game.
+## Any player can drive it: Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it.
+## Changes apply at once and are saved. Quit asks for a second press before closing the game.
 
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(340, 150)
-const ROWS := ["display", "resolution", "vsync", "back"]
+const PANEL_SIZE := Vector2(340, 186)
+const ROWS := ["stage", "display", "resolution", "vsync", "quit", "back"]
 const GOLD := Color("f2c94c")
 const DIM := Color(1, 1, 1, 0.4)
 
@@ -17,6 +17,7 @@ var _opened_frame := 0
 var _values: Array[Label] = []
 var _names: Array[Label] = []
 var _note: Label
+var _quit_armed := false
 
 
 func _ready() -> void:
@@ -39,7 +40,7 @@ func _ready() -> void:
 	panel.size = PANEL_SIZE
 	add_child(panel)
 
-	var title := _label("SETTINGS", 16, GOLD)
+	var title := _label("MENU", 16, GOLD)
 	title.add_theme_font_override("font", SuburbArt.heading_font())
 	title.add_theme_color_override("font_outline_color", Color("1f4fa8"))
 	title.add_theme_constant_override("outline_size", 6)
@@ -48,7 +49,8 @@ func _ready() -> void:
 	title.size = Vector2(PANEL_SIZE.x, 20)
 	panel.add_child(title)
 
-	var labels := {"display": "Display", "resolution": "Resolution", "vsync": "VSync", "back": "Back"}
+	var labels := {"stage": "Stage", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
+			"quit": "Quit Game", "back": "Back"}
 	for i in ROWS.size():
 		var y := 34.0 + i * 18.0
 		var name_label := _label(labels[ROWS[i]], 10, Color.WHITE)
@@ -65,7 +67,7 @@ func _ready() -> void:
 
 	_note = _label("", 8, DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.position = Vector2(0, 108)
+	_note.position = Vector2(0, 144)
 	_note.size = Vector2(PANEL_SIZE.x, 12)
 	panel.add_child(_note)
 
@@ -105,6 +107,8 @@ func _process(_delta: float) -> void:
 	elif _pressed("ui_accept", "attack"):
 		if ROWS[_row] == "back":
 			_close()
+		elif ROWS[_row] == "quit":
+			_quit()
 		else:
 			_change(1)
 	elif _row == ROWS.find("resolution") and Settings.is_fullscreen():
@@ -126,6 +130,7 @@ func _pressed(ui_action: String, action: String) -> bool:
 
 
 func _move(dir: int) -> void:
+	_quit_armed = false
 	_row = wrapi(_row + dir, 0, ROWS.size())
 	# Resolution only applies to a window; skip it in fullscreen.
 	if ROWS[_row] == "resolution" and Settings.is_fullscreen():
@@ -136,6 +141,13 @@ func _move(dir: int) -> void:
 
 func _change(dir: int) -> void:
 	match ROWS[_row]:
+		"stage":
+			var ids := Game.stage_ids()
+			var i := maxi(ids.find(Game.level_id), 0)
+			Game.level_id = ids[wrapi(i + dir, 0, ids.size())]
+			Audio.play("ui_move", 0.0, 1.2)
+			_refresh()
+			return
 		"display":
 			var i := Settings.DISPLAY_MODES.find(Settings.display_mode)
 			Settings.display_mode = Settings.DISPLAY_MODES[wrapi(i + dir, 0, Settings.DISPLAY_MODES.size())]
@@ -153,6 +165,17 @@ func _change(dir: int) -> void:
 	_refresh()
 
 
+## The first press arms it, the second quits.
+func _quit() -> void:
+	if not _quit_armed:
+		_quit_armed = true
+		Audio.play("ui_confirm")
+		_refresh()
+		return
+	Audio.play("ui_back")
+	get_tree().quit()
+
+
 func _close() -> void:
 	Audio.play("ui_back")
 	closed.emit()
@@ -165,17 +188,20 @@ func _refresh() -> void:
 	var fullscreen := Settings.is_fullscreen()
 	var native := Settings.current_size()
 	var texts := {
+		"stage": Game.level_name(Game.level_id),
 		"display": Settings.DISPLAY_NAMES[Settings.display_mode],
 		"resolution": "%d x %d" % [native.x, native.y] if fullscreen
 				else "%d x %d" % [Settings.resolution.x, Settings.resolution.y],
 		"vsync": "On" if Settings.vsync else "Off",
+		"quit": "Press again to quit!" if _quit_armed else "",
 		"back": "",
 	}
 	for i in ROWS.size():
 		var selected: bool = i == _row
 		var enabled: bool = not (ROWS[i] == "resolution" and fullscreen)
 		var value: String = texts[ROWS[i]]
-		_values[i].text = ("<  %s  >" % value) if selected and value != "" else value
+		var cycles: bool = ROWS[i] not in ["quit", "back"]
+		_values[i].text = ("<  %s  >" % value) if selected and cycles and value != "" else value
 		_values[i].add_theme_color_override("font_color",
 				GOLD if selected else (Color("a8d8ff") if enabled else DIM))
 		_names[i].text = ("> " if selected else "  ") + _names[i].text.trim_prefix("> ").strip_edges()
