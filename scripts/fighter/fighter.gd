@@ -43,7 +43,7 @@ const BACK_SHADE := Color(0.72, 0.72, 0.8)   # limbs on the far side are a littl
 const FLASH_TIME := 0.07
 const SPRITE_DENSITY := 2.0     # sprite texels per game unit (see tools/art/gen_fighter_sprites.py)
 const SPRITE_FILES := {"Torso": "torso", "Head": "head_normal", "UpperArm": "upper_arm",
-		"LowerArm": "lower_arm", "UpperLeg": "upper_leg", "LowerLeg": "lower_leg"}
+		"LowerArm": "lower_arm", "UpperLeg": "upper_leg", "LowerLeg": "lower_leg", "Tail1": "tail", "Tail2": "tail_tip"}
 const SPRITE_SHADER := preload("res://scripts/fighter/fighter_sprite.gdshader")
 const STREAK_INTERVAL := 0.03
 const STING_TIME := 1.0         # how long a fighter clutches the spot a towel snapped

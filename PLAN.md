@@ -377,8 +377,11 @@ character sheets in `concepts/characters/`. `tools/art/gen_fighter_sprites.py`
 pixels every body part at 2 texels per game unit into `assets/sprites/fighters/<id>/`: a head per facial expression,
 the torso, upper/lower arm and leg, and a front-view `portrait.png` for the select screen and HUD. Each sprite is
 centred on its physics body's origin. A fighter uses them when `sprite_dir` is set in its `.tres` (clear it to get the
-code-drawn look back). Snowball's body is drawn in code (`_paint_cat_*` in `cat_fighter.gd`, one shared outline
-under all the fur so it reads as one shape); only her `portrait.png` is a sprite. The side-view head and the
+code-drawn look back). Snowball is pixelled too, from `concept_sneewbal_kitten.jpg`: each cat part is a fill-only
+sprite plus a `<part>_ink.png` (the silhouette grown by the outline), and `cat_fighter.gd` puts every ink on one layer
+under all the fur, so she reads as one furry shape with one outline. Her heads come twice, `head_<face>.png` (amber
+eye, facing right) and `head_<face>_blue.png` (facing left); the front paws swap to `lower_arm_claws.png` while
+scratching. The snow tiger has its own set in `snowball_tiger/`. The `_paint_cat_*` vector art is still the fallback. The side-view head and the
 expressions are shared (`skull()`, `make_faces()`); each fighter adds their own hair, brows, eye colour and lips. `scripts/fighter/fighter_sprite.gdshader` anti-aliases the texel edges, so the freely rotating
 limbs and the zooming camera stay crisp without jaggies or shimmer. It also does the hit flash and the KO grey.
 After changing the generator: `python3 tools/art/gen_fighter_sprites.py`, then `godot --headless --path . --import`.
@@ -395,7 +398,7 @@ Light hits: a flinch (lean away, hands up to the face, or lurch forward from beh
 whips back. Heavy hits: squash-and-stretch on the head and body, sweat flying off the face, a "hurt" face; a launch
 (knockback > `LAUNCH_SPEED`) windmills the arms, bicycles the legs and shows the screaming "launch" face. Dazed
 fighters show spiral "dizzy" eyes; getting back up shakes the head off with an "angry" face. The faces are sprites
-(`head_wince/launch/dizzy/angry.png`); Snowball's are drawn in `cat_fighter.gd` (her launch face has the huge pupils).
+(`head_wince/launch/dizzy/angry.png`); Snowball has all of them too (her launch face has the huge pupils).
 
 ### Lighting
 `fighter_sprite.gdshader` adds a rim light on the edge of each body part that faces the stage's light and tints the

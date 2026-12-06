@@ -27,3 +27,4 @@ top_accent = Color(0.949, 0.643, 0.627, 1)
 eye_color = Color(0.949, 0.706, 0.227, 1)
 shoe_accent = Color(0.29, 0.659, 1, 1)
 vfx_color = Color(1, 0.62, 0.23, 1)
+sprite_dir = "res://assets/sprites/fighters/snowball"

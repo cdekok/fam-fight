@@ -8,6 +8,10 @@ extends Fighter
 ##
 ## Colours from the .tres: skin_color = fur, hair_color = the grey head patch, top_accent = pink (ears, nose,
 ## toe beans), eye_color = her right eye (amber, seen facing right), shoe_accent = her left eye (blue, facing left).
+##
+## With stats.sprite_dir set she is drawn from pixel-art sprites (tools/art/gen_fighter_sprites.py): each part is
+## a fill-only sprite plus a "<part>_ink" sprite, the silhouette grown by the outline, on the shared ink layer.
+## The head has every face twice: head_<face> (amber eye, facing right) and head_<face>_blue (facing left).
 
 const CAT_RIDE := 12.0          # torso centre -> ground while standing
 const FRONT_X := 6.0            # shoulders, ahead of the torso centre (times facing)
@@ -30,6 +34,7 @@ var _joint_specs: Array = []   # [joint, body a, body b, anchor in a's local spa
 var _tail_phase := 0.0
 var _claws_out := false
 var _inks: Array[Node2D] = []
+var _blue_faces := {}   # face -> head texture with her blue eye (seen facing left); empty: same as _sprite_faces
 
 
 # --- Body ---------------------------------------------------------------------
@@ -92,6 +97,11 @@ func _build_body() -> void:
 		ink.draw.connect(_paint_ink.bind(ink, art))
 		art.add_child(ink)
 		_inks.append(ink)
+		if art.has_meta("sprite"):
+			var sprite := _ink_sprite(SPRITE_FILES[part_name.trim_suffix("L").trim_suffix("R")])
+			ink.add_child(sprite)
+			ink.set_meta("sprite", sprite)
+	_load_blue_faces()
 	_no_self_collisions()
 	_build_overlays()
 	for side: String in ["L", "R"]:
@@ -116,6 +126,28 @@ func _reset_body() -> void:
 	_joint_specs = []
 	_inks = []
 	_claws_out = false
+	_sprite_faces = {}
+	_blue_faces = {}
+
+
+## The ink under a sprite part: its silhouette grown by the outline width, drawn with the fur's material
+## (so it flashes and greys out with the rest of her).
+func _ink_sprite(file: String) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = load(stats.sprite_dir.path_join(file + "_ink.png"))
+	sprite.scale = Vector2.ONE / SPRITE_DENSITY
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.material = _sprite_material
+	return sprite
+
+
+func _load_blue_faces() -> void:
+	if stats.sprite_dir == "":
+		return
+	for face: String in _sprite_faces:
+		var path := stats.sprite_dir.path_join("head_%s_blue.png" % face)
+		if ResourceLoader.exists(path):
+			_blue_faces[face] = load(path)
 
 
 func _cat_join(a: RigidBody2D, b: RigidBody2D, at: Vector2) -> void:
@@ -434,6 +466,8 @@ func _segment(shape: CapsuleShape2D, grow: float, extend: float) -> PackedVector
 
 
 func _paint_ink(ink: Node2D, art: Node2D) -> void:
+	if ink.has_meta("sprite"):
+		return
 	var col := _c(OUTLINE)
 	for poly in _silhouette(art):
 		ink.draw_colored_polygon(poly, col)
@@ -454,6 +488,9 @@ func _redraw_all() -> void:
 
 
 func _paint_cat_body(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		_paint_cat_welt(ci)
+		return
 	var fur := stats.skin_color
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(-6, 3, 13, 1.5), _c(fur.darkened(0.07)))     # belly shade
@@ -465,6 +502,11 @@ func _paint_cat_body(ci: Node2D) -> void:
 		# Tiger stripes: dark wedges down from the back, thinning toward the belly.
 		for x in [-8.5, -5.5, -2.5, 0.5, 3.5]:
 			_stripe(ci, [Vector2(x, -5.2), Vector2(x + 1.4, -2.0), Vector2(x + 0.4, 1.4)], 1.3)
+	_paint_cat_welt(ci)
+
+
+## A towel-snap welt on her rump.
+func _paint_cat_welt(ci: Node2D) -> void:
 	if _welt_time > 0.0:
 		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
 		ci.draw_circle(Vector2(-8.5, -1.0), 2.3, Color(_c(OUTLINE), a))
@@ -486,6 +528,11 @@ func _stripe(ci: Node2D, points: Array, width: float) -> void:
 
 
 func _paint_cat_head(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		var sprite_face := (_face if _face != "" else "normal") if alive else "ko"
+		var faces := _blue_faces if facing < 0 and not _blue_faces.is_empty() else _sprite_faces
+		(ci.get_meta("sprite") as Sprite2D).texture = faces.get(sprite_face, faces.get("normal"))
+		return
 	var fur := stats.skin_color
 	var pink := stats.top_accent
 	var face := (_face if _face != "" else "normal") if alive else "ko"
@@ -594,6 +641,8 @@ func _paint_cat_mouth(ci: Node2D, face: String) -> void:
 
 
 func _paint_cat_leg(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		return
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(-0.5, -3, 1, 5), _c(Color.WHITE))
 	_limb_stripes(ci, [-1.5, 1.5])
@@ -610,6 +659,8 @@ func _limb_stripes(ci: Node2D, ys: Array) -> void:
 
 
 func _paint_cat_thigh(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		return
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(0.5, -3, 1, 5), _c(Color.WHITE))
 	ci.draw_arc(Vector2(-0.5, 1.5), 2.0, 0.3, 2.2, 6, _c(stats.skin_color.darkened(0.1)), 0.6)
@@ -617,6 +668,16 @@ func _paint_cat_thigh(ci: Node2D) -> void:
 
 
 func _paint_cat_paw(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		# Front paws show their claws while scratching: swap in the clawed sprite (and its ink).
+		var file := "lower_arm" if ci.get_parent().name.begins_with("LowerArm") else "lower_leg"
+		if _claws_out and file == "lower_arm":
+			file = "lower_arm_claws"
+		(ci.get_meta("sprite") as Sprite2D).texture = load(stats.sprite_dir.path_join(file + ".png"))
+		var ink: Node2D = ci.get_node_or_null("Ink")
+		if ink and ink.has_meta("sprite"):
+			(ink.get_meta("sprite") as Sprite2D).texture = load(stats.sprite_dir.path_join(file + "_ink.png"))
+		return
 	var fur := stats.skin_color
 	_paint_fur(ci)
 	var shape: CapsuleShape2D = ci.get_meta("art_shape")
@@ -631,6 +692,8 @@ func _paint_cat_paw(ci: Node2D) -> void:
 
 
 func _paint_cat_tail(ci: Node2D) -> void:
+	if _sprite_art(ci):
+		return
 	_paint_fur(ci)
 	ci.draw_rect(Rect2(0, -3, 1, 6), _c(Color.WHITE))
 	_limb_stripes(ci, [-2.5, 1.0, 4.0])

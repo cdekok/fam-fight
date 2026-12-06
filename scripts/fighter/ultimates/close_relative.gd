@@ -13,6 +13,7 @@ const BODY_SCALE := 1.7
 const TIGER := {"move_speed": 215.0, "ground_accel": 2000.0, "air_accel": 1000.0, "jump_speed": 450.0,
 		"max_jumps": 2, "punch_damage": 10.0, "punch_knockback": 430.0, "weight": 1.4}
 const STRIPES := Color("2a2833")
+const TIGER_SPRITES := "res://assets/sprites/fighters/snowball_tiger"
 const ICE := Color("8fd8ff")
 const WARN_TIME := 2.0     # the timer flashes for the last seconds
 
@@ -47,6 +48,8 @@ func _on_begin() -> void:
 	tiger.max_hp = TIGER_HP
 	tiger.body_scale = BODY_SCALE
 	tiger.fur_pattern = "tiger"
+	if tiger.sprite_dir != "":
+		tiger.sprite_dir = TIGER_SPRITES
 	tiger.hair_color = STRIPES
 	tiger.eye_color = ICE
 	tiger.shoe_accent = ICE      # her other eye
