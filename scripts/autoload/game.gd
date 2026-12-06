@@ -8,7 +8,7 @@ const ROSTER := [
 	{"id": "kai", "stats": preload("res://data/fighters/kai.tres"),
 	 "role": "All-rounder", "special": "BOOM!"},
 	{"id": "chris", "stats": preload("res://data/fighters/chris.tres"),
-	 "role": "Power hitter", "special": "Cannonball!"},
+	 "role": "Power hitter", "special": "Dad Sneeze"},
 	{"id": "philas", "stats": preload("res://data/fighters/philas.tres"),
 	 "role": "Technical", "special": "Lightning Slipper"},
 	{"id": "snowball", "stats": preload("res://data/fighters/snowball.tres"),

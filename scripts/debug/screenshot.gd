@@ -98,7 +98,7 @@ func _process(delta: float) -> bool:
 	if _mode.begins_with("ult_"):
 		_scene.spawn_weapons = false
 		_hold("p1_special", _t > 1.5 and _t < 1.7)
-		_hold("p1_right", (_mode == "ult_chris" and _t > 2.0 and _t < 3.05)
+		_hold("p1_right", (_mode == "ult_chris" and _t > 2.2 and _t < 2.4)
 				or (_mode == "ult_kai" and _t > 2.3 and _t < 4.0)
 				or (_mode == "ult_snowball" and _t > 2.2 and _t < 3.4))
 		_hold("p1_attack", _mode == "ult_snowball" and _t > 2.2 and fmod(_t, 0.3) < 0.05)

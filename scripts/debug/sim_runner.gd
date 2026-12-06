@@ -174,7 +174,7 @@ func _ult_scenario(caster: String) -> void:
 	_arena.spawn_weapons = false
 	_hold("p1_special", _t > 1.5 and _t < 1.7)
 	if caster == "chris":
-		_hold("p1_right", _t > 2.0 and _t < 3.05)
+		_hold("p1_right", _t > 2.2 and _t < 2.4)
 	if caster == "kai":
 		_hold("p1_right", _t > 2.3 and _t < 4.0)
 	if caster == "snowball":

@@ -664,18 +664,40 @@ def zap():
     return soft_clip(mix(lp(buzz, 4000) * 0.4, out), 1.6)
 
 
-def cannonball():
-    """Chris landing: a huge belly-flop boom with a watery splash on top."""
-    d = 1.8
-    boom = thump(100, 26, d, 0.6)
-    slam = bp(noise(d), 300, 3000) * env(d, 0.001, 0.08)
-    splash = sweep_bp(noise(d), 4000, 900, 0.9) * env(d, 0.01, 0.5)
-    drops = np.zeros(int(SR * d))
-    for i in range(10):
-        f = rng.uniform(900, 2200)
-        place(drops, sine(glide(f, f * 1.8, 0.06)) * env(0.06, 0.002, 0.04) * 0.25, 0.15 + i * 0.06)
-    x = mix(boom * 1.1, slam * 0.8, splash * 0.7, drops)
-    return reverb(soft_clip(x, 2.2), 0.5, 0.3, 0.6)
+def sneeze_build():
+    """Chris winding up the dad sneeze: three wheezy "ah"s, each higher and louder, with a sharp breath in."""
+    d = 1.1
+    out = np.zeros(int(SR * d))
+    for i, (p0, p1, dur, at, amp) in enumerate([(150, 175, 0.22, 0.0, 0.45), (175, 210, 0.22, 0.33, 0.6),
+                                                (205, 290, 0.38, 0.66, 0.9)]):
+        ah = voice(p0, p1, dur, "a", "a" if i < 2 else "uh", breath=0.5, rough=0.15)
+        gasp = bp(noise(0.12), 1500, 5000) * env(0.12, 0.08, 0.03) * 0.35
+        place(out, gasp, max(0.0, at - 0.1))
+        place(out, ah * amp, at)
+    return out
+
+
+def sneeze():
+    """CHOO! A huge nasal burst that cracks into a sonic boom, with a whistling wind tail."""
+    d = 2.0
+    choo = voice(260, 140, 0.32, "i", "u", breath=1.2, rough=0.4)
+    spray = hp(noise(0.35), 2500) * env(0.35, 0.002, 0.18)
+    crack_ = hp(noise(d), 1800) * env(d, 0.0003, 0.04)
+    boom = thump(85, 24, d, 0.9)
+    wind = sweep_bp(noise(d), 3500, 400, 0.8) * env(d, 0.05, 1.1)
+    out = np.zeros(int(SR * d))
+    place(out, choo * 1.1, 0.0)
+    place(out, spray * 0.7, 0.0)
+    place(out, mix(crack_ * 0.9, boom * 1.3, wind * 0.6)[: int(SR * (d - 0.06))], 0.06)
+    return reverb(soft_clip(out, 2.4), 0.6, 0.35, 0.7)
+
+
+def sniff():
+    """Two little sniffs after the sneeze."""
+    out = np.zeros(int(SR * 0.45))
+    for at in (0.0, 0.2):
+        place(out, bp(noise(0.12), 1200, 5000) * env(0.12, 0.04, 0.05) * 0.6, at)
+    return out
 
 
 def fuse():
@@ -735,7 +757,7 @@ def frost_poof():
 def ult_voices():
     # Battle cries for the super-freeze.
     sfx("ult_voice_kai", voice(360, 260, 0.5, "a", "u", scale=1.1))              # "BOOM!"
-    sfx("ult_voice_chris", voice(115, 160, 0.6, "uh", "a", breath=0.3, rough=0.3))  # "Watch THIS!"
+    sfx("ult_voice_chris", voice(130, 210, 0.6, "uh", "a", breath=0.6, rough=0.2))  # a big "aaah..." breath in
     sfx("ult_voice_philas", voice(280, 380, 0.55, "e", "a", scale=1.15))         # the mom shout
     sfx("ult_voice_snowball", mix(voice(700, 1100, 0.45, "i", "a", breath=0.05, scale=1.5),
                                   hp(noise(0.45), 3000) * env(0.45, 0.01, 0.3) * 0.3))   # a yowl calling for backup
@@ -748,13 +770,15 @@ def ult_sounds():
     sfx("ult_start", ult_start(), 0.9)
     sfx("thunder", thunder(), 0.95)
     sfx("zap", zap(), 0.6)
-    sfx("cannonball", cannonball(), 0.95)
     ult_voices()
     sfx("fuse", fuse(), 0.5)
     sfx("fuse_tick", fuse_tick(), 0.45)
     sfx("kaboom", kaboom(), 0.95)
     sfx("roar", roar(), 0.85)
     sfx("frost_poof", frost_poof(), 0.55)
+    sfx("sneeze_build", sneeze_build(), 0.7)
+    sfx("sneeze", sneeze(), 0.95)
+    sfx("sniff", sniff(), 0.45)
 
 
 # --- Stage sounds (Backyard BBQ) ------------------------------------------------
