@@ -222,7 +222,7 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 | # | Level | Gimmick |
 |---|---|---|
 | 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
-| 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
+| 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you if you're knocked or jump into it — walking past is safe (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
 | 3 | **Rooftops** | Sloped roofs you slide on, a chimney, and gusts of wind that push everyone sideways |
 | 4 | **Garage** | Swinging lights, a moving garage door and a car lift platform that rises and falls |
 | 5 | **Kitchen (tiny mode)** | Everyone is tiny on a giant counter: a toaster that launches you, a hot stove and a sink |

@@ -5,7 +5,8 @@ extends Level
 ## pergola with string lights over the pool.
 ##   Trampoline: land on it and you're bounced sky-high (great for escaping, or for a cheeky dive).
 ##   Pool: wading slows you down and the water holds you up; you can always jump back out.
-##   Grill: touch the hot grate and you're seared and popped into the air.
+##   Grill: walk past it freely, but get knocked into it (or jump/fall onto the grate) and you're
+##   seared and popped into the air.
 ## The yard ends at the walls on both sides: off the edge (or the screen) is a ring-out.
 
 const LAWN := Rect2(-250, 110, 205, 70)
@@ -153,7 +154,8 @@ func _water_check(f: Fighter, delta: float) -> void:
 
 
 func _grill_check(f: Fighter) -> void:
-	if not f.alive or _burn_cooldown[f] > 0.0:
+	# Walking past on your feet is safe (you pass in front of it); only flying into the flames burns.
+	if not f.alive or _burn_cooldown[f] > 0.0 or f.grounded:
 		return
 	var hot := GRILL_HOT.grow(2)
 	for part: RigidBody2D in f.parts.values():
