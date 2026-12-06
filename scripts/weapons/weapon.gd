@@ -125,6 +125,16 @@ func _on_picked_up() -> void:
 	pass
 
 
+## A thrown weapon hit a fighter (after the damage).
+func _on_throw_hit(_other: Fighter) -> void:
+	pass
+
+
+## A thrown weapon hit the level while still in flight.
+func _on_throw_landed() -> void:
+	pass
+
+
 func _on_released() -> void:
 	pass
 
@@ -192,7 +202,7 @@ func _try_hit(body: Node, damage: float, knockback: float, lift: float) -> void:
 		return
 	_hit_this_attack.append(other)
 	var dir := Vector2(holder.aim_dir().x, minf(holder.aim_dir().y, 0.0)).normalized()
-	other.take_hit(damage, dir * knockback + Vector2(0, -lift), body, true)
+	other.take_hit(damage, dir * knockback + Vector2(0, -lift), body, true, holder)
 	other.daze(1.0)
 	var at := (body as Node2D).global_position
 	hit_landed.emit(damage / 5.0, at, holder.stats.vfx_color)
@@ -229,6 +239,8 @@ func _end_throw() -> void:
 func _on_body_entered(body: Node) -> void:
 	if not body.has_meta("fighter"):
 		# Clattering onto the ground or a wall.
+		if _thrown_time > 0.0:
+			_on_throw_landed()
 		var speed := _flight_velocity.length()
 		if speed > 140.0 and _land_cooldown <= 0.0:
 			_land_cooldown = 0.15
@@ -244,7 +256,9 @@ func _on_body_entered(body: Node) -> void:
 	if not other.alive or impact.length() < 120.0:
 		return
 	var dir := impact.normalized()
-	other.take_hit(throw_damage, Vector2(dir.x, 0).normalized() * throw_knockback + Vector2(0, -throw_lift), body, true)
+	other.take_hit(throw_damage, Vector2(dir.x, 0).normalized() * throw_knockback + Vector2(0, -throw_lift), body, true,
+			_thrower)
+	_on_throw_hit(other)
 	var col: Color = _thrower.stats.vfx_color if _thrower else Color.WHITE
 	hit_landed.emit(throw_damage / 4.0, global_position, col)
 	Audio.play_at(throw_hit_sound, global_position)

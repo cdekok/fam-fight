@@ -9,7 +9,7 @@ const ROWS := [
 	["Kick", "G", "/", "B"],
 	["Pick up / throw", "R", ",", "Y"],
 	["Block", "H", ";", "RB"],
-	["Special", "T", "'", "LB"],
+	["Special (full meter)", "T", "'", "LB"],
 ]
 const HEADER := ["", "P1 keys", "P2 keys", "Gamepad"]
 const FONT_SIZE := 8

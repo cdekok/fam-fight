@@ -8,6 +8,8 @@ const OUTLINE := Color("1e1820")
 const GOLD := Color("f2c94c")
 const WINS_TO_WIN := 5
 const BAR := Rect2(32, 13, 116, 8)
+## The FAM meter strip, beside the round-win pips under the HP bar.
+const METER := Rect2(72, 24, 76, 4)
 
 var player_index := 0
 var fighter: Fighter
@@ -17,6 +19,7 @@ var _portrait: FighterPortrait
 var _shown_hp := 1.0     # 0..1, follows the real HP
 var _trail_hp := 1.0     # 0..1, lags behind to show recent damage
 var _shake := 0.0
+var _shown_meter := 0.0  # 0..1, eases toward the real meter
 
 
 func _ready() -> void:
@@ -48,6 +51,7 @@ func _process(delta: float) -> void:
 	if _trail_hp < _shown_hp:
 		_trail_hp = _shown_hp
 	_shake = maxf(_shake - delta, 0.0)
+	_shown_meter = move_toward(_shown_meter, fighter.meter / Fighter.METER_MAX, delta * 1.5)
 	_portrait.knocked_out = not fighter.alive
 	_portrait.position = Vector2(2, 2) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 10.0)
 	queue_redraw()
@@ -58,11 +62,22 @@ func _draw() -> void:
 	if fighter == null:
 		return
 	var font := SuburbArt.heading_font()
-	# panel
-	draw_rect(Rect2(Vector2.ZERO, SIZE), Color(0.07, 0.08, 0.14, 0.78))
-	draw_rect(Rect2(0, 0, SIZE.x, 1), Color(1, 1, 1, 0.18))
+	# panel: a gradient from the player's colour into dark navy, a glossy top edge and a slanted stripe
+	var dark := Color(0.07, 0.08, 0.14, 0.82)
+	var tint := Color(col.darkened(0.55), 0.9)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(SIZE.x, 0), SIZE, Vector2(0, SIZE.y)]),
+			PackedColorArray([tint, dark, dark, tint]))
+	draw_rect(Rect2(0, 0, SIZE.x, SIZE.y * 0.45), Color(1, 1, 1, 0.05))
+	draw_rect(Rect2(0, 0, SIZE.x, 1), Color(1, 1, 1, 0.25))
+	draw_colored_polygon(PackedVector2Array([Vector2(SIZE.x - 18, 0), Vector2(SIZE.x - 12, 0),
+			Vector2(SIZE.x - 22, SIZE.y), Vector2(SIZE.x - 28, SIZE.y)]), Color(col, 0.18))
+	var low := fighter.alive and _shown_hp <= 0.25
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
 	SuburbArt.frame(self, Rect2(Vector2.ZERO, SIZE), OUTLINE)
-	SuburbArt.frame(self, Rect2(1, 1, 28, 28), col)   # portrait border
+	if low:
+		SuburbArt.frame(self, Rect2(Vector2(1, 1), SIZE - Vector2(2, 2)), Color(1.0, 0.25, 0.25, 0.4 + 0.5 * pulse))
+	draw_rect(Rect2(1, 1, 28, 28), Color(col, 0.35))
+	SuburbArt.frame(self, Rect2(1, 1, 28, 28), col.lightened(0.2))   # portrait border
 	# name + (P1)
 	var name_text := fighter.stats.display_name.to_upper()
 	var at := Vector2(BAR.position.x, 10)
@@ -87,6 +102,8 @@ func _draw() -> void:
 	draw_rect(fill, fill_col)
 	draw_rect(Rect2(fill.position, Vector2(fill.size.x, 2)), fill_col.lightened(0.35))
 	draw_rect(Rect2(fill.position.x, fill.end.y - 2, fill.size.x, 2), fill_col.darkened(0.3))
+	for q in range(1, 10):   # ticks every 10%
+		draw_rect(Rect2(bar.position.x + roundf(bar.size.x * q / 10.0), bar.end.y - 3, 1, 3), Color(OUTLINE, 0.45))
 	var hp_text := "KO" if not fighter.alive else "%d HP" % ceili(fighter.hp)
 	draw_string_outline(font, bar.position + Vector2(0, 7), hp_text, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 7, 2, OUTLINE)
 	draw_string(font, bar.position + Vector2(0, 7), hp_text, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 7,
@@ -98,3 +115,36 @@ func _draw() -> void:
 		draw_rect(pip, GOLD if i < wins else Color("3a3346"))
 		if i < wins:
 			draw_rect(Rect2(pip.position, Vector2(pip.size.x, 1)), GOLD.lightened(0.5))
+	_draw_meter()
+
+
+## The FAM meter: fills in the fighter's effect colour; when full it shimmers and says ULT.
+func _draw_meter() -> void:
+	if fighter.ultimate == null:
+		return
+	var vfx := fighter.stats.vfx_color
+	draw_rect(METER.grow(1), OUTLINE)
+	draw_rect(METER, Color("2a2230"))
+	var full := fighter.meter_full()
+	var fill := Rect2(METER.position, Vector2(roundf(METER.size.x * _shown_meter), METER.size.y))
+	var fill_col := vfx
+	var t := Time.get_ticks_msec() / 1000.0
+	if full:
+		fill_col = vfx.lerp(Color.WHITE, 0.25 + 0.25 * sin(t * 8.0))
+	draw_rect(fill, fill_col)
+	draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1)), fill_col.lightened(0.45))
+	# Tick marks every quarter.
+	for q in range(1, 4):
+		draw_rect(Rect2(METER.position.x + METER.size.x * q / 4.0, METER.position.y, 1, METER.size.y),
+				Color(OUTLINE, 0.6))
+	if full:
+		# A highlight sweeping along the bar, a sparkle on the end and the word ULT.
+		var sweep := fmod(t * 1.2, 1.4) - 0.2
+		var x := METER.position.x + METER.size.x * sweep
+		if sweep >= 0.0 and sweep <= 1.0:
+			draw_rect(Rect2(x, METER.position.y, 3, METER.size.y), Color(1, 1, 1, 0.8))
+		Vfx.draw_star(self, METER.end + Vector2(0, -METER.size.y / 2.0), 3.0 + sin(t * 10.0), GOLD, true)
+		var font := SuburbArt.heading_font()
+		var at := Vector2(METER.position.x, METER.position.y + 4)
+		draw_string_outline(font, at, "ULT", HORIZONTAL_ALIGNMENT_CENTER, METER.size.x, 7, 3, OUTLINE)
+		draw_string(font, at, "ULT", HORIZONTAL_ALIGNMENT_CENTER, METER.size.x, 7, GOLD)

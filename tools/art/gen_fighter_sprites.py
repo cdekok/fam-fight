@@ -377,6 +377,54 @@ def make_faces(base, face):
     sweat(f)
     faces["sting_front"] = f
 
+    # A light hit: one eye squeezed into a squint, brows crumpled, a lopsided grimace.
+    f = base.copy()
+    f.dots([(6, -3), (7, -4), (8, -4), (9, -3)], INK)
+    f.dots([(7, -2), (8, -2)], INK)
+    f.dots([(5, -6), (6, -7), (7, -6), (8, -7), (9, -6)], face.brow)
+    f.rect(6, 4, 10, 6, TEETH)
+    f.dots([(6, 5), (7, 5), (8, 5), (9, 5)], raw("#7a6a72"))
+    f.dots([(5, 5), (6, 3), (7, 3), (8, 3), (9, 4), (10, 4), (6, 6), (7, 6), (8, 6), (9, 6), (10, 5)], LIP)
+    sweat(f)
+    faces["wince"] = f
+
+    # Launched: eyes like saucers with pinprick pupils, brows flying off, a big screaming mouth.
+    f = base.copy()
+    f.ellipse(7.5, -3, 3.0, 3.2, INK)
+    f.ellipse(7.5, -3, 2.2, 2.4, EYE_WHITE)
+    f.dots([(8, -3)], PUPIL)
+    f.dots([(5, -9), (6, -10), (7, -10), (8, -10), (9, -10), (10, -9)], face.brow)
+    f.ellipse(8, 6.5, 2.7, 3.8, MOUTH_DARK)
+    f.dots([(7, 3), (8, 3), (9, 3)], TEETH)
+    f.dots([(7, 9), (8, 9), (8, 8)], TONGUE)
+    sweat(f)
+    f.dots([(-12, -9), (-13, -8), (-12, -8)], SWEAT)
+    faces["launch"] = f
+
+    # Dazed: a spiral for an eye and a wobbly, slack mouth with the tongue to one side.
+    f = base.copy()
+    f.dots([(6, -4), (7, -5), (8, -5), (9, -4), (10, -3), (9, -2), (8, -1), (7, -1), (6, -2), (7, -3), (8, -3)], INK)
+    f.dots([(8, -4), (8, -2), (7, -2), (9, -3)], EYE_WHITE)
+    f.dots([(5, 6), (6, 5), (7, 6), (8, 5), (9, 6), (10, 5)], LIP)
+    f.dots([(9, 7), (10, 7), (10, 6)], TONGUE)
+    faces["dizzy"] = f
+
+    # Back on their feet and cross: a narrowed eye under a scowl, teeth gritted in a frown.
+    f = base.copy()
+    for x, y in [(5, -7), (6, -7), (7, -7), (8, -7), (9, -7), (10, -6), (6, -6), (7, -6), (8, -6)]:
+        if (p := f.get(x, y)) and p[0] != "hair":
+            f.set(x, y, (SKIN, 1))
+    f.dots([(6, -3), (7, -3), (8, -3), (9, -3), (10, -3)], INK)
+    f.dots([(6, -2)], EYE_WHITE)
+    f.dots([(7, -2), (8, -2)], face.iris)
+    f.dots([(8, -2)], PUPIL)
+    f.dots([(9, -2)], EYE_WHITE)
+    f.dots([(4, -6), (5, -6), (6, -5), (7, -5), (8, -4), (9, -4)], face.angry_brow)
+    f.rect(5, 5, 10, 6, TEETH)
+    f.dots([(5, 6), (6, 6), (7, 6), (8, 6), (9, 6)], raw("#7a6a72"))
+    f.dots([(4, 7), (5, 4), (6, 4), (7, 4), (8, 4), (9, 4), (10, 4), (11, 7)], LIP)
+    faces["angry"] = f
+
     for f in faces.values():
         f.outline()
     return faces

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generates every sound effect and music loop for Fam Fight from code (no samples).
 
-    python3 tools/audio/gen_audio.py
+    python3 tools/audio/gen_audio.py          # everything
+    python3 tools/audio/gen_audio.py ult      # only the ultimate sounds
+    python3 tools/audio/gen_audio.py stage    # only the Backyard BBQ sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -9,6 +11,7 @@ Sounds with variants are named <name>_1.wav, <name>_2.wav ...; the Audio autoloa
 Needs numpy + scipy.
 """
 import os
+import sys
 import wave
 
 import numpy as np
@@ -453,6 +456,50 @@ def hurt_voices():
     sfx("oof", voice(500, 900, 0.3, "i", "i", breath=0.1, scale=1.2))
 
 
+# --- Snowball (the cat) ---------------------------------------------------------
+
+def scratch():
+    """Three quick claw rakes: raspy high noise strokes over a light skin slap."""
+    d = 0.3
+    out = np.zeros(int(SR * d))
+    for i in range(3):
+        n = 0.06
+        stroke = sweep_bp(noise(n), 2500 + i * 300, 6500, 0.5) * env(n, 0.004, 0.05)
+        place(out, stroke * (1.0 - i * 0.15), 0.045 * i)
+    s = bp(noise(d), 900, 4000) * env(d, 0.0005, 0.03)
+    return soft_clip(mix(out * 1.2, s * 0.35), 1.8)
+
+
+def bite():
+    """A chomp: two teeth clicks and a crunchy squish."""
+    d = 0.3
+    out = np.zeros(int(SR * d))
+    for at, f in ((0.0, 3200), (0.05, 2600)):
+        click = bp(noise(0.03), f * 0.7, f * 1.5) * env(0.03, 0.0003, 0.012)
+        place(out, click, at)
+    crunch = bp(noise(d), 400, 2200) * env(d, 0.002, 0.09)
+    body = thump(220, 110, d, 0.05)
+    return soft_clip(mix(out * 1.3, crunch * 0.6, body * 0.4), 2.0)
+
+
+def swipe():
+    """A small, fast paw swish."""
+    return whoosh(0.1, 1600, 5000)
+
+
+def hiss():
+    """A short angry hiss before the bite."""
+    d = 0.22
+    return bp(noise(d), 3000, 9000) * env(d, 0.015, 0.16)
+
+
+def cat_sounds():
+    sfx("scratch", scratch())
+    sfx("bite", bite())
+    sfx("swipe", swipe(), 0.5)
+    sfx("hiss", hiss(), 0.45)
+
+
 # --- UI / announcer stingers ---------------------------------------------------
 
 def bell():
@@ -565,6 +612,151 @@ def dizzy():
         f = glide(2600, 3400, 0.08) if i % 2 == 0 else glide(3200, 2500, 0.08)
         place(out, sine(f) * env(0.08, 0.005, 0.06) * 0.6, i * 0.17)
     return out
+
+
+# --- Ultimates -------------------------------------------------------------------
+
+def ult_ready():
+    """The meter is full: a rising shimmer of bells."""
+    d = 0.9
+    out = np.zeros(int(SR * d))
+    for i, m in enumerate([76, 79, 83, 88, 91]):
+        f = const(midi_hz(m), 0.5)
+        place(out, (sine(f) + 0.3 * tri(f * 2)) * env(0.5, 0.002, 0.3) * 0.45, i * 0.055)
+    return reverb(out, 0.4, 0.35, 0.6)
+
+
+def ult_start():
+    """The super-freeze: a reversed swell into a big orchestral-ish hit and a crash."""
+    d = 1.6
+    swell = sweep_lp(noise(0.4), 300, 9000) * np.linspace(0, 1, int(SR * 0.4)) ** 2
+    out = np.zeros(int(SR * d))
+    place(out, swell * 0.6, 0.0)
+    stab = chord_stab([38, 50, 57, 62, 66, 69], 1.2, 3500)
+    hit = thump(120, 35, 1.2, 0.35)
+    crash = hp(noise(1.2), 3500) * env(1.2, 0.001, 0.7)
+    place(out, mix(stab * 0.4, hit * 0.9, crash * 0.35), 0.4)
+    return reverb(soft_clip(out, 1.8), 0.6, 0.35, 0.7)
+
+
+def ult_lock():
+    """Kai's lock-on: a sharp double beep."""
+    return blip_seq([96, 96], 0.05, "square", 0.5, 0.03, 0.05)
+
+
+def thunder():
+    """A lightning strike: a razor crack straight into a rolling rumble."""
+    d = 2.2
+    crack_ = hp(noise(d), 2000) * env(d, 0.0002, 0.03)
+    snap = bp(noise(d), 800, 6000) * env(d, 0.001, 0.12)
+    rumble = sweep_lp(noise(d), 900, 80) * env(d, 0.02, 1.4)
+    wobble = 1 + 0.5 * np.sin(2 * np.pi * 3.3 * secs(d)) * np.linspace(1, 0, int(SR * d))
+    boom = thump(70, 30, d, 0.8)
+    x = mix(crack_ * 1.2, snap * 0.8, rumble * wobble * 1.4, boom * 0.8)
+    return reverb(soft_clip(x, 2.0), 0.7, 0.4, 0.8)
+
+
+def zap():
+    """An electric crackle: buzzing square bursts and sparks."""
+    d = 0.5
+    t = secs(d)
+    buzz = square(const(120, d), 0.5) * (np.sin(2 * np.pi * 37 * t) > 0) * env(d, 0.002, 0.3)
+    out = np.zeros(int(SR * d))
+    for _ in range(24):
+        at = rng.uniform(0.0, 0.4)
+        pop = hp(noise(0.008), 3000) * env(0.008, 0.0002, 0.003) * rng.uniform(0.3, 0.9)
+        place(out, pop, at)
+    return soft_clip(mix(lp(buzz, 4000) * 0.4, out), 1.6)
+
+
+def cannonball():
+    """Chris landing: a huge belly-flop boom with a watery splash on top."""
+    d = 1.8
+    boom = thump(100, 26, d, 0.6)
+    slam = bp(noise(d), 300, 3000) * env(d, 0.001, 0.08)
+    splash = sweep_bp(noise(d), 4000, 900, 0.9) * env(d, 0.01, 0.5)
+    drops = np.zeros(int(SR * d))
+    for i in range(10):
+        f = rng.uniform(900, 2200)
+        place(drops, sine(glide(f, f * 1.8, 0.06)) * env(0.06, 0.002, 0.04) * 0.25, 0.15 + i * 0.06)
+    x = mix(boom * 1.1, slam * 0.8, splash * 0.7, drops)
+    return reverb(soft_clip(x, 2.2), 0.5, 0.3, 0.6)
+
+
+def zoomies():
+    """Tiny claws scrabbling at full speed."""
+    d = 0.35
+    out = np.zeros(int(SR * d))
+    for i in range(7):
+        tick = bp(noise(0.02), 2500, 7000) * env(0.02, 0.0005, 0.008)
+        place(out, tick * rng.uniform(0.5, 1.0), i * 0.045 + rng.uniform(0, 0.01))
+    return out
+
+
+def ult_voices():
+    # Battle cries for the super-freeze.
+    sfx("ult_voice_kai", voice(320, 520, 0.5, "a", "i", scale=1.1))              # "Let's GO!"
+    sfx("ult_voice_chris", voice(115, 160, 0.6, "uh", "a", breath=0.3, rough=0.3))  # "Watch THIS!"
+    sfx("ult_voice_philas", voice(280, 380, 0.55, "e", "a", scale=1.15))         # the mom shout
+    sfx("ult_voice_snowball", mix(voice(700, 1100, 0.45, "i", "a", breath=0.05, scale=1.5),
+                                  hp(noise(0.45), 3000) * env(0.45, 0.01, 0.3) * 0.3))   # yowl + hiss
+
+
+def ult_sounds():
+    global rng
+    rng = np.random.default_rng(11)   # its own seed, so running just these gives the same sounds
+    sfx("ult_ready", ult_ready(), 0.6)
+    sfx("ult_start", ult_start(), 0.9)
+    sfx("ult_lock", ult_lock(), 0.4)
+    sfx("thunder", thunder(), 0.95)
+    sfx("zap", zap(), 0.6)
+    sfx("cannonball", cannonball(), 0.95)
+    sfx("zoomies", zoomies(), 0.5)
+    ult_voices()
+
+
+# --- Stage sounds (Backyard BBQ) ------------------------------------------------
+
+def boing():
+    """A trampoline: a springy pitch bend over a soft canvas thump."""
+    d = 0.55
+    t = secs(d)
+    f = 180 * (1 + 1.4 * np.exp(-t * 9)) * (1 + 0.08 * np.sin(2 * np.pi * 14 * t) * np.exp(-t * 4))
+    spring = sine(f) * env(d, 0.003, 0.45) + square(f * 2, 0.3) * env(d, 0.002, 0.15) * 0.15
+    thump_ = thump(120, 50, d, 0.12)
+    return mix(spring * 0.8, thump_ * 0.7)
+
+
+def splash():
+    """A fighter dropping into the pool: a slap on the water, a hiss of spray and a few bloops."""
+    d = 1.0
+    slap_ = bp(noise(d), 400, 3500) * env(d, 0.001, 0.06)
+    spray = sweep_bp(noise(d), 5000, 1200, 0.9) * env(d, 0.01, 0.55)
+    bloops = np.zeros(int(SR * d))
+    for i in range(6):
+        f = rng.uniform(500, 1300)
+        place(bloops, sine(glide(f, f * 2.2, 0.07)) * env(0.07, 0.002, 0.05) * 0.3, 0.08 + i * 0.07)
+    return reverb(mix(slap_ * 0.9, spray * 0.7, bloops), 0.3, 0.2, 0.4)
+
+
+def sizzle():
+    """Touching the hot grill: a sharp sear and a crackling hiss."""
+    d = 0.9
+    sear = hp(noise(d), 2500) * env(d, 0.002, 0.7)
+    out = np.zeros(int(SR * d))
+    for _ in range(30):
+        at = rng.uniform(0.0, 0.75)
+        place(out, hp(noise(0.006), 4000) * env(0.006, 0.0002, 0.002) * rng.uniform(0.3, 1.0), at)
+    tss = bp(noise(d), 300, 1200) * env(d, 0.001, 0.08)
+    return mix(sear * 0.5, out * 0.8, tss * 0.6)
+
+
+def stage_sounds():
+    global rng
+    rng = np.random.default_rng(23)
+    sfx("boing", boing(), 0.7)
+    sfx("splash", splash(), 0.8)
+    sfx("sizzle", sizzle(), 0.6)
 
 
 # --- Music ----------------------------------------------------------------------
@@ -730,8 +922,16 @@ def main():
     sfx("dizzy", dizzy(), 0.4)
     hurt_voices()
     music()
+    cat_sounds()   # after the rest, so the seeded noise of the older sounds stays the same
+    ult_sounds()
+    stage_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["ult"]:
+        ult_sounds()
+    elif sys.argv[1:] == ["stage"]:
+        stage_sounds()
+    else:
+        main()

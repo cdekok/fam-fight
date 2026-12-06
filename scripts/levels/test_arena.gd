@@ -1,6 +1,5 @@
 extends Node2D
-## Suburb Street (from concept_level): a bridge over the street, two house balconies and a tree-swing
-## plank, with fighters, a round loop, a camera and a HUD.
+## The fight: a stage (a Level, picked by Game.level_id) with fighters, a round loop, a camera and a HUD.
 ## The last fighter standing wins the round, and the next round starts automatically.
 
 const PLAYER_COLORS := Game.PLAYER_COLORS
@@ -9,10 +8,8 @@ const DEFAULT_ROSTER := [
 	preload("res://data/fighters/kai.tres"),
 	preload("res://data/fighters/chris.tres"),
 	preload("res://data/fighters/philas.tres"),
-	preload("res://data/fighters/kai.tres"),
+	preload("res://data/fighters/snowball.tres"),
 ]
-const SPAWNS := [Vector2(-120, 60), Vector2(120, 60), Vector2(-245, -10), Vector2(245, -10)]
-const KILL_RECT := Rect2(-460, -420, 920, 680)
 const VIEW_SIZE := Vector2(640, 360)
 
 # Weapons drop from the sky every few seconds, up to a limit.
@@ -27,14 +24,14 @@ const FIRST_WEAPON_DELAY := 1.5
 
 var fighters: Array[Fighter] = []
 var wins := [0, 0, 0, 0]
+## Each player's FAM meter. It carries over between rounds and resets with a new match (a new arena).
+var meters := [0.0, 0.0, 0.0, 0.0]
 var round_over := false
 
 const GOLD := Color("f2c94c")
 const LOGO_BLUE := Color("1f4fa8")
-const BRIDGE := Rect2(-230, 100, 460, 24)
-const PORCHES: Array[Rect2] = [Rect2(-300, 30, 110, 10), Rect2(190, 30, 110, 10)]   # single jump from the bridge
-const SWING := Rect2(-70, -38, 140, 10)   # double jump from the bridge
 
+var level: Level
 var _camera: Camera2D
 var _cards: Array[PlayerCard] = []
 var _banner: Label
@@ -48,56 +45,33 @@ var _zoom_kick := 0.0
 var _base_zoom := 1.0
 ## Set to false to stop random weapon drops (the test runner does this).
 var spawn_weapons := true
+var _hud_layer: CanvasLayer
+var _dim: Node2D                  # darkens the world behind an ultimate's caster during the super-freeze
+var _dim_alpha := 0.0
+var _freezing := false            # a super-freeze is on
+var _freeze_id := 0               # which freeze is the latest (a second ultimate restarts the freeze)
+var _focus: Fighter = null        # the camera pushes in on the caster during the freeze
+var _last_ult_ms := -100000
 
 
 func _ready() -> void:
-	_build_background()
-	_build_level()
+	level = (Game.level_script() as GDScript).new()
+	level.arena = self
+	add_child(level)
 	_camera = Camera2D.new()
 	add_child(_camera)
 	_camera.make_current()
 	_build_hud()
+	_dim = Node2D.new()
+	_dim.z_index = 28
+	_dim.draw.connect(func() -> void:
+		_dim.draw_rect(Rect2(-2000, -2000, 4000, 4000), Color(0.03, 0.02, 0.1, _dim_alpha)))
+	add_child(_dim)
+	# Debug: start every fighter with a full meter (the screenshot / sim tools use this).
+	if "--full-meter" in OS.get_cmdline_user_args():
+		meters = [Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX]
 	Audio.play_music("fight")
 	_start_round()
-
-
-# --- Level ------------------------------------------------------------------
-
-func _build_background() -> void:
-	add_child(SuburbBackdrop.new())
-	var scenery := SuburbStreetArt.new()
-	scenery.z_index = -6
-	scenery.bridge = BRIDGE
-	scenery.porches = PORCHES
-	scenery.swing = SWING
-	add_child(scenery)
-	var life := AmbientLife.new()
-	life.z_index = -5
-	add_child(life)
-
-
-func _build_level() -> void:
-	_platform(BRIDGE, 1)
-	for i in PORCHES.size():
-		_platform(PORCHES[i], 2 + i)
-	_platform(SWING, 4)
-
-
-func _platform(rect: Rect2, seed_value: int) -> void:
-	var body := StaticBody2D.new()
-	body.position = rect.get_center()
-	body.collision_layer = Fighter.WORLD_LAYER
-	body.collision_mask = 0
-	var shape := RectangleShape2D.new()
-	shape.size = rect.size
-	var collision := CollisionShape2D.new()
-	collision.shape = shape
-	body.add_child(collision)
-	var art := Node2D.new()
-	art.z_index = -4
-	art.draw.connect(func() -> void: SuburbArt.deck(art, Rect2(-rect.size / 2.0, rect.size), seed_value))
-	body.add_child(art)
-	add_child(body)
 
 
 # --- HUD --------------------------------------------------------------------
@@ -105,6 +79,7 @@ func _platform(rect: Rect2, seed_value: int) -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	_hud_layer = layer
 	# A soft vignette pulls the eye to the middle, and a full-screen flash sells the big hits.
 	var vignette := TextureRect.new()
 	var gradient := Gradient.new()
@@ -221,16 +196,19 @@ func _start_round() -> void:
 	var players: Array = picks.keys()
 	players.sort()
 	for i: int in players:
-		var f := Fighter.new()
+		var f: Fighter = CatFighter.new() if picks[i].rig == "cat" else Fighter.new()
 		f.player_index = i
 		f.stats = picks[i]
 		f.color = PLAYER_COLORS[i]
-		f.position = SPAWNS[i]
-		f.facing = 1 if SPAWNS[i].x < 0.0 else -1
+		f.position = level.spawns[i]
+		f.facing = 1 if level.spawns[i].x < 0.0 else -1
 		f.name = "Player%d" % (i + 1)
+		f.meter = meters[i]
 		add_child(f)
 		f.hit_landed.connect(_on_hit_landed)
 		f.died.connect(_on_fighter_died)
+		f.meter_changed.connect(func(who: Fighter) -> void: meters[who.player_index] = who.meter)
+		f.ultimate_started.connect(_on_ultimate_started)
 		fighters.append(f)
 		_cards[i].set_fighter(f, f.stats.display_name.to_lower())
 		_cards[i].visible = true
@@ -251,7 +229,7 @@ func _announce_round() -> void:
 
 func _physics_process(delta: float) -> void:
 	for f in fighters:
-		if f.alive and not KILL_RECT.has_point(f.torso.global_position):
+		if f.alive and not level.kill_rect.has_point(f.torso.global_position):
 			_ko_blast(f)
 			f.kill()
 	_update_weapons(delta)
@@ -266,7 +244,7 @@ func _physics_process(delta: float) -> void:
 func _update_weapons(delta: float) -> void:
 	var weapons := get_tree().get_nodes_in_group("weapons")
 	for w: Weapon in weapons:
-		if w.holder == null and not KILL_RECT.has_point(w.global_position):
+		if w.holder == null and not level.kill_rect.has_point(w.global_position):
 			w.queue_free()
 	if not spawn_weapons or round_over:
 		return
@@ -274,7 +252,7 @@ func _update_weapons(delta: float) -> void:
 	if _weapon_timer <= 0.0:
 		_weapon_timer = randf_range(WEAPON_INTERVAL.x, WEAPON_INTERVAL.y)
 		if weapons.size() < MAX_WEAPONS:
-			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(-200, 200), -200))
+			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 
 
 func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:
@@ -290,8 +268,13 @@ func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:
 
 func _end_round(winner: Fighter) -> void:
 	round_over = true
+	_end_freeze()
 	if winner:
 		wins[winner.player_index] += 1
+		# Won with an ultimate: extra confetti.
+		if Time.get_ticks_msec() - _last_ult_ms < 4000:
+			var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
+			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winner.stats.vfx_color)
 		_show_banner("%s WINS!" % winner.stats.display_name.to_upper(), PLAYER_COLORS[winner.player_index].darkened(0.3))
 		Audio.play("win", -2.0)
 		_confetti(PLAYER_COLORS[winner.player_index])
@@ -304,8 +287,47 @@ func _end_round(winner: Fighter) -> void:
 	await get_tree().create_timer(0.8, true, false, true).timeout
 	Engine.time_scale = 1.0
 	Audio.muffle_music(false, 0.6)
+	if winner and wins[winner.player_index] >= PlayerCard.WINS_TO_WIN:
+		await _match_won(winner)
+		return
 	await get_tree().create_timer(2.0).timeout
 	_start_round()
+
+
+## First to WINS_TO_WIN rounds: a big finale with the winner's portrait, then back to the select screen.
+func _match_won(winner: Fighter) -> void:
+	await get_tree().create_timer(0.6).timeout
+	var col: Color = PLAYER_COLORS[winner.player_index]
+	var finale := Control.new()
+	finale.size = VIEW_SIZE
+	finale.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := [0.0]
+	finale.draw.connect(func() -> void:
+		finale.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.04, 0.05, 0.12, 0.6))
+		MenuArt.sunburst(finale, Vector2(VIEW_SIZE.x / 2.0, 150), 420.0, 24, t[0] * 0.3, Color(0, 0, 0, 0),
+				Color(col.lightened(0.4), 0.18))
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), winner.stats.display_name.to_upper(), 40, t[0], 2.5)
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 250), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
+				-1.0, MenuArt.GOLD, col.darkened(0.3)))
+	finale.process_mode = Node.PROCESS_MODE_ALWAYS
+	_hud_layer.add_child(finale)
+	var portrait := FighterPortrait.new()
+	portrait.fighter_id = winner.fighter_id()
+	portrait.size = Vector2(120, 100)
+	portrait.position = Vector2((VIEW_SIZE.x - 120) / 2.0, 98)
+	portrait.pivot_offset = portrait.size / 2.0
+	portrait.clip_contents = true
+	finale.add_child(portrait)
+	portrait.create_tween().tween_property(portrait, "scale", Vector2.ONE, 0.5).from(Vector2(0.2, 0.2)) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_banner.text = ""
+	Audio.play("win")
+	_confetti(col)
+	finale.create_tween().tween_method(func(v: float) -> void:
+		t[0] = v
+		finale.queue_redraw(), 0.0, 6.0, 6.0)
+	await get_tree().create_timer(5.0).timeout
+	Game.go_to_select()
 
 
 func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
@@ -314,13 +336,66 @@ func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
 	if strength >= 2.0:
 		flash(Color.WHITE, clampf(strength * 0.06, 0.1, 0.3))
 		_zoom_kick = maxf(_zoom_kick, clampf(strength * 0.03, 0.04, 0.12))
-	if round_over:
+	if round_over or _frozen():
 		return
 	# Hit-stop: freeze for a few frames to sell the impact.
 	Engine.time_scale = 0.05
 	await get_tree().create_timer(0.04 + strength * 0.02, true, false, true).timeout
+	if not round_over and not _frozen():
+		Engine.time_scale = 1.0
+
+
+# --- Ultimates --------------------------------------------------------------
+
+## The super-freeze: time nearly stops, the world darkens behind the caster, the camera pushes in and the
+## cut-in banner slides across. Then time snaps back and the ultimate plays out.
+func _on_ultimate_started(f: Fighter, title: String) -> void:
+	if round_over:
+		return
+	_last_ult_ms = Time.get_ticks_msec()
+	_freezing = true
+	_freeze_id += 1
+	var id := _freeze_id
+	if _focus and is_instance_valid(_focus):
+		_focus.z_index = 0
+	_focus = f
+	f.z_index = 30   # above the darkening
+	Engine.time_scale = 0.05
+	_set_dim(0.62, 0.08)
+	_zoom_kick = maxf(_zoom_kick, 0.3)
+	flash(f.stats.vfx_color.lightened(0.6), 0.35, 0.25)
+	Vfx.burst(self, f.torso.global_position, f.stats.vfx_color, 3.0)
+	Audio.play("ult_start", -1.0, 1.0, 0.0)
+	var cut := UltCutIn.new()
+	cut.fighter_id = f.fighter_id()
+	cut.title = title
+	cut.color = f.stats.vfx_color
+	cut.player_color = PLAYER_COLORS[f.player_index]
+	_hud_layer.add_child(cut)
+	await get_tree().create_timer(Ultimate.FREEZE_TIME, true, false, true).timeout
+	if id == _freeze_id:
+		_end_freeze()
+
+
+func _end_freeze() -> void:
+	if _focus and is_instance_valid(_focus):
+		_focus.z_index = 0
+	_focus = null
+	_set_dim(0.0, 0.2)
+	_freezing = false
 	if not round_over:
 		Engine.time_scale = 1.0
+
+
+func _frozen() -> bool:
+	return _freezing
+
+
+func _set_dim(alpha: float, time: float) -> void:
+	var tween := _dim.create_tween().set_ignore_time_scale()
+	tween.tween_method(func(a: float) -> void:
+		_dim_alpha = a
+		_dim.queue_redraw(), _dim_alpha, alpha, time)
 
 
 ## A blast of light at the screen edge where a fighter flew out.
@@ -337,7 +412,7 @@ func _ko_blast(f: Fighter) -> void:
 
 ## A fighter knocked out by damage (not by flying off the screen): a K.O.! bubble and a puff of smoke.
 func _on_fighter_died(f: Fighter) -> void:
-	if not KILL_RECT.has_point(f.torso.global_position):
+	if not level.kill_rect.has_point(f.torso.global_position):
 		return
 	var at := f.torso.global_position
 	Vfx.comic_word(self, at + Vector2(0, -20), "K.O.!", Color("ff5a5f"), true)
@@ -375,7 +450,7 @@ func _update_camera(delta: float) -> void:
 	var box := Rect2()
 	var first := true
 	for f in fighters:
-		if not f.alive or not KILL_RECT.has_point(f.torso.global_position):
+		if not f.alive or not level.kill_rect.has_point(f.torso.global_position):
 			continue
 		var p := f.torso.global_position
 		if first:
@@ -388,13 +463,19 @@ func _update_camera(delta: float) -> void:
 	box = box.grow_individual(140, 110, 140, 80)
 	var zoom := clampf(minf(VIEW_SIZE.x / box.size.x, VIEW_SIZE.y / box.size.y), 1.0, 1.8)
 	var t := 1.0 - exp(-4.0 * delta)
+	if _focus and is_instance_valid(_focus) and _focus.alive:
+		# The super-freeze: push in on the caster, on real time (the game is nearly paused).
+		var real := delta / maxf(Engine.time_scale, 0.05)
+		t = 1.0 - exp(-12.0 * real)
+		box = Rect2(_focus.torso.global_position, Vector2.ZERO)
+		zoom = clampf(_base_zoom + 0.35, 1.0, 2.2)
 	_base_zoom = lerpf(_base_zoom, zoom, t)
 	# A quick punch-in on big hits (on real time, so it still plays out during hit-stop).
 	_zoom_kick = move_toward(_zoom_kick, 0.0, delta / maxf(Engine.time_scale, 0.05) * 0.5)
 	_camera.zoom = Vector2.ONE * (_base_zoom + _zoom_kick)
 	# Keep the arena framed: at zoom 1 the camera sits at the centre.
 	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
-	var limits := Rect2(-VIEW_SIZE / 2.0, VIEW_SIZE)
+	var limits := level.view_rect
 	var center := box.get_center()
 	center.x = clampf(center.x, limits.position.x + half.x, limits.end.x - half.x)
 	center.y = clampf(center.y, limits.position.y + half.y, limits.end.y - half.y)

@@ -6,20 +6,59 @@ const PLAYER_COLORS := [Color("e04040"), Color("3f7fe0"), Color("3fbf5f"), Color
 ## Every fighter on the select screen, in display order. A locked fighter is shown but can't be picked yet.
 const ROSTER := [
 	{"id": "kai", "stats": preload("res://data/fighters/kai.tres"),
-	 "role": "All-rounder", "special": "Dash Kick"},
+	 "role": "All-rounder", "special": "Speedrun"},
 	{"id": "chris", "stats": preload("res://data/fighters/chris.tres"),
-	 "role": "Power hitter", "special": "Dad Headbutt"},
+	 "role": "Power hitter", "special": "Cannonball!"},
 	{"id": "philas", "stats": preload("res://data/fighters/philas.tres"),
-	 "role": "Technical", "special": "Muay Thai Combo"},
-	{"id": "snowball", "stats": null, "name": "Snowball",
-	 "role": "Tiny trickster", "special": "Pounce", "locked": true},
+	 "role": "Technical", "special": "Lightning Slipper"},
+	{"id": "snowball", "stats": preload("res://data/fighters/snowball.tres"),
+	 "role": "Tiny trickster", "special": "3 AM Zoomies"},
 ]
 
+## The stages, in the order the select screen cycles through them. "random" picks one per match.
+const LEVELS := [
+	{"id": "suburb", "name": "Suburb Street", "blurb": "Bridge brawl over the street",
+	 "script": preload("res://scripts/levels/suburb_street.gd")},
+	{"id": "backyard", "name": "Backyard BBQ", "blurb": "Trampoline, pool and a hot grill",
+	 "script": preload("res://scripts/levels/backyard_bbq.gd")},
+]
+
+const TITLE_SCENE := "res://scenes/menus/title_screen.tscn"
 const SELECT_SCENE := "res://scenes/menus/character_select.tscn"
 const ARENA_SCENE := "res://scenes/levels/test_arena.tscn"
 
 ## player_index -> FighterStats, filled in by the character select screen.
 var picks: Dictionary = {}
+## The stage for the next match: an id from LEVELS, or "random".
+var level_id := "random"
+
+
+func _ready() -> void:
+	# Debug: `-- --level backyard` (after the scene args) forces a stage.
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--level")
+	if at >= 0 and at + 1 < args.size():
+		level_id = args[at + 1]
+
+
+## The Level script for the next match (a random one for "random").
+func level_script() -> GDScript:
+	for entry: Dictionary in LEVELS:
+		if entry.id == level_id:
+			return entry.script
+	return LEVELS.pick_random().script
+
+
+func level_name(id: String) -> String:
+	for entry: Dictionary in LEVELS:
+		if entry.id == id:
+			return entry.name
+	return "Random"
+
+
+func go_to_title() -> void:
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file(TITLE_SCENE)
 
 
 func go_to_select() -> void:

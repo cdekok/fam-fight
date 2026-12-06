@@ -1,0 +1,554 @@
+class_name CatFighter
+extends Fighter
+## Snowball: a kitten on four legs, built from the same active-ragdoll parts as the humans.
+## The front legs use the arm names (UpperArmL/R, LowerArmL/R) and the hind legs the leg names, so weapons,
+## hits, throws and towel snaps work unchanged. The torso lies flat, the head sits in front, a two-part tail behind.
+## Attack = scratch with a front paw (the paws take turns, rearing up to swipe). Kick = bite (a lunge with the head).
+## Turning around mirrors the whole rig about the torso (the head has to end up in front), see _mirror_rig().
+##
+## Colours from the .tres: skin_color = fur, hair_color = the grey head patch, top_accent = pink (ears, nose,
+## toe beans), eye_color = her right eye (amber, seen facing right), shoe_accent = her left eye (blue, facing left).
+
+const CAT_RIDE := 12.0          # torso centre -> ground while standing
+const FRONT_X := 6.0            # shoulders, ahead of the torso centre (times facing)
+const HIND_X := -6.0            # hips
+const MOUTH := Vector2(5.5, 1.5)   # in the head's space, facing +x
+const CAT_MOVES := {
+	"scratch": {"windup": 0.06, "hold_end": 0.18, "total": 0.25, "cooldown": 0.03, "reach": 8.0,
+			"damage": 1.0, "knockback": 0.3, "lift": 15.0, "snap": 260.0},
+	"bite": {"windup": 0.11, "hold_end": 0.25, "total": 0.36, "cooldown": 0.12, "reach": 0.0,
+			"damage": 1.6, "knockback": 0.45, "lift": 25.0, "snap": 280.0},
+}
+const SCRATCH_WORDS := ["SCRATCH!", "SWIPE!", "MRROW!"]
+const BITE_WORDS := ["CHOMP!", "NOM!", "CRUNCH!"]
+
+var _rig_facing := 1
+var _joint_specs: Array = []   # [joint, body a, body b, anchor in a's local space]
+var _tail_phase := 0.0
+var _claws_out := false
+var _inks: Array[Node2D] = []
+
+
+# --- Body ---------------------------------------------------------------------
+
+func _build_body() -> void:
+	var s := _s
+	var f := float(facing)
+	_rig_facing = facing
+	_ride_height = CAT_RIDE * s
+	torso = _add_part("Torso", _capsule(4.5 * s, 19.0 * s), 1.2, Vector2.ZERO, _paint_cat_body, 0)
+	(torso.get_child(0) as CollisionShape2D).rotation = PI / 2.0   # lying flat
+	var head := _add_part("Head", _circle(5.2 * s), 0.35, Vector2(f * 11.0, -4.0) * s, _paint_cat_head, 3)
+	_cat_join(torso, head, Vector2(f * 8.0, -2.5) * s)
+
+	for side: String in ["L", "R"]:
+		var back := side == "L"   # the far legs are drawn darker, behind the body
+		var z := -1 if back else 2
+		var upper_front := _add_part("UpperArm" + side, _capsule(1.8 * s, 7.5 * s), 0.14, Vector2(f * FRONT_X, 4.75) * s,
+				_paint_cat_leg, z, back)
+		var lower_front := _add_part("LowerArm" + side, _capsule(1.7 * s, 7.0 * s), 0.12, Vector2(f * FRONT_X, 10.0) * s,
+				_paint_cat_paw, z, back)
+		_cat_join(torso, upper_front, Vector2(f * FRONT_X, 1.5) * s)
+		_cat_join(upper_front, lower_front, Vector2(f * FRONT_X, 7.5) * s)
+		var upper_hind := _add_part("UpperLeg" + side, _capsule(2.4 * s, 8.5 * s), 0.18, Vector2(f * HIND_X, 4.5) * s,
+				_paint_cat_thigh, z if back else 1, back)
+		var lower_hind := _add_part("LowerLeg" + side, _capsule(1.7 * s, 7.5 * s), 0.12, Vector2(f * HIND_X, 10.5) * s,
+				_paint_cat_paw, z if back else 1, back)
+		_cat_join(torso, upper_hind, Vector2(f * HIND_X, 1.0) * s)
+		_cat_join(upper_hind, lower_hind, Vector2(f * HIND_X, 8.0) * s)
+		_hitboxes["Arm" + side] = _add_hitbox(lower_front, Vector2(0, 3) * s, 4.0)
+
+	# The tail starts pointing straight up (rotation PI: its +y runs from the base to the tip).
+	var previous := torso
+	var base := Vector2(f * -8.5, -2.0) * s
+	for i in 2:
+		var tail := _add_part("Tail%d" % (i + 1), _capsule(1.6 * s, 8.0 * s), 0.08, base + Vector2(0, -4.0) * s,
+				_paint_cat_tail, -1)
+		tail.rotation = PI
+		tail.collision_layer = 0          # only the level: hits and other fighters pass through it
+		tail.collision_mask = WORLD_LAYER
+		_cat_join(previous, tail, base)
+		previous = tail
+		base += Vector2(0, -8.0) * s
+
+	_hitboxes["Bite"] = _add_hitbox(head, Vector2(f * MOUTH.x, MOUTH.y) * s, 4.5)
+	# One shared outline: every part but the head draws its silhouette in ink on a layer under all the fur,
+	# so the body, legs and tail read as one furry shape instead of outlined sticks.
+	for part_name: String in parts:
+		if part_name == "Head":
+			continue
+		var art: Node2D = parts[part_name].get_node("Art")
+		var kind := "tail"
+		for prefix: String in ["Torso", "UpperArm", "UpperLeg", "LowerArm", "LowerLeg"]:
+			if part_name.begins_with(prefix):
+				kind = {"Torso": "body", "UpperArm": "leg", "UpperLeg": "thigh"}.get(prefix, "paw")
+		art.set_meta("cat_part", kind)
+		var ink := Node2D.new()
+		ink.name = "Ink"
+		ink.z_as_relative = false
+		ink.z_index = -2   # above the level art (-4) and shadows (-3), below all the fur (>= -1)
+		ink.draw.connect(_paint_ink.bind(ink, art))
+		art.add_child(ink)
+		_inks.append(ink)
+	_no_self_collisions()
+	_build_overlays()
+	for side: String in ["L", "R"]:
+		var paw: RigidBody2D = parts["LowerArm" + side]
+		_add_trail("Arm" + side, func() -> Vector2: return paw.to_global(Vector2(0, 3) * _s), 3.5)
+	_add_trail("Bite", _mouth, 4.0)
+
+
+func _cat_join(a: RigidBody2D, b: RigidBody2D, at: Vector2) -> void:
+	var joint := _join(a, b, at)
+	_joint_specs.append([joint, a, b, a.to_local(to_global(at))])
+
+
+func _mouth() -> Vector2:
+	return (parts["Head"] as RigidBody2D).to_global(Vector2(facing * MOUTH.x, MOUTH.y) * _s)
+
+
+## Turn around: mirror every part about the vertical line through the torso, then pin the joints again
+## (their anchors are stored in each body's own space, which the mirror flips). Velocities are kept,
+## so a running cat that turns keeps its momentum.
+func _mirror_rig() -> void:
+	_rig_facing = facing
+	var c := torso.global_position
+	var world := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(2.0 * c.x, 0.0))
+	var flip := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO)
+	for part: RigidBody2D in parts.values():
+		var t: Transform2D = world * part.global_transform * flip
+		part.global_transform = t
+		PhysicsServer2D.body_set_state(part.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, t)
+		part.angular_velocity = -part.angular_velocity
+		for child in part.get_children():
+			if child is Area2D:
+				for shape: Node2D in child.get_children():
+					shape.position.x = -shape.position.x
+	var specs := _joint_specs
+	_joint_specs = []
+	for spec: Array in specs:
+		var old: PinJoint2D = spec[0]
+		remove_child(old)
+		old.free()
+		var a: RigidBody2D = spec[1]
+		var anchor: Vector2 = spec[3]
+		_cat_join(a, spec[2], to_local(a.to_global(Vector2(-anchor.x, anchor.y))))
+	(parts["Head"].get_node("Art") as Node2D).queue_redraw()   # the other eye colour
+
+
+# --- Control --------------------------------------------------------------------
+
+func _apply_balance() -> void:
+	if facing != _rig_facing and alive:
+		_mirror_rig()
+	_hold_up()
+	# Level while standing; nose up on the way up and down on the way down in the air.
+	var tilt := 0.0 if grounded else facing * clampf(torso.linear_velocity.y / 1200.0, -0.35, 0.35)
+	if _move_name == "scratch":
+		tilt = -facing * 0.35   # rear up on the hind legs to swipe
+	elif _move_name == "bite":
+		tilt = -facing * 0.15 if _attack_elapsed < CAT_MOVES.bite.windup else facing * 0.15
+	var gain := 0.35 * stiffness
+	if _sting_time > 0.0 and alive:
+		# Butt: the rump jumps up. Groin: hunched, the back arched.
+		tilt = facing * 0.35 * (1.0 - _sting_k()) if not _sting_front else -facing * 0.2
+		gain = 0.35
+	_drive(torso, tilt, 18.0, gain)
+
+
+## Pose angles as in Fighter: 0 = hanging straight down, positive = toward the facing direction.
+## Standing legs point at the ground (not along the tilted torso), so the cat can rear up and still stand.
+func _apply_pose(delta: float) -> void:
+	var speed := absf(torso.linear_velocity.x)
+	if grounded and speed > 15.0:
+		_walk_phase += delta * speed * 0.16
+		var step := int(_walk_phase / PI)
+		if step != _step_index:
+			_step_index = step
+			if speed > 80.0:
+				Audio.play_at("step", _feet(), -22.0, 1.5, 0.12)
+	var pose := {}
+	if grounded:
+		var amount := clampf(speed / 120.0, 0.0, 1.0)
+		for side: String in ["L", "R"]:
+			# A diagonal gait: front left moves with hind right.
+			var front_phase := _walk_phase + (0.0 if side == "L" else PI)
+			var hind_phase := front_phase + PI
+			pose["UpperArm" + side] = 0.05 + 0.55 * sin(front_phase) * amount
+			pose["LowerArm" + side] = -0.8 * maxf(0.0, cos(front_phase)) * amount
+			pose["UpperLeg" + side] = 0.35 + 0.5 * sin(hind_phase) * amount
+			pose["LowerLeg" + side] = -0.75 - 0.4 * maxf(0.0, cos(hind_phase)) * amount
+	elif torso.linear_velocity.y < 0.0:
+		for side: String in ["L", "R"]:   # the leap: front paws reaching ahead, hind legs pushing off
+			pose["UpperArm" + side] = 1.25 + (0.1 if side == "L" else 0.0)
+			pose["LowerArm" + side] = -0.2
+			pose["UpperLeg" + side] = -0.8 - (0.1 if side == "L" else 0.0)
+			pose["LowerLeg" + side] = 0.1
+	else:
+		for side: String in ["L", "R"]:   # falling: all four paws reach down to land
+			pose["UpperArm" + side] = 0.5
+			pose["LowerArm" + side] = -0.2
+			pose["UpperLeg" + side] = 0.1
+			pose["LowerLeg" + side] = -0.5
+	var overrides := {}
+	if _move_name == "scratch":
+		var move: Dictionary = CAT_MOVES.scratch
+		if _attack_elapsed < move.windup:
+			overrides["Upper" + _attack_limb] = [2.7, 35.0]   # paw raised high, claws out
+			overrides["Lower" + _attack_limb] = [0.6, 35.0]
+		elif _attack_elapsed < move.hold_end:
+			overrides["Upper" + _attack_limb] = [PI / 2.0 + _aim_angle - 0.2, 45.0]   # swipe down and out
+			overrides["Lower" + _attack_limb] = [0.1, 45.0]
+	if weapon:
+		var arm := weapon.arm_pose()
+		overrides["UpperArmR"] = [arm.x, arm.z]
+		overrides["LowerArmR"] = [arm.y, arm.z]
+	if ultimate and ultimate.is_running():
+		overrides.merge(ultimate.pose_overrides(), true)
+	for part_name: String in overrides:
+		pose[part_name] = overrides[part_name][0]
+
+	var base := torso.global_rotation
+	var leg_base := base * 0.3 if grounded else base
+	for side: String in ["L", "R"]:
+		for limb: String in ["Arm", "Leg"]:
+			var upper_name := "Upper" + limb + side
+			var gain := 25.0
+			var blend := 0.5 * stiffness
+			if overrides.has(upper_name):
+				gain = overrides[upper_name][1]
+				blend = stiffness
+			var upper_target := leg_base - facing * float(pose[upper_name])
+			_drive(parts[upper_name], upper_target, gain, blend)
+			_drive(parts["Lower" + limb + side], upper_target - facing * float(pose["Lower" + limb + side]), gain, blend)
+
+	# The head: pulled back to wind up a bite, then snapped forward; a little bob while trotting.
+	var nod := sin(_walk_phase * 2.0) * 0.06 * clampf(speed / 120.0, 0.0, 1.0)
+	var head_gain := 18.0
+	var head_blend := 0.4 * stiffness
+	if _move_name == "bite":
+		nod = -0.5 if _attack_elapsed < CAT_MOVES.bite.windup else 0.3
+		head_gain = 40.0
+		head_blend = stiffness
+	_drive(parts["Head"], base * 0.5 + facing * nod, head_gain, head_blend)
+
+	# The tail curls up behind with a lazy sway, streams back in the air and sticks straight up when startled.
+	_tail_phase += delta * (2.0 + speed / 40.0)
+	var sway := sin(_tail_phase)
+	var up := -2.5 + 0.15 * sway
+	var curl := 0.5 + 0.3 * sin(_tail_phase * 1.3)
+	if not grounded:
+		up = -1.9
+		curl = 0.1
+	if stun_time > 0.0 or _sting_time > 0.0:
+		up = -3.0 + 0.1 * sway
+		curl = 0.0
+	var tail_target := base - facing * up
+	for tail_name: String in ["Tail1", "Tail2"]:
+		(parts[tail_name] as RigidBody2D).gravity_scale = 1.0 - stiffness   # holds itself up, limp when knocked out
+	_drive(parts["Tail1"], tail_target, 12.0, 0.5 * stiffness)
+	_drive(parts["Tail2"], tail_target + facing * curl, 10.0, 0.4 * stiffness)
+
+	if _sting_time > 0.0 and alive:
+		_apply_cat_sting(base)
+
+
+## After a towel snap all four legs scrabble at the air, cartoon style, and the head flies back (butt)
+## or hangs (groin).
+func _apply_cat_sting(base: float) -> void:
+	var k := _sting_k()
+	var phase := k * 34.0
+	var i := 0
+	for limb: String in ["ArmL", "ArmR", "LegL", "LegR"]:
+		var s := sin(phase + i * PI / 2.0)
+		var upper := base - facing * ((0.6 if limb.begins_with("Arm") else -0.2) + 0.7 * s)
+		_drive(parts["Upper" + limb], upper, 30.0, 0.55)
+		_drive(parts["Lower" + limb], upper - facing * 0.4 * maxf(0.0, s), 30.0, 0.55)
+		i += 1
+	_drive(parts["Head"], base - facing * (0.5 if not _sting_front else -0.4), 18.0, 0.45)
+
+
+# --- Moves --------------------------------------------------------------------
+
+func _start_move(move_name: String, vertical: float) -> void:
+	super({"punch": "scratch", "kick": "bite"}.get(move_name, move_name), vertical)
+
+
+func _move_data(move_name: String) -> Dictionary:
+	return CAT_MOVES[move_name]
+
+
+func _pick_attack_limb(move_name: String) -> String:
+	if move_name == "bite":
+		return "Bite"
+	_last_punch_arm = "R" if _last_punch_arm == "L" else "L"
+	return "Arm" + _last_punch_arm
+
+
+## Scratches and bites go straight ahead (or up/down with the stick); no belly-high kick aim.
+func set_aim(vertical: float, _move_name_unused := "punch") -> void:
+	super(vertical, "punch")
+
+
+func _on_strike(move: Dictionary) -> void:
+	if _move_name != "bite":
+		super(move)
+		return
+	# Lunge: the head snaps out and the body throws itself after it.
+	var head: RigidBody2D = parts["Head"]
+	head.apply_central_impulse(aim_dir() * head.mass * float(move.snap))
+	torso.apply_central_impulse(aim_dir() * _total_mass * (110.0 if grounded else 70.0))
+
+
+func _limb_tip() -> Vector2:
+	if _attack_limb == "Bite":
+		return _mouth()
+	return (parts["Lower" + _attack_limb] as RigidBody2D).to_global(Vector2(0, 3) * _s)
+
+
+func _limb_extended(reach: float) -> bool:
+	if _attack_limb == "Bite":
+		return true   # the bite counts for its whole strike window
+	var joint: Vector2 = (parts["Upper" + _attack_limb] as RigidBody2D).to_global(Vector2(0, -3.75) * _s)
+	return joint.distance_to(_limb_tip()) >= reach * _s
+
+
+func _swing_sound(move_name: String) -> String:
+	return "hiss" if move_name == "bite" else "swipe"
+
+
+func _hit_sound() -> String:
+	return "bite" if _move_name == "bite" else "scratch"
+
+
+func _hit_word(_finisher: bool) -> String:
+	return (BITE_WORDS if _move_name == "bite" else SCRATCH_WORDS).pick_random()
+
+
+func _on_hit_fx(at: Vector2, finisher: bool) -> void:
+	if _move_name == "bite":
+		Vfx.sparks(get_parent(), at, Color.WHITE, 4 if not finisher else 8, 110.0, aim_dir())
+	else:
+		Vfx.claws(get_parent(), at, stats.vfx_color, aim_dir())
+
+
+func hand_offset() -> Vector2:
+	return Vector2(0, 3) * _s
+
+
+func face_radius() -> float:
+	return 8.0 * _s
+
+
+## The groin is under the belly, between the hind legs; the butt is the rump at the back.
+func pelvis_point(front: bool) -> Vector2:
+	return torso.to_global((Vector2(-facing * 4.0, 4.0) if front else Vector2(-facing * 9.0, -0.5)) * _s)
+
+
+func _marker_offset() -> Vector2:
+	return Vector2(0, -16) * _s
+
+
+func _update_visuals(delta: float) -> void:
+	super(delta)
+	var claws := _move_name == "scratch"
+	if claws != _claws_out:
+		_claws_out = claws
+		for side: String in ["L", "R"]:
+			(parts["LowerArm" + side].get_node("Art") as Node2D).queue_redraw()
+
+
+# --- Art ------------------------------------------------------------------------
+# Drawn facing +x, like the humans; Fighter flips the Art nodes with `facing`.
+
+## The fur silhouette of a body part, in its art space: a list of polygons (the ink layer draws them fattened).
+## Limbs and tail segments are drawn a little longer than their physics shape, so they overlap at the joints.
+func _silhouette(art: Node2D) -> Array[PackedVector2Array]:
+	var kind: String = art.get_meta("cat_part", "")
+	var shape: Shape2D = art.get_meta("art_shape")
+	var polys: Array[PackedVector2Array] = []
+	match kind:
+		"body":
+			# A flat capsule, a bit fuller at the chest and the rump.
+			var body := PackedVector2Array()
+			for p in _shape_polygon(_capsule(5.0, 20.0)):
+				body.append(Vector2(-p.y, p.x * (1.0 + 0.1 * clampf(-p.y / 10.0, 0.0, 1.0))))
+			polys.append(body)
+		"paw":
+			polys.append(_segment(shape, 0.2, 1.0))
+			polys.append(_oval(Vector2(0.8, shape.height / 2.0 - 0.6), 2.6, 1.7))
+		"thigh":
+			polys.append(_segment(shape, 0.5, 1.5))
+		_:
+			polys.append(_segment(shape, 0.3, 1.5))
+	return polys
+
+
+## A capsule shape as a polygon, `grow` wider and `extend` longer at each end.
+func _segment(shape: CapsuleShape2D, grow: float, extend: float) -> PackedVector2Array:
+	return _shape_polygon(_capsule(shape.radius + grow, shape.height + 2.0 * (extend + grow)))
+
+
+func _paint_ink(ink: Node2D, art: Node2D) -> void:
+	var col := _c(OUTLINE)
+	for poly in _silhouette(art):
+		ink.draw_colored_polygon(poly, col)
+		var closed := poly.duplicate()
+		closed.append(poly[0])
+		ink.draw_polyline(closed, col, 1.5)
+
+
+func _paint_fur(ci: Node2D) -> void:
+	for poly in _silhouette(ci):
+		ci.draw_colored_polygon(poly, _c(stats.skin_color))
+
+
+func _redraw_all() -> void:
+	super()
+	for ink in _inks:
+		ink.queue_redraw()
+
+
+func _paint_cat_body(ci: Node2D) -> void:
+	var fur := stats.skin_color
+	_paint_fur(ci)
+	ci.draw_rect(Rect2(-6, 3, 13, 1.5), _c(fur.darkened(0.07)))     # belly shade
+	ci.draw_rect(Rect2(-7, -4, 12, 1), _c(Color.WHITE))              # light along the back
+	ci.draw_line(Vector2(-4.5, 0.5), Vector2(-8.0, -1.2), _c(fur.darkened(0.1)), 0.7)   # haunch
+	for x in [7.0, 8.6]:                                              # chest fluff
+		ci.draw_line(Vector2(x, 3.0), Vector2(x + 0.8, 4.6), _c(fur.darkened(0.12)), 0.6)
+	if _welt_time > 0.0:
+		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
+		ci.draw_circle(Vector2(-8.5, -1.0), 2.3, Color(_c(OUTLINE), a))
+		ci.draw_circle(Vector2(-8.5, -1.0), 1.8, Color(_c(Color("e8465a")), a))
+		ci.draw_circle(Vector2(-9.0, -1.5), 0.6, Color(_c(Color("ffb3bd")), a))
+
+
+func _paint_cat_head(ci: Node2D) -> void:
+	var fur := stats.skin_color
+	var pink := stats.top_accent
+	var face := (_face if _face != "" else "normal") if alive else "ko"
+	var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry"]   # ears pinned back
+	var far_ear := [Vector2(-3.5, -3), Vector2(-5.5, -7), Vector2(-0.5, -4.5)] if flat \
+			else [Vector2(-3.5, -3), Vector2(-1.8, -9.5), Vector2(0.5, -4)]
+	_fill(ci, PackedVector2Array(far_ear), fur.darkened(0.15))
+	# Head and muzzle as one silhouette: both outlines first, then both fills.
+	ci.draw_circle(Vector2.ZERO, 5.8, _c(OUTLINE))
+	ci.draw_circle(Vector2(4.3, 1.6), 2.9, _c(OUTLINE))
+	ci.draw_circle(Vector2.ZERO, 5.2, _c(fur))
+	ci.draw_circle(Vector2(4.3, 1.6), 2.3, _c(fur))
+	ci.draw_rect(Rect2(-4, 2, 3, 2), _c(fur.darkened(0.07)))           # jaw shading
+	_fill(ci, PackedVector2Array([Vector2(-5.2, 0.5), Vector2(-7.2, 2.2), Vector2(-5.0, 3.4)]), fur)   # cheek fluff
+	# The grey patch on top of her head.
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-2.0, -4.6), Vector2(1.0, -5.2), Vector2(2.6, -4.2),
+			Vector2(0.8, -2.8), Vector2(-1.6, -3.2)]), _c(stats.hair_color))
+	var near_ear := [Vector2(-0.5, -4.5), Vector2(-3.5, -8.5), Vector2(3.0, -4.6)] if flat \
+			else [Vector2(0.0, -4.2), Vector2(2.2, -10.0), Vector2(4.6, -3.4)]
+	_fill(ci, PackedVector2Array(near_ear), fur)
+	var inner := PackedVector2Array([near_ear[0].lerp(near_ear[2], 0.25) + Vector2(0, -0.3),
+			near_ear[1].lerp(near_ear[0].lerp(near_ear[2], 0.5), 0.3), near_ear[2].lerp(near_ear[0], 0.25) + Vector2(0, -0.3)])
+	ci.draw_colored_polygon(inner, _c(pink))
+	ci.draw_rect(Rect2(6.2, 0.0, 1.2, 1.0), _c(pink.darkened(0.1)))   # nose
+	_paint_cat_eye(ci, face)
+	_paint_cat_mouth(ci, face)
+	var whisker := _c(Color(0.62, 0.6, 0.7))
+	ci.draw_line(Vector2(5.0, 1.8), Vector2(10.5, 0.8), whisker, 0.5)
+	ci.draw_line(Vector2(5.0, 2.6), Vector2(10.2, 3.6), whisker, 0.5)
+
+
+## The eye we see: amber facing right (her right eye), blue facing left (her left eye).
+func _paint_cat_eye(ci: Node2D, face: String) -> void:
+	var ink := _c(Color("18141c"))
+	var iris := _c(stats.eye_color if facing > 0 else stats.shoe_accent)
+	var e := Vector2(2.4, -1.2)
+	match face:
+		"ko":
+			ci.draw_line(e + Vector2(-1, -1), e + Vector2(1, 1), ink, 0.8)
+			ci.draw_line(e + Vector2(-1, 1), e + Vector2(1, -1), ink, 0.8)
+		"blink":
+			ci.draw_line(e + Vector2(-1.2, 0.3), e + Vector2(1.2, 0.3), ink, 0.8)
+		"launch":
+			# Huge black pupils: pure panic.
+			ci.draw_circle(e, 2.3, ink)
+			ci.draw_circle(e, 1.9, iris)
+			ci.draw_circle(e + Vector2(0.2, 0), 1.5, ink)
+			ci.draw_rect(Rect2(e + Vector2(-0.6, -1.0), Vector2(0.7, 0.7)), _c(Color.WHITE))
+		"dizzy":
+			ci.draw_arc(e, 1.6, 0.0, TAU * 0.85, 10, ink, 0.6)
+			ci.draw_arc(e, 0.8, PI, TAU * 1.3, 8, ink, 0.6)
+		"angry":
+			ci.draw_rect(Rect2(e + Vector2(-1.2, -0.3), Vector2(2.6, 1.4)), iris)
+			ci.draw_rect(Rect2(e + Vector2(0.2, -0.3), Vector2(0.6, 1.4)), ink)
+			ci.draw_line(e + Vector2(-1.6, -1.6), e + Vector2(1.8, -0.4), ink, 0.8)
+		"hurt", "sting_front", "wince":
+			ci.draw_line(e + Vector2(-1, -1), e + Vector2(1, 0), ink, 0.8)     # >_<
+			ci.draw_line(e + Vector2(1, 0), e + Vector2(-1, 1), ink, 0.8)
+		"sting_back":
+			ci.draw_circle(e, 2.2, ink)
+			ci.draw_circle(e, 1.7, _c(Color.WHITE))
+			ci.draw_rect(Rect2(e + Vector2(0.2, -0.4), Vector2(0.7, 0.7)), ink)
+		"shout":
+			# Narrowed and fierce: a half-closed eye under an angry brow.
+			ci.draw_rect(Rect2(e + Vector2(-1.2, -0.3), Vector2(2.6, 1.4)), iris)
+			ci.draw_rect(Rect2(e + Vector2(0.2, -0.3), Vector2(0.6, 1.4)), ink)
+			ci.draw_line(e + Vector2(-1.6, -1.6), e + Vector2(1.8, -0.4), ink, 0.8)
+		_:
+			ci.draw_circle(e, 1.7, ink)
+			ci.draw_circle(e, 1.25, iris)
+			ci.draw_rect(Rect2(e + Vector2(0.1, -1.1), Vector2(0.6, 2.2)), ink)       # slit pupil
+			ci.draw_rect(Rect2(e + Vector2(-0.9, -0.9), Vector2(0.6, 0.6)), _c(Color.WHITE))
+
+
+func _paint_cat_mouth(ci: Node2D, face: String) -> void:
+	var line := _c(Color("6a5a66"))
+	var inside := _c(Color("5a1e24"))
+	match face:
+		"shout", "hurt", "sting_back", "launch", "angry":
+			# Wide open: a hiss (or a bite) with the fangs showing.
+			var mouth := PackedVector2Array([Vector2(3.6, 2.4), Vector2(7.0, 1.7), Vector2(6.0, 4.8), Vector2(4.2, 4.4)])
+			ci.draw_colored_polygon(mouth, inside)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(5.2, 2.1), Vector2(6.0, 2.0), Vector2(5.6, 3.3)]),
+					_c(Color.WHITE))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(4.4, 4.4), Vector2(5.1, 4.5), Vector2(4.8, 3.5)]),
+					_c(Color.WHITE))
+			ci.draw_circle(Vector2(5.0, 4.0), 0.6, _c(Color("e0606e")))
+		"ko", "dizzy":
+			ci.draw_line(Vector2(5.2, 2.6), Vector2(6.6, 2.4), line, 0.6)
+			ci.draw_circle(Vector2(6.0, 3.4), 0.8, _c(Color("ff7a8a")))   # tongue out
+		"sting_front", "wince":
+			ci.draw_rect(Rect2(4.4, 2.4, 2.6, 1.2), _c(Color.WHITE))
+			ci.draw_rect(Rect2(4.4, 2.4, 2.6, 1.2), line, false, 0.5)
+		_:
+			# The little "w" under the nose.
+			ci.draw_polyline(PackedVector2Array([Vector2(5.2, 2.6), Vector2(5.8, 3.1), Vector2(6.4, 2.2),
+					Vector2(6.9, 2.9)]), line, 0.6, true)
+
+
+func _paint_cat_leg(ci: Node2D) -> void:
+	_paint_fur(ci)
+	ci.draw_rect(Rect2(-0.5, -3, 1, 5), _c(Color.WHITE))
+
+
+func _paint_cat_thigh(ci: Node2D) -> void:
+	_paint_fur(ci)
+	ci.draw_rect(Rect2(0.5, -3, 1, 5), _c(Color.WHITE))
+	ci.draw_arc(Vector2(-0.5, 1.5), 2.0, 0.3, 2.2, 6, _c(stats.skin_color.darkened(0.1)), 0.6)
+
+
+func _paint_cat_paw(ci: Node2D) -> void:
+	var fur := stats.skin_color
+	_paint_fur(ci)
+	var shape: CapsuleShape2D = ci.get_meta("art_shape")
+	var y := shape.height / 2.0 - 0.6
+	for x in [0.9, 2.3]:                                                # toes
+		ci.draw_line(Vector2(x, y - 0.6), Vector2(x, y + 1.0), _c(fur.darkened(0.2)), 0.5)
+	ci.draw_rect(Rect2(-1.2, y + 1.0, 1.6, 0.7), _c(stats.top_accent))    # a toe bean peeking out
+	if _claws_out:
+		for dy in [-1.2, 0.0, 1.2]:
+			ci.draw_line(Vector2(3.0, y + dy), Vector2(4.8, y + dy + 0.7), _c(OUTLINE), 1.0)
+			ci.draw_line(Vector2(3.0, y + dy), Vector2(4.6, y + dy + 0.6), _c(Color.WHITE), 0.5)
+
+
+func _paint_cat_tail(ci: Node2D) -> void:
+	_paint_fur(ci)
+	ci.draw_rect(Rect2(0, -3, 1, 6), _c(Color.WHITE))

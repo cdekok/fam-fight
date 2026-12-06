@@ -1,9 +1,11 @@
-[gd_resource type="Resource" script_class="FighterStats" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="FighterStats" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/fighter/fighter_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/fighter/ultimates/speedrun.gd" id="2"]
 
 [resource]
 script = ExtResource("1")
+ultimate = ExtResource("2")
 display_name = "Kai"
 max_hp = 100.0
 move_speed = 150.0

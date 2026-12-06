@@ -2,6 +2,8 @@ extends SceneTree
 ## Headless physics smoke test. Run with:
 ##   godot --headless --script res://scripts/debug/sim_runner.gd
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
+## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball): P1 fires their special
+## at a 4-player match and the log shows everyone's HP, position and meter.
 
 var _arena: Node
 var _t := 0.0
@@ -10,7 +12,21 @@ var _pressed := {}
 var _min_y := 1000.0
 
 
+const ULT_PICKS := ["kai", "chris", "philas", "snowball"]
+
+
 func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("ult_"):
+			var caster: String = arg.trim_prefix("ult_")
+			var order: Array = [caster] + ULT_PICKS.filter(func(id: String) -> bool: return id != caster)
+			var picks := {}
+			for i in order.size():
+				picks[i] = load("res://data/fighters/%s.tres" % order[i])
+			root.get_node("Game").picks = picks
+	if "cat" in OS.get_cmdline_user_args():
+		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
+				1: load("res://data/fighters/chris.tres")}
 	_arena = load("res://scenes/levels/test_arena.tscn").instantiate()
 	root.add_child.call_deferred(_arena)
 
@@ -27,6 +43,13 @@ func _physics_process(delta: float) -> bool:
 		if scenario in args:
 			_combat_scenario(scenario)
 			return _t > 5.0
+	for arg in args:
+		if arg.begins_with("ult_"):
+			_ult_scenario(arg.trim_prefix("ult_"))
+			return _t > 6.0
+	if "cat" in args:
+		_cat_scenario()
+		return _t > 7.5
 	if "jump" in args:
 		_jump_scenario()
 		return _t > 6.0
@@ -75,6 +98,28 @@ func _jump_scenario() -> void:
 		print(line)
 
 
+## P1 (Snowball) walks up to P2 (Chris), scratches twice and bites, turns around and back, then triple-jumps.
+func _cat_scenario() -> void:
+	_arena.spawn_weapons = false
+	_hold("p1_right", (_t > 1.0 and _t < 2.6) or (_t > 4.6 and _t < 4.8))
+	_hold("p1_attack", (_t > 2.8 and _t < 2.85) or (_t > 3.2 and _t < 3.25))
+	_hold("p1_kick", _t > 3.6 and _t < 3.65)
+	_hold("p1_left", _t > 4.2 and _t < 4.4)
+	_hold("p1_jump", (_t > 5.5 and _t < 5.7) or (_t > 5.8 and _t < 6.0) or (_t > 6.1 and _t < 6.3))
+	var cat = _arena.fighters[0]
+	_min_y = minf(_min_y, cat.torso.global_position.y)
+	if _t >= _next_print:
+		_next_print += 0.2
+		var chris = _arena.fighters[1]
+		var head: Vector2 = cat.parts["Head"].global_position
+		var tail: Vector2 = cat.parts["Tail2"].global_position
+		print("t=%.1f cat pos=(%.0f,%.0f) rot=%.2f face=%d head=(%+.0f,%+.0f) tail=(%+.0f,%+.0f) grd=%s jumps=%d move=%s | Chris x=%.0f hp=%.0f stiff=%.2f | minY=%.0f" % [
+			_t, cat.torso.global_position.x, cat.torso.global_position.y, cat.torso.global_rotation, cat.facing,
+			head.x - cat.torso.global_position.x, head.y - cat.torso.global_position.y,
+			tail.x - cat.torso.global_position.x, tail.y - cat.torso.global_position.y,
+			cat.grounded, cat._jumps_used, cat._move_name, chris.torso.global_position.x, chris.hp, chris.stiffness, _min_y])
+
+
 ## P1 (Kai) tests one attack on P2 (Chris), who stands still.
 ## kick: walk up and kick three times. Weapons: pick one up, walk up (or stay back for the slipper) and use it.
 var _spawned := false
@@ -96,9 +141,29 @@ func _combat_scenario(scenario: String) -> void:
 		var kai = _arena.fighters[0]
 		var chris = _arena.fighters[1]
 		var held: String = kai.weapon.weapon_name if kai.weapon else "-"
-		var line := "t=%.1f  Kai x=%.0f holding=%s  |  Chris pos=(%.0f,%.0f) hp=%.0f stiff=%.2f alive=%s" % [
-			_t, kai.torso.global_position.x, held, chris.torso.global_position.x,
-			chris.torso.global_position.y, chris.hp, chris.stiffness, chris.alive]
+		var line := "t=%.1f  Kai x=%.0f holding=%s meter=%.0f  |  Chris pos=(%.0f,%.0f) hp=%.0f stiff=%.2f alive=%s meter=%.0f" % [
+			_t, kai.torso.global_position.x, held, kai.meter, chris.torso.global_position.x,
+			chris.torso.global_position.y, chris.hp, chris.stiffness, chris.alive, chris.meter]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f) v=%.0f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.linear_velocity.length()]
+		print(line)
+
+
+## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Snowball steers right.
+func _ult_scenario(caster: String) -> void:
+	_arena.spawn_weapons = false
+	_hold("p1_special", _t > 1.5 and _t < 1.7)
+	if caster == "chris":
+		_hold("p1_right", _t > 2.0 and _t < 3.05)
+	if caster == "snowball":
+		_hold("p1_right", _t > 2.2 and _t < 3.0)
+		_hold("p1_down", _t > 3.0 and _t < 3.5)
+	if _t >= _next_print:
+		_next_print += 0.1
+		var p1 = _arena.fighters[0]
+		var ult = p1.ultimate
+		var line := "t=%.1f ts=%.2f %s phase=%d inv=%s" % [_t, Engine.time_scale, caster, ult.phase, p1.invulnerable]
+		for f in _arena.fighters:
+			var p: Vector2 = f.torso.global_position
+			line += " | %s (%.0f,%.0f) hp=%.0f m=%.0f%s" % [f.fighter_id(), p.x, p.y, f.hp, f.meter, "" if f.alive else " KO"]
 		print(line)

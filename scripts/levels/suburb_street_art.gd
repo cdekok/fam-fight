@@ -10,6 +10,11 @@ var swing := Rect2()
 
 
 func _draw() -> void:
+	# Soft shade the bridge and porches cast on what's behind them.
+	for r: Rect2 in [bridge] + porches:
+		if r.size != Vector2.ZERO:
+			for k in 4:
+				draw_rect(Rect2(r.position.x + 4, r.end.y + k * 5, r.size.x - 8, 5), Color(0.1, 0.08, 0.2, 0.16 - k * 0.035))
 	_draw_canopy()
 	for porch in porches:
 		var mirrored := porch.get_center().x > 0.0

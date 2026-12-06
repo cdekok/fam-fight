@@ -8,6 +8,8 @@ extends Node2D
 signal died(fighter: Fighter)
 signal health_changed(fighter: Fighter)
 signal hit_landed(strength: float, at: Vector2, color: Color)
+signal meter_changed(fighter: Fighter)
+signal ultimate_started(fighter: Fighter, title: String)
 
 const WORLD_LAYER := 1
 const FIGHTER_LAYER := 2
@@ -49,6 +51,17 @@ const STING_STUN := 0.65        # how long a towel snap takes away control
 const STING_HOP := 240.0        # upward speed of the yelp after a snap on the butt
 const STING_STIFFNESS := 0.45   # the body stays half-tense during the snap, so the reaction reads
 const WELT_TIME := 3.0          # how long the red welt on the bum stays visible
+# The FAM meter: a full meter + the Special button fires the fighter's ultimate.
+const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
+const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
+const GETUP_TIME := 0.55        # back on their feet after a knockdown: shake it off
+## Faces a fighter's sprites may not have yet, and what to show instead.
+const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout"}
+
+const METER_MAX := 100.0
+const KO_METER := 15.0          # for knocking someone out (or off the screen) ...
+const KO_CREDIT_TIME := 4.0     # ... if you hit them this recently
+const XRAY_TIME := 0.3          # the lightning skeleton flash
 
 @export var player_index := 0
 @export var stats: FighterStats
@@ -57,6 +70,14 @@ const WELT_TIME := 3.0          # how long the red welt on the bum stays visible
 
 var hp := 100.0
 var alive := true
+## The FAM meter, 0..METER_MAX. The arena carries it over between rounds.
+var meter := 0.0
+## Hits and stings pass straight through (the ultimate freeze, Kai's dash...).
+var invulnerable := false
+## This fighter's ultimate (from stats.ultimate), or null.
+var ultimate: Ultimate = null
+## What the fighter is standing on (the collider under the ground ray), or null.
+var ground_body: Object = null
 var stiffness := 1.0
 var stun_time := 0.0
 var _stun_floor := 0.0         # stiffness held during a stun: 0 = full ragdoll, >0 = flinch
@@ -110,6 +131,23 @@ var _hs := 1.0                    # stats.head_scale
 var _ride_height := RIDE_HEIGHT
 var _sprite_material: ShaderMaterial   # shared by this fighter's sprites, when stats.sprite_dir is set
 var _sprite_faces := {}                 # face name ("normal", "blink", "hurt", ...) -> head texture
+var _last_attacker: Fighter = null      # who hit us last, for the KO meter bonus
+var _last_hit_time := -100.0
+var _aura: Node2D                       # the glow around a fighter whose ultimate is ready
+var _aura_spark := 0.0
+var _xray_time := 0.0                   # > 0: struck by lightning, the skeleton shows
+var _xray: Node2D
+var _scorch_time := 0.0                 # > 0: singed by the grill, smoking
+var _scorch_puff := 0.0
+var _squash_t := -1.0                   # >= 0: the head and body are squashing from a hit (seconds since)
+var _squash_amp := 0.0
+var _recoil_time := 0.0                 # > 0: flinching from a light hit
+var _recoil_front := true               # the hit came from in front (lean back) or behind (lurch forward)
+var _flail_time := 0.0                  # > 0: launched, arms and legs windmilling
+var _getup_time := 0.0                  # > 0: just got back up, shaking it off
+var _knocked_down := false              # a heavy hit's stun is running
+var _anim_t := 0.0
+var _launch_free := 0.0                 # > 0: bounced by the level, so letting go of jump doesn't cut it short
 
 
 func _ready() -> void:
@@ -122,6 +160,15 @@ func _ready() -> void:
 	add_to_group("fighters")
 	_gravity = ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)
 	_build_body()
+	# Code-drawn fighters (Snowball) take the stage's light tint too; sprites get it in their shader.
+	var level: Level = get_parent().get("level") if get_parent() else null
+	if level and _sprite_material == null:
+		for visual in _visuals:
+			visual.self_modulate = level.ambient
+	if stats.ultimate:
+		ultimate = stats.ultimate.new()
+		ultimate.fighter = self
+		add_child(ultimate)
 
 
 # --- Body construction -------------------------------------------------------
@@ -156,12 +203,23 @@ func _build_body() -> void:
 		_hitboxes["Arm" + side] = _add_hitbox(lower_arm, Vector2(0, 4) * s)
 		_hitboxes["Leg" + side] = _add_hitbox(lower_leg, Vector2(0, 4.5) * s)
 
-	# A fighter's own limbs never collide with each other.
+	_no_self_collisions()
+	_build_overlays()
+	for limb: String in ["ArmL", "ArmR", "LegR"]:
+		var lower: RigidBody2D = parts["Lower" + limb]
+		_add_trail(limb, func() -> Vector2: return lower.to_global(Vector2(0, 4) * _s), 5.0 if limb == "LegR" else 4.0)
+
+
+## A fighter's own limbs never collide with each other.
+func _no_self_collisions() -> void:
 	var bodies: Array = parts.values()
 	for i in bodies.size():
 		for j in range(i + 1, bodies.size()):
 			bodies[i].add_collision_exception_with(bodies[j])
 
+
+## The shadow, the "P1" marker and the dizzy stars: drawn in world space, not on a body part.
+func _build_overlays() -> void:
 	_shadow = Node2D.new()
 	_shadow.top_level = true
 	_shadow.z_index = -3
@@ -178,23 +236,37 @@ func _build_body() -> void:
 	_dizzy.visible = false
 	_dizzy.draw.connect(_paint_dizzy)
 	add_child(_dizzy)
-	for limb: String in ["ArmL", "ArmR", "LegR"]:
-		var trail := SwingTrail.new()
-		var lower: RigidBody2D = parts["Lower" + limb]
-		trail.target = func() -> Vector2: return lower.to_global(Vector2(0, 4) * _s)
-		trail.color = stats.vfx_color
-		trail.width = 5.0 if limb == "LegR" else 4.0
-		add_child(trail)
-		_trails[limb] = trail
+	_aura = Node2D.new()
+	_aura.top_level = true
+	_aura.z_index = -1
+	_aura.visible = false
+	_aura.draw.connect(_paint_aura)
+	add_child(_aura)
+	_xray = Node2D.new()
+	_xray.top_level = true
+	_xray.z_index = 36
+	_xray.visible = false
+	_xray.draw.connect(_paint_xray)
+	add_child(_xray)
 
 
-func _add_hitbox(limb: RigidBody2D, at: Vector2) -> Area2D:
+## A swing trail for an attacking limb (a key of _trails), following `target` (a global point).
+func _add_trail(limb: String, target: Callable, width: float) -> void:
+	var trail := SwingTrail.new()
+	trail.target = target
+	trail.color = stats.vfx_color
+	trail.width = width
+	add_child(trail)
+	_trails[limb] = trail
+
+
+func _add_hitbox(limb: RigidBody2D, at: Vector2, radius := 4.0) -> Area2D:
 	var area := Area2D.new()
 	area.collision_layer = 0
 	area.collision_mask = FIGHTER_LAYER
 	area.monitorable = false
 	var shape := CollisionShape2D.new()
-	shape.shape = _circle(4.0 * _s)
+	shape.shape = _circle(radius * _s)
 	shape.position = at
 	area.add_child(shape)
 	limb.add_child(area)
@@ -255,6 +327,12 @@ func _attach_sprite(visual: Node2D, part_name: String) -> void:
 	if _sprite_material == null:
 		_sprite_material = ShaderMaterial.new()
 		_sprite_material.shader = SPRITE_SHADER
+		var level: Level = get_parent().get("level") if get_parent() else null
+		if level:
+			_sprite_material.set_shader_parameter("light_dir", level.light_dir)
+			_sprite_material.set_shader_parameter("rim_color", level.rim_color)
+			_sprite_material.set_shader_parameter("rim_strength", level.rim_strength)
+			_sprite_material.set_shader_parameter("ambient", level.ambient)
 	var sprite := Sprite2D.new()
 	sprite.texture = load(path)
 	sprite.scale = Vector2.ONE / SPRITE_DENSITY
@@ -264,7 +342,8 @@ func _attach_sprite(visual: Node2D, part_name: String) -> void:
 	visual.add_child(sprite)
 	visual.set_meta("sprite", sprite)
 	if part_name == "Head":
-		for face: String in ["normal", "blink", "hurt", "shout", "ko", "sting_back", "sting_front"]:
+		for face: String in ["normal", "blink", "hurt", "shout", "ko", "sting_back", "sting_front",
+				"wince", "launch", "dizzy", "angry"]:
 			var face_path := stats.sprite_dir.path_join("head_%s.png" % face)
 			if ResourceLoader.exists(face_path):
 				_sprite_faces[face] = load(face_path)
@@ -292,13 +371,14 @@ func _unscaled(shape: Shape2D, k: float) -> Shape2D:
 	return copy
 
 
-func _join(a: RigidBody2D, b: RigidBody2D, at: Vector2) -> void:
+func _join(a: RigidBody2D, b: RigidBody2D, at: Vector2) -> PinJoint2D:
 	var joint := PinJoint2D.new()
 	joint.position = at
 	joint.disable_collision = true
 	add_child(joint)
 	joint.node_a = joint.get_path_to(a)
 	joint.node_b = joint.get_path_to(b)
+	return joint
 
 
 func _capsule(radius: float, height: float) -> CapsuleShape2D:
@@ -344,7 +424,12 @@ func _physics_process(delta: float) -> void:
 
 	_check_ground()
 
-	var can_act := alive and stun_time <= 0.0 and stiffness > 0.6
+	var ult_running := ultimate != null and ultimate.is_running()
+	var can_act := alive and stun_time <= 0.0 and stiffness > 0.6 and not ult_running
+	if can_act and _ultimate_pressed() and ultimate and ultimate.can_start():
+		_start_ultimate()
+		can_act = false
+		ult_running = true
 	if can_act:
 		if absf(move) > 0.2 and not is_attacking():
 			facing = 1 if move > 0.0 else -1
@@ -370,12 +455,15 @@ func _physics_process(delta: float) -> void:
 		torso.linear_velocity = velocity
 
 	# Releasing jump early cuts the jump short.
-	if alive and not grounded and torso.linear_velocity.y < 0.0 and not Input.is_action_pressed(_act("jump")):
+	if alive and not grounded and torso.linear_velocity.y < 0.0 and not ult_running and _launch_free <= 0.0 \
+			and not Input.is_action_pressed(_act("jump")):
 		torso.apply_central_force(Vector2(0, _total_mass * _gravity * 1.2))
 
 	_apply_balance()
 	_apply_pose(delta)
 	_update_attack(delta)
+	if ult_running:
+		ultimate.physics(delta, move, vertical)
 	if weapon:
 		weapon.follow_hand(parts["LowerArmR"])
 		weapon.update_attack(delta)
@@ -386,6 +474,67 @@ func _act(action: String) -> String:
 	return "p%d_%s" % [player_index + 1, action]
 
 
+## The Special button fires the ultimate (when the FAM meter is full).
+func _ultimate_pressed() -> bool:
+	return Input.is_action_just_pressed(_act("special"))
+
+
+func _start_ultimate() -> void:
+	_move_name = ""
+	_attack_elapsed = -1.0
+	for trail: SwingTrail in _trails.values():
+		trail.emitting = false
+	set_meter(0.0)
+	ultimate.start()
+	_set_face("shout", 0.8)
+	Audio.play_at("ult_voice_" + fighter_id(), torso.global_position, -2.0, 1.0, 0.02)
+	ultimate_started.emit(self, ultimate.title)
+
+
+## Add to the FAM meter. Nothing is gained while your own ultimate runs, so ultimates can't chain.
+func add_meter(amount: float) -> void:
+	if amount <= 0.0 or not alive or (ultimate and ultimate.is_running()):
+		return
+	set_meter(meter + amount)
+
+
+func set_meter(value: float) -> void:
+	var was_full := meter >= METER_MAX
+	meter = clampf(value, 0.0, METER_MAX)
+	if meter >= METER_MAX and not was_full and ultimate:
+		Audio.play_at("ult_ready", torso.global_position if torso else global_position, -4.0, 1.0, 0.0)
+		if torso:
+			Vfx.sparks(get_parent(), torso.global_position, stats.vfx_color.lightened(0.4), 10, 160.0)
+	meter_changed.emit(self)
+
+
+func meter_full() -> bool:
+	return meter >= METER_MAX and ultimate != null
+
+
+## Pass through another fighter's body for a moment (an ultimate's launch would otherwise be absorbed by
+## the caster's own body still pressing on the target).
+func ignore_collisions_with(other: Fighter, time: float) -> void:
+	var mine: Array = parts.values()
+	var theirs: Array = other.parts.values()
+	for a: RigidBody2D in mine:
+		for b: RigidBody2D in theirs:
+			a.add_collision_exception_with(b)
+	await get_tree().create_timer(time, false).timeout
+	if not is_instance_valid(other) or not is_inside_tree():
+		return
+	for a: RigidBody2D in mine:
+		for b: RigidBody2D in theirs:
+			if is_instance_valid(a) and is_instance_valid(b):
+				a.remove_collision_exception_with(b)
+
+
+## Set the velocity of every body part (ultimates fly the whole body around).
+func set_velocity(v: Vector2) -> void:
+	for part: RigidBody2D in parts.values():
+		part.linear_velocity = v
+
+
 func _update_timers(delta: float) -> void:
 	if not alive:
 		stiffness = 0.0
@@ -394,6 +543,16 @@ func _update_timers(delta: float) -> void:
 		stiffness = minf(stiffness, _stun_floor)
 	else:
 		stiffness = move_toward(stiffness, 1.0, delta * 2.0)
+	_anim_t += delta
+	_launch_free -= delta
+	_recoil_time -= delta
+	_flail_time -= delta
+	_getup_time -= delta
+	if _knocked_down and stun_time <= 0.0:
+		_knocked_down = false
+		_flail_time = 0.0
+		if alive:
+			_getup_time = GETUP_TIME   # back up: shake it off
 	_coyote -= delta
 	_jump_lock -= delta
 	_attack_cooldown -= delta
@@ -408,6 +567,7 @@ func _check_ground() -> void:
 			from, from + Vector2(0, _ride_height + GROUND_SNAP), WORLD_LAYER, _rids)
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	_ground_dist = (hit.position.y - from.y) if hit else -1.0
+	ground_body = hit.collider if hit else null
 	grounded = _ground_dist >= 0.0 and _jump_lock <= 0.0 and stiffness > 0.3
 	if grounded:
 		_coyote = 0.1
@@ -428,13 +588,13 @@ func _check_ground() -> void:
 
 
 func _apply_balance() -> void:
-	if grounded:
-		var offset := clampf(_ride_height - _ground_dist, -GROUND_SNAP, 10.0)
-		var up := _total_mass * (_gravity + SPRING_K * offset + SPRING_C * torso.linear_velocity.y) * stiffness
-		if up > 0.0:
-			torso.apply_central_force(Vector2(0, -up))
+	_hold_up()
 	var lean := clampf(torso.linear_velocity.x / 900.0, -0.25, 0.25)
 	_drive(torso, lean, 18.0, 0.35 * stiffness)
+	if _recoil_time > 0.0 and alive:
+		# Flinch: rock back from a hit to the front, lurch forward from one in the back.
+		var k := _recoil_time / RECOIL_TIME
+		_drive(torso, facing * (-0.45 if _recoil_front else 0.35) * k, 18.0, 0.4)
 	if _sting_time > 0.0 and alive:
 		# Double over (trembling) after a snap to the groin; arch the back after one to the butt.
 		var k := _sting_k()
@@ -492,6 +652,38 @@ func _try_jump() -> void:
 		part.linear_velocity = Vector2(part.linear_velocity.x, -stats.jump_speed)
 
 
+## Bounced straight up by the level (a trampoline): like a jump, but it works even while knocked down,
+## and a double jump is still left afterwards.
+func launch_up(speed: float) -> void:
+	_jumps_used = 1
+	_coyote = 0.0
+	_jump_lock = 0.2
+	_launch_free = speed / _gravity
+	grounded = false
+	_fall_speed = 0.0
+	for part: RigidBody2D in parts.values():
+		part.linear_velocity = Vector2(part.linear_velocity.x, -speed)
+
+
+## Every jump is available again (paddling in water).
+func refresh_jumps() -> void:
+	_jumps_used = 0
+
+
+## Seared by something hot: smoke trails off the body for a moment and it looks singed.
+func scorch(time := 1.6) -> void:
+	_scorch_time = maxf(_scorch_time, time)
+
+
+## The spring under the torso that holds the body at standing height while grounded.
+func _hold_up() -> void:
+	if grounded:
+		var offset := clampf(_ride_height - _ground_dist, -GROUND_SNAP, 10.0)
+		var up := _total_mass * (_gravity + SPRING_K * offset + SPRING_C * torso.linear_velocity.y) * stiffness
+		if up > 0.0:
+			torso.apply_central_force(Vector2(0, -up))
+
+
 ## Pose angles are "forward-positive" radians relative to the parent part:
 ## 0 = hanging straight down, PI/2 = pointing straight ahead in the facing direction.
 func _apply_pose(delta: float) -> void:
@@ -528,7 +720,7 @@ func _apply_pose(delta: float) -> void:
 	# Overrides from the current move or weapon. Each entry: part -> [angle, gain].
 	var overrides := {}
 	if _move_name != "":
-		var move: Dictionary = MOVES[_move_name]
+		var move := _move_data(_move_name)
 		var limb := _attack_limb
 		var is_leg := limb.begins_with("Leg")
 		if _attack_elapsed < move.windup:
@@ -541,6 +733,18 @@ func _apply_pose(delta: float) -> void:
 		var arm := weapon.arm_pose()   # (upper, lower, gain)
 		overrides["UpperArmR"] = [arm.x, arm.z]
 		overrides["LowerArmR"] = [arm.y, arm.z]
+	if _recoil_time > 0.0 and alive:
+		# Hands fly up to cover the face (hit from the front) or out behind (hit in the back); a stagger step.
+		var arm := Vector2(2.1, 2.0) if _recoil_front else Vector2(-0.9, 0.3)
+		for side: String in ["L", "R"]:
+			if side == "R" and weapon:
+				continue
+			overrides["UpperArm" + side] = [arm.x + (0.15 if side == "L" else 0.0), 28.0]
+			overrides["LowerArm" + side] = [arm.y, 28.0]
+		overrides["UpperLegL"] = [-0.45 if _recoil_front else 0.5, 24.0]
+		overrides["LowerLegL"] = [-0.35, 24.0]
+	if ultimate and ultimate.is_running():
+		overrides.merge(ultimate.pose_overrides(), true)
 	for part_name: String in overrides:
 		pose[part_name] = overrides[part_name][0]
 
@@ -561,6 +765,28 @@ func _apply_pose(delta: float) -> void:
 	_drive(parts["Head"], base * 0.4, 15.0, 0.3 * stiffness)
 	if _sting_time > 0.0 and alive:
 		_apply_sting_pose(base)
+	if _flail_time > 0.0 and alive and not grounded:
+		_apply_flail_pose(base)
+	if _getup_time > 0.0 and alive:
+		# Shaking it off: a quick head shake that dies down.
+		var k := _getup_time / GETUP_TIME
+		_drive(parts["Head"], base + sin(_anim_t * 40.0) * 0.45 * k, 30.0, 0.6)
+
+
+## Launched: arms windmill and legs bicycle, cartoon style. Ignores stiffness, so it works mid-ragdoll,
+## but gently enough that the body still tumbles.
+func _apply_flail_pose(base: float) -> void:
+	var phase := _anim_t * 17.0
+	for side: String in ["L", "R"]:
+		var off := 0.0 if side == "L" else PI
+		var upper := base - facing * (phase + off)
+		_drive(parts["UpperArm" + side], upper, 22.0, 0.4)
+		_drive(parts["LowerArm" + side], upper - facing * 0.7, 22.0, 0.4)
+		var s := sin(phase * 0.8 + off)
+		var thigh := base - facing * (0.35 + 0.8 * s)
+		_drive(parts["UpperLeg" + side], thigh, 20.0, 0.35)
+		_drive(parts["LowerLeg" + side], thigh + facing * (0.4 + 0.7 * maxf(0.0, s)), 20.0, 0.35)
+	_drive(parts["Head"], base - facing * 0.3, 14.0, 0.3)
 
 
 ## How far into the towel-snap reaction we are: 0 at the snap, 1 when it wears off.
@@ -629,31 +855,64 @@ func is_attacking() -> bool:
 func _start_move(move_name: String, vertical: float) -> void:
 	if is_attacking() or _attack_cooldown > 0.0:
 		return
-	if move_name == "punch":
-		_last_punch_arm = "R" if _last_punch_arm == "L" else "L"
-		_attack_limb = "Arm" + _last_punch_arm
-	else:
-		_attack_limb = "LegR"
+	_attack_limb = _pick_attack_limb(move_name)
 	set_aim(vertical, move_name)
 	_move_name = move_name
 	_attack_elapsed = 0.0
 	_hit_this_attack.clear()
-	Audio.play_at("whoosh_big" if move_name == "kick" else "whoosh", torso.global_position, -9.0)
+	Audio.play_at(_swing_sound(move_name), torso.global_position, -9.0)
 	_set_face("shout")
+
+
+## The stats of an unarmed move: a key of MOVES (a cat has its own moves).
+func _move_data(move_name: String) -> Dictionary:
+	return MOVES[move_name]
+
+
+## Which limb throws the move: punches alternate fists, kicks use the front leg.
+func _pick_attack_limb(move_name: String) -> String:
+	if move_name == "punch":
+		_last_punch_arm = "R" if _last_punch_arm == "L" else "L"
+		return "Arm" + _last_punch_arm
+	return "LegR"
+
+
+## The moment the strike starts: snap the limb tip out (an air kick also dives).
+func _on_strike(move: Dictionary) -> void:
+	var tip: RigidBody2D = parts["Lower" + _attack_limb]
+	tip.apply_central_impulse(aim_dir() * tip.mass * float(move.snap))
+	if _move_name == "kick" and not grounded:
+		torso.apply_central_impulse(aim_dir() * _total_mass * 120.0)   # diving kick
+
+
+## The sound of an unarmed hit that doesn't finish a combo.
+func _hit_sound() -> String:
+	return "kick" if _move_name == "kick" else "punch"
+
+
+## Extra effects for an unarmed hit at `at` (the cat leaves claw marks).
+func _on_hit_fx(_at: Vector2, _finisher: bool) -> void:
+	pass
+
+
+## The comic word for an unarmed hit: "" = a random one.
+func _hit_word(_finisher: bool) -> String:
+	return ""
+
+
+func _swing_sound(move_name: String) -> String:
+	return "whoosh_big" if move_name == "kick" else "whoosh"
 
 
 func _update_attack(delta: float) -> void:
 	if _move_name == "":
 		return
-	var move: Dictionary = MOVES[_move_name]
+	var move := _move_data(_move_name)
 	var was := _attack_elapsed
 	_attack_elapsed += delta
 	# Snap: a kick to the limb tip the moment the strike starts.
 	if was < move.windup and _attack_elapsed >= move.windup:
-		var tip: RigidBody2D = parts["Lower" + _attack_limb]
-		tip.apply_central_impulse(aim_dir() * tip.mass * float(move.snap))
-		if _move_name == "kick" and not grounded:
-			torso.apply_central_impulse(aim_dir() * _total_mass * 120.0)   # diving kick
+		_on_strike(move)
 	# A hit counts once the limb is extended, or a moment into the strike if it is jammed against someone.
 	var striking: bool = _attack_elapsed >= move.windup and _attack_elapsed <= move.hold_end
 	(_trails[_attack_limb] as SwingTrail).emitting = striking
@@ -690,18 +949,20 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 	if _combo_count >= COMBO_FINISHER:
 		_combo_count = 0
 		var knockback := aim_dir() * stats.punch_knockback * FINISHER_KNOCKBACK + Vector2(0, -FINISHER_LIFT)
-		other.take_hit(damage * 1.5, knockback, body, true)
+		other.take_hit(damage * 1.5, knockback, body, true, self)
 		other.daze(0.9)
 		hit_landed.emit(damage / 5.0, _limb_tip(), stats.vfx_color)
 		Audio.play_at("punch_heavy", _limb_tip())
-		Vfx.comic_word(get_parent(), _limb_tip(), "", stats.vfx_color, true)
+		Vfx.comic_word(get_parent(), _limb_tip(), _hit_word(true), stats.vfx_color, true)
+		_on_hit_fx(_limb_tip(), true)
 	else:
 		var knockback: Vector2 = aim_dir() * stats.punch_knockback * move.knockback + Vector2(0, -move.lift)
-		other.take_hit(damage, knockback, body, false)
+		other.take_hit(damage, knockback, body, false, self)
 		hit_landed.emit(damage / 15.0, _limb_tip(), stats.vfx_color)
-		Audio.play_at("kick" if _move_name == "kick" else "punch", _limb_tip(), -2.0)
+		Audio.play_at(_hit_sound(), _limb_tip(), -2.0)
 		if _combo_count == COMBO_FINISHER - 1 and randf() < 0.5:
-			Vfx.comic_word(get_parent(), _limb_tip(), "", stats.vfx_color.lightened(0.3), false)
+			Vfx.comic_word(get_parent(), _limb_tip(), _hit_word(false), stats.vfx_color.lightened(0.3), false)
+		_on_hit_fx(_limb_tip(), false)
 
 
 # --- Weapons ----------------------------------------------------------------
@@ -752,28 +1013,54 @@ func drop_weapon() -> void:
 
 ## heavy = full ragdoll launch. Otherwise the target only flinches: it is pushed back
 ## and loses control for a moment, but stays on its feet.
-func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := true) -> void:
-	if not alive:
+## `attacker` (if any) charges their FAM meter and gets the KO bonus if this hit leads to a knockout.
+func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := true, attacker: Fighter = null) -> void:
+	if not alive or invulnerable:
 		return
+	# A heavy hit knocks a fighter out of their ultimate (the caster is invulnerable when it can't be).
+	if heavy and ultimate and ultimate.is_running():
+		ultimate.interrupt()
+	add_meter(damage * stats.ult_gain_taken)
+	if attacker and attacker != self:
+		attacker.add_meter(damage * attacker.stats.ult_gain_dealt)
+		_last_attacker = attacker
+		_last_hit_time = Time.get_ticks_msec() / 1000.0
 	hp = maxf(0.0, hp - damage)
 	health_changed.emit(self)
 	_flash = FLASH_TIME
 	_redraw_all()
 	var kb := knockback / stats.weight
+	# Pushed backwards = hit from the front: the head snaps back. From behind it whips forward.
+	var from_front := signf(kb.x) != float(facing) if absf(kb.x) > 1.0 else true
+	var launched := heavy and kb.length() > LAUNCH_SPEED
 	if heavy:
 		drop_weapon()
 		stun_time = maxf(stun_time, 0.25 + kb.length() / 1400.0)
 		_stun_floor = 0.0
 		stiffness = 0.0
+		_knocked_down = true
+		_getup_time = 0.0
+		if launched:
+			_flail_time = stun_time
 	else:
 		if stun_time <= 0.0:
 			_stun_floor = FLINCH_STIFFNESS
 		stun_time = maxf(stun_time, 0.18)
 		stiffness = minf(stiffness, _stun_floor)
+		_recoil_time = RECOIL_TIME
+		_recoil_front = from_front
 	for p: RigidBody2D in parts.values():
 		p.apply_central_impulse(kb * p.mass)
 	part.apply_central_impulse(kb * part.mass * (1.0 if heavy else 0.5))
-	_set_face("hurt", 0.5 if heavy else 0.3)
+	var head: RigidBody2D = parts["Head"]
+	head.angular_velocity += (-1.0 if from_front else 1.0) * facing * (16.0 if heavy else 10.0)
+	_squash_t = 0.0
+	_squash_amp = clampf(0.16 + damage * 0.012 + (0.1 if heavy else 0.0), 0.15, 0.4)
+	# Sweat (and a little spit) flies off the face, away from the hit.
+	if damage > 0.0:
+		Vfx.sparks(get_parent(), face_point(), Color("d8f2ff"), 6 if heavy else 3, 140.0 + kb.length() * 0.2,
+				kb.normalized())
+	_set_face("launch" if launched else ("hurt" if heavy else "wince"), 0.5 if heavy else 0.3)
 	if _voice_cooldown <= 0.0 and (heavy or randf() < 0.35):
 		_voice_cooldown = 0.35
 		Audio.voice(fighter_id(), torso.global_position, heavy and kb.length() > 380.0)
@@ -800,10 +1087,17 @@ func daze(time: float) -> void:
 	_dizzy_time = maxf(_dizzy_time, time)
 
 
+## Struck by lightning: the body flashes white with a dark skeleton drawn over it for a moment.
+func xray(time := XRAY_TIME) -> void:
+	_xray_time = maxf(_xray_time, time)
+	_flash = maxf(_flash, time)
+	_redraw_all()
+
+
 ## A towel snap to the groin (front) or the butt: clutch the spot for a moment and, on the butt, leave a welt.
 ## The body stays half-tense (not a full ragdoll), so the clutch and the hop read clearly.
 func sting(front: bool) -> void:
-	if not alive:
+	if not alive or invulnerable:
 		return
 	_sting_time = STING_TIME
 	_sting_front = front
@@ -837,6 +1131,12 @@ func pelvis_point(front: bool) -> Vector2:
 func kill() -> void:
 	if not alive:
 		return
+	if ultimate:
+		ultimate.interrupt()
+	invulnerable = false
+	if _last_attacker and is_instance_valid(_last_attacker) and _last_attacker.alive \
+			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:
+		_last_attacker.add_meter(KO_METER)
 	alive = false
 	stiffness = 0.0
 	drop_weapon()
@@ -863,6 +1163,8 @@ func _update_visuals(delta: float) -> void:
 		if _flash <= 0.0:
 			_redraw_all()
 	_sting_time -= delta
+	_update_squash(delta)
+	_update_scorch(delta)
 	if _welt_time > 0.0:
 		_welt_time -= delta
 		(torso.get_node("Art") as Node2D).queue_redraw()
@@ -873,7 +1175,7 @@ func _update_visuals(delta: float) -> void:
 		_streak_timer = STREAK_INTERVAL
 		Vfx.streak(get_parent(), torso.global_position, torso.linear_velocity, stats.vfx_color)
 	var head: RigidBody2D = parts["Head"]
-	_marker.global_position = head.global_position.round() + Vector2(0, -17 if stats.hair_style == "messy" else -14) * _hs
+	_marker.global_position = head.global_position.round() + _marker_offset()
 	_update_face(delta)
 	_voice_cooldown -= delta
 	_dizzy_time -= delta
@@ -882,6 +1184,102 @@ func _update_visuals(delta: float) -> void:
 		_dizzy.global_position = head.global_position.round() + Vector2(0, -9) * _hs
 		_dizzy.queue_redraw()
 	_update_shadow()
+	_update_aura(delta)
+	if _xray_time > 0.0:
+		_xray_time -= delta
+	_xray.visible = _xray_time > 0.0 and fmod(_xray_time, 0.1) > 0.04
+	if _xray.visible:
+		_xray.queue_redraw()
+
+
+## Squash and stretch after a hit: the head and body squish flat, then wobble back like jelly.
+func _update_squash(delta: float) -> void:
+	if _squash_t < 0.0:
+		return
+	_squash_t += delta
+	var a := _squash_amp * exp(-_squash_t * 11.0) * cos(_squash_t * 38.0)
+	if _squash_t > 0.45:
+		a = 0.0
+		_squash_t = -1.0
+	for part_name: String in ["Head", "Torso"]:
+		var visual := parts[part_name].get_node("Art") as Node2D
+		var k: float = visual.get_meta("art_scale")
+		var m := a * (1.3 if part_name == "Head" else 0.8)
+		visual.scale = Vector2(facing * k * (1.0 + m), k * (1.0 - m))
+
+
+## Singed by the grill: smoke puffs off the body and it's darkened for a moment.
+func _update_scorch(delta: float) -> void:
+	if _scorch_time <= 0.0:
+		return
+	_scorch_time -= delta
+	_scorch_puff -= delta
+	if _scorch_puff <= 0.0 and alive:
+		_scorch_puff = 0.08
+		var at := torso.global_position + Vector2(randf_range(-6, 6), randf_range(-16, 6)) * _s
+		Vfx.smoke(get_parent(), at, 1, Color(0.3, 0.28, 0.3, 0.75))
+	if _sprite_material:
+		_sprite_material.set_shader_parameter("scorch", clampf(_scorch_time, 0.0, 1.0) * 0.7)
+	_redraw_all()
+
+
+## A pulsing glow and rising sparkles in the fighter's colour while the ultimate is ready.
+func _update_aura(delta: float) -> void:
+	_aura.visible = alive and meter_full() and not ultimate.is_running()
+	if not _aura.visible:
+		return
+	_aura.global_position = torso.global_position.round()
+	_aura.queue_redraw()
+	_aura_spark -= delta
+	if _aura_spark <= 0.0:
+		_aura_spark = 0.25
+		var at := torso.global_position + Vector2(randf_range(-10, 10), randf_range(-8, 14)) * _s
+		Vfx.sparks(get_parent(), at, stats.vfx_color.lightened(0.5), 1, 50.0, Vector2.UP)
+
+
+func _paint_aura() -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
+	var r := (20.0 + 3.0 * pulse) * _s
+	_aura.draw_circle(Vector2.ZERO, r, Color(stats.vfx_color, 0.10 + 0.08 * pulse))
+	_aura.draw_circle(Vector2.ZERO, r * 0.7, Color(stats.vfx_color.lightened(0.4), 0.10 + 0.06 * pulse))
+	_aura.draw_arc(Vector2.ZERO, r, 0.0, TAU, 28, Color(stats.vfx_color.lightened(0.3), 0.35 + 0.3 * pulse), 1.0)
+
+
+## The lightning skeleton: dark bones along every body part, a skull with hollow eyes.
+func _paint_xray() -> void:
+	var ink := Color("1e1830")
+	for part_name: String in parts:
+		var part: RigidBody2D = parts[part_name]
+		var shape: Shape2D = (part.get_child(0) as CollisionShape2D).shape
+		var local_rot: float = (part.get_child(0) as CollisionShape2D).rotation
+		if shape is CircleShape2D:   # the skull
+			var c: Vector2 = part.global_position
+			var r: float = shape.radius
+			_xray.draw_circle(c, r * 0.85, ink)
+			_xray.draw_circle(c, r * 0.6, Color.WHITE)
+			var ahead := Vector2(facing * r * 0.3, 0)
+			_xray.draw_circle(c + ahead + Vector2(-1.2, -0.5), 1.0, ink)
+			_xray.draw_circle(c + ahead + Vector2(1.6, -0.5), 1.0, ink)
+		elif shape is CapsuleShape2D:
+			var half: float = shape.height / 2.0 - shape.radius * 0.5
+			var axis := Vector2(0, half).rotated(part.global_rotation + local_rot)
+			var a: Vector2 = part.global_position - axis
+			var b: Vector2 = part.global_position + axis
+			if part == torso:   # a spine and a couple of ribs
+				_xray.draw_line(a, b, ink, 1.5)
+				var across: Vector2 = axis.orthogonal().normalized() * shape.radius * 0.8
+				for k: float in [0.25, 0.45, 0.65]:
+					var p := a.lerp(b, k)
+					_xray.draw_line(p - across, p + across, ink, 1.0)
+			else:
+				_xray.draw_line(a, b, ink, 1.5)
+				_xray.draw_circle(a, 1.2, ink)
+				_xray.draw_circle(b, 1.2, ink)
+
+
+## Where the "P1" tag floats, relative to the head.
+func _marker_offset() -> Vector2:
+	return Vector2(0, -17 if stats.hair_style == "messy" else -14) * _hs
 
 
 ## Pick the face to draw: hurt and shouting faces last a moment, and the eyes blink now and then.
@@ -891,8 +1289,14 @@ func _update_face(delta: float) -> void:
 	var face := _face
 	if _face_time <= 0.0:
 		face = ""
-		if stun_time > 0.0 or _sting_time > 0.0 or _dizzy_time > 0.0:
+		if _flail_time > 0.0 and not grounded:
+			face = "launch"
+		elif _dizzy_time > 0.0:
+			face = "dizzy"
+		elif stun_time > 0.0 or _sting_time > 0.0:
 			face = "hurt"
+		elif _getup_time > 0.0:
+			face = "angry"
 		elif is_attacking():
 			face = "shout"
 		elif _blink_timer <= 0.0:
@@ -947,6 +1351,8 @@ func _c(col: Color) -> Color:
 		return Color.WHITE
 	if not alive:
 		return col.lerp(Color(0.55, 0.55, 0.6), 0.45)
+	if _scorch_time > 0.0:
+		return col.lerp(Color(col.r * 0.45, col.g * 0.38, col.b * 0.36, col.a), clampf(_scorch_time, 0.0, 1.0) * 0.7)
 	return col
 
 
@@ -1050,6 +1456,8 @@ func _paint_hood(ci: Node2D, top: Color) -> void:
 func _paint_head(ci: Node2D) -> void:
 	if _sprite_art(ci):
 		var face := (_face if _face != "" else "normal") if alive else "ko"
+		if not _sprite_faces.has(face):
+			face = FACE_FALLBACK.get(face, "normal")
 		(ci.get_meta("sprite") as Sprite2D).texture = _sprite_faces.get(face, _sprite_faces.get("normal"))
 		return
 	var skin := stats.skin_color
@@ -1116,6 +1524,7 @@ func _paint_head(ci: Node2D) -> void:
 func _paint_face(ci: Node2D, skin: Color) -> void:
 	var ink := _c(Color("18141c"))
 	var face := _face if alive else "ko"
+	face = FACE_FALLBACK.get(face, face)
 	match face:
 		"ko":
 			ci.draw_rect(Rect2(2, -2, 1, 1), ink)      # x_x
@@ -1156,6 +1565,7 @@ func _paint_face(ci: Node2D, skin: Color) -> void:
 
 
 func _paint_mouth(ci: Node2D, skin: Color, face: String) -> void:
+	face = FACE_FALLBACK.get(face, face)
 	var lip := Color("b8485a") if stats.hair_style == "long" else skin.darkened(0.5)
 	var line := _c(lip)
 	var inside := _c(Color("5a1e24"))

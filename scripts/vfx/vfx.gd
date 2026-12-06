@@ -5,7 +5,8 @@ extends Node2D
 ## and victory confetti. Spawn them with the static helpers; each frees itself.
 ## Effects run on game time, so a hit-stop freezes the burst on its brightest frame.
 
-enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH }
+enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH, CLAWS,
+		LIGHTNING, GHOST }
 
 const INK := Color("1e1820")
 const GRAVITY := 520.0
@@ -29,6 +30,8 @@ var _particles: Array[Dictionary] = []
 var front := false                # snap: groin (true) or butt (false)
 var follow: Fighter = null        # snap: stays on this fighter's butt / groin while they fly
 var _dodge := Vector2.ZERO        # word bubbles: eased offset that keeps the bubble off every face
+var _target := Vector2.ZERO       # lightning: where the bolt ends (local)
+var _polys: Array[PackedVector2Array] = []   # afterimage: the body's silhouette (local)
 
 
 static func burst(parent: Node, at: Vector2, col: Color, power: float) -> void:
@@ -137,6 +140,33 @@ static func towel_snap(parent: Node, victim: Fighter, dir: Vector2, groin: bool)
 	fx.front = groin
 	fx.follow = victim
 	fx.z_index = 25
+
+
+## Three claw slashes raking down and forward (a cat's scratch).
+static func claws(parent: Node, at: Vector2, col: Color, dir: Vector2) -> void:
+	var fx := _make(parent, Kind.CLAWS, at, col, 0.4)
+	fx.direction = Vector2(signf(dir.x) if dir.x != 0.0 else 1.0, 0.0)
+	fx.z_index = 22
+
+
+## A lightning bolt from `from` (high above) down to `to`, with a glow where it strikes. It flickers and re-forks.
+static func lightning(parent: Node, from: Vector2, to: Vector2, col: Color, width := 1.0) -> void:
+	var fx := _make(parent, Kind.LIGHTNING, from, col, 0.4)
+	fx._target = to - from
+	fx.strength = width
+	fx.z_index = 32
+	sparks(parent, to, col, 14, 260.0)
+	sparks(parent, to, Color.WHITE, 8, 200.0, Vector2.UP)
+
+
+## A fading copy of a fighter's silhouette left behind (Kai's speedrun dash).
+static func afterimage(parent: Node, f: Fighter, col: Color) -> void:
+	var fx := _make(parent, Kind.GHOST, Vector2.ZERO, col, 0.28)
+	fx.z_index = -1
+	for part: RigidBody2D in f.parts.values():
+		var collision := part.get_child(0) as CollisionShape2D
+		var xform := (parent as Node2D).get_global_transform().affine_inverse() * collision.global_transform
+		fx._polys.append(xform * f._shape_polygon(collision.shape))
 
 
 static func _make(parent: Node, k: Kind, at: Vector2, col: Color, duration: float) -> Vfx:
@@ -248,6 +278,58 @@ func _draw() -> void:
 			_draw_ko(k)
 		Kind.SNAP:
 			_draw_snap(k)
+		Kind.CLAWS:
+			_draw_claws(k)
+		Kind.LIGHTNING:
+			_draw_lightning(k)
+		Kind.GHOST:
+			for poly in _polys:
+				draw_colored_polygon(poly, Color(color, 0.55 * (1.0 - k)))
+
+
+func _draw_lightning(k: float) -> void:
+	var fade := 1.0 - k
+	if k > 0.25 and fmod(_t, 0.08) < 0.03:
+		return   # flicker
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed + int(_t * 25.0)   # re-jag the bolt a few times while it lasts
+	var length := _target.length()
+	var dir := _target / maxf(length, 1.0)
+	var side := dir.orthogonal()
+	var pts := PackedVector2Array([Vector2.ZERO])
+	var steps := maxi(6, int(length / 16.0))
+	for i in range(1, steps):
+		var along := float(i) / steps
+		pts.append(_target * along + side * rng.randf_range(-9.0, 9.0) * strength)
+	pts.append(_target)
+	# A fork or two splitting off the main bolt.
+	for f in 2:
+		var at := rng.randi_range(1, steps - 2)
+		var fork := PackedVector2Array([pts[at]])
+		var p := pts[at]
+		for j in 3:
+			p += (dir + side * rng.randf_range(-1.2, 1.2)).normalized() * rng.randf_range(8.0, 16.0)
+			fork.append(p)
+		draw_polyline(fork, Color(color, 0.7 * fade), 2.0)
+		draw_polyline(fork, Color(1, 1, 1, fade), 0.8)
+	draw_polyline(pts, Color(color, 0.35 * fade), 9.0 * strength)
+	draw_polyline(pts, Color(color, fade), 4.0 * strength)
+	draw_polyline(pts, Color(1, 1, 1, fade), 1.8 * strength)
+	draw_circle(_target, 16.0 * strength * (1.0 - k * 0.5), Color(color, 0.45 * fade))
+	draw_circle(_target, 8.0 * strength * (1.0 - k), Color(1, 1, 1, fade))
+
+
+func _draw_claws(k: float) -> void:
+	var grow := minf(k * 6.0, 1.0)
+	var fade := clampf((1.0 - k) / 0.5, 0.0, 1.0)
+	var along := Vector2(direction.x * 0.75, 1.0).normalized()
+	var across := Vector2(-along.y, along.x)
+	for i in 3:
+		var a := across * (i - 1) * 3.4 - along * (7.0 - absf(i - 1) * 1.5)
+		var b := a + along * (14.0 - absf(i - 1) * 3.0) * grow
+		draw_line(a, b, Color(INK, fade), 3.2)
+		draw_line(a, b, Color(color, fade), 2.0)
+		draw_line(a.lerp(b, 0.2), b, Color(1, 1, 1, fade), 0.8)
 
 
 ## A comic word bubble that pops (overshoots, settles), drifts up, then fades.

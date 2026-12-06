@@ -20,6 +20,26 @@ func _ready() -> void:
 	_clouds = _layer(0.08, -29, _draw_clouds)
 	_layer(0.3, -28, _draw_far)
 	_layer(0.6, -27, _draw_street)
+	if parallax:
+		var front := Node2D.new()
+		front.z_index = 22
+		front.modulate = Color(0.55, 0.62, 0.55)
+		front.draw.connect(_draw_foreground.bind(front))
+		add_child(front)
+
+
+## Bushes and fence tops right in front of the camera along the bottom edge, darker and moving faster than
+## the stage, for depth.
+func _draw_foreground(ci: CanvasItem) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 55
+	for j in 26:
+		var x := -900.0 + j * 72.0 + rng.randf_range(-15, 15)
+		var r := rng.randf_range(14, 24)
+		var at := Vector2(x, 186 + rng.randf_range(0, 8))
+		ci.draw_circle(at, r + 1.5, Color("1e3a1c"))
+		ci.draw_circle(at, r, Color("3e7a34"))
+		ci.draw_circle(at + Vector2(-r * 0.25, -r * 0.3), r * 0.6, Color("4f9040"))
 
 
 func _process(delta: float) -> void:
@@ -84,6 +104,34 @@ func _draw_far(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(-1000, HORIZON + 30, 2000, 600), Color("8cc47a").lerp(haze, 0.25))
 
 
+func _lamp(ci: CanvasItem, x: float, base: float) -> void:
+	ci.draw_rect(Rect2(x - 6, base, 14, 2), Color(0, 0, 0, 0.15))
+	SuburbArt.box(ci, Rect2(x - 1, base - 46, 3, 46), Color("3d4450"))
+	ci.draw_rect(Rect2(x, base - 45, 1, 44), Color("5d6470"))
+	SuburbArt.box(ci, Rect2(x - 3, base - 4, 7, 4), Color("3d4450"))
+	SuburbArt.beam(ci, Vector2(x + 1, base - 45), Vector2(x + 9, base - 47), 1, Color("3d4450"))
+	SuburbArt.box(ci, Rect2(x + 6, base - 49, 7, 4), Color("3d4450"))
+	ci.draw_rect(Rect2(x + 7, base - 46, 5, 2), Color("fff1b0"))
+
+
+func _mailbox(ci: CanvasItem, x: float, base: float, i: int) -> void:
+	SuburbArt.box(ci, Rect2(x, base - 12, 2, 12), SuburbArt.WOOD_DARK)
+	var col: Color = [Color("3a5a8a"), Color("c0392b"), Color("2f4a3a"), Color("3a3a40")][i % 4]
+	SuburbArt.box(ci, Rect2(x - 4, base - 18, 10, 7), col)
+	ci.draw_rect(Rect2(x - 3, base - 17, 8, 1), col.lightened(0.3))
+	if i % 2 == 0:
+		SuburbArt.box(ci, Rect2(x + 5, base - 22, 2, 6), Color("e04040"))   # the flag is up
+
+
+func _hydrant(ci: CanvasItem, x: float, base: float) -> void:
+	ci.draw_rect(Rect2(x - 5, base, 12, 2), Color(0, 0, 0, 0.15))
+	SuburbArt.box(ci, Rect2(x - 3, base - 10, 7, 10), Color("d8402e"))
+	SuburbArt.box(ci, Rect2(x - 4, base - 12, 9, 3), Color("d8402e"))
+	SuburbArt.box(ci, Rect2(x - 1, base - 14, 3, 3), Color("d8402e"))
+	SuburbArt.box(ci, Rect2(x - 5, base - 8, 11, 3), Color("b8301e"))
+	ci.draw_rect(Rect2(x - 2, base - 9, 1, 8), Color("ff7a5e"))
+
+
 func _draw_street(ci: CanvasItem) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
@@ -122,6 +170,13 @@ func _draw_street(ci: CanvasItem) -> void:
 		var p := Vector2(rng.randf_range(-950, 950), rng.randf_range(STREET_Y + 8, STREET_Y + 66)).floor()
 		ci.draw_rect(Rect2(p, Vector2(rng.randi_range(3, 9), 1)), Color("50535b"))
 	# The far side of the street: curb, sidewalk and a lawn with a fence (seen under the bridge).
+	# Street furniture on the near sidewalk: lamp posts, mailboxes and a hydrant, with soft shadows.
+	for j in 9:
+		var lx := -880.0 + j * 220.0
+		_lamp(ci, lx, walk + 6)
+		_mailbox(ci, lx + 70.0, walk + 5, j)
+		if j % 3 == 1:
+			_hydrant(ci, lx + 140.0, walk + 7)
 	ci.draw_rect(Rect2(-1000, STREET_Y + 72, 2000, 3), Color("a39e95"))
 	ci.draw_rect(Rect2(-1000, STREET_Y + 75, 2000, 9), Color("cfcac0"))
 	ci.draw_rect(Rect2(-1000, STREET_Y + 84, 2000, 400), Color("7cc36a"))

@@ -1,10 +1,14 @@
 extends SceneTree
 ## Renders a scene and saves screenshots, to check the art without playing. Run (not headless) with:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- <scene> <out_prefix> [seconds] [mode]
-## scene: "arena" or "select" (or a res:// path). Saves <out_prefix>.png after `seconds`.
+## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
+## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
+## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
+## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
+##   godot --path . --script res://scripts/debug/screenshot.gd -- arena out 5 ult_chris --full-meter
 
 var _scene: Node
 var _t := 0.0
@@ -19,7 +23,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var path := "res://scenes/levels/test_arena.tscn"
 	if args.size() > 0:
-		path = {"arena": path, "select": "res://scenes/menus/character_select.tscn"}.get(args[0], args[0])
+		path = {"arena": path, "select": "res://scenes/menus/character_select.tscn",
+				"title": "res://scenes/menus/title_screen.tscn"}.get(args[0], args[0])
 	if args.size() > 1:
 		_out = args[1]
 	if args.size() > 2:
@@ -29,15 +34,26 @@ func _initialize() -> void:
 	if _mode == "four":
 		var game: Node = root.get_node("Game")
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
-				2: load("res://data/fighters/philas.tres"), 3: load("res://data/fighters/kai.tres")}
+				2: load("res://data/fighters/philas.tres"), 3: load("res://data/fighters/snowball.tres")}
+	if _mode.begins_with("ult_"):
+		var ids := ["kai", "chris", "philas", "snowball"]
+		var caster := _mode.trim_prefix("ult_")
+		var order: Array = [caster] + ids.filter(func(id: String) -> bool: return id != caster)
+		var picks := {}
+		for i in order.size():
+			picks[i] = load("res://data/fighters/%s.tres" % order[i])
+		root.get_node("Game").picks = picks
+	if _mode == "cat":
+		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
+				1: load("res://data/fighters/chris.tres")}
 	_scene = load(path).instantiate()
 	root.add_child.call_deferred(_scene)
 
 
 func _process(delta: float) -> bool:
 	_t += delta
-	if _mode in ["fight", "ko", "towel", "towel_butt"]:
-		var armed := _mode != "fight"
+	if _mode in ["fight", "ko", "towel", "towel_butt", "cat"]:
+		var armed := _mode not in ["fight", "cat"]
 		if armed and _frame == 0 and _t > 0.5 and _scene.get("spawn_weapons"):
 			_scene.spawn_weapons = false
 			var file := "towel" if _mode.begins_with("towel") else "frying_pan"
@@ -46,10 +62,21 @@ func _process(delta: float) -> bool:
 		_hold("p1_pickup", armed and _t > 1.0 and _t < 1.05)
 		_hold("p2_right", _mode == "towel_butt" and _t > 2.0 and _t < 2.08)
 		_hold("p1_right", _t > 1.2 and _t < 2.9)
-		_hold("p1_attack", _t > 3.0 and fmod(_t, 0.3) < 0.05)
+		var bite := _mode == "cat" and fmod(_t, 0.9) >= 0.6
+		_hold("p1_attack", _t > 3.0 and fmod(_t, 0.3) < 0.05 and not bite)
+		_hold("p1_kick", _t > 3.0 and fmod(_t, 0.3) < 0.05 and bite)
 		if _t > 3.0 and _t >= _next_frame and _frame < 30:
 			_frame = maxi(_frame, 0)
 			_next_frame = _t + 0.05
+			_save("%s_%02d.png" % [_out, _frame])
+			_frame += 1
+	if _mode.begins_with("ult_"):
+		_scene.spawn_weapons = false
+		_hold("p1_special", _t > 1.5 and _t < 1.7)
+		_hold("p1_right", (_mode == "ult_chris" and _t > 2.0 and _t < 3.05)
+				or (_mode == "ult_snowball" and _t > 2.2 and _t < 3.0))
+		if _t > 1.5 and _t >= _next_frame and _frame < 40:
+			_next_frame = _t + 0.07
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
 	if _t < _wait:

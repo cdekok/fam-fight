@@ -73,7 +73,7 @@ What makes this genre fun, and what we must nail:
 | Kick | B | G / / |
 | Pick up / throw | Y | R / , |
 | Block / parry | Right bumper | H / ; |
-| Special (character) | Left bumper | T / ' |
+| Special (full FAM meter) | Left bumper | T / ' |
 
 Holding up or down while attacking aims high or low. A kick in the air becomes a diving kick.
 
@@ -82,7 +82,7 @@ Holding up or down while attacking aims high or low. A kick in the air becomes a
 ## 3. The fighters
 
 All four share the same base move set (punch combo, jump-kick, block, grab/throw).
-Each has **stat tweaks + one signature special**, so picking a character matters, but none is unbeatable.
+Each has **stat tweaks + one special** (their ultimate, §3.1), so picking a character matters, but none is unbeatable.
 
 | | **Kai** | **Snowball** | **Chris** | **Philas** |
 |---|---|---|---|---|
@@ -93,12 +93,81 @@ Each has **stat tweaks + one signature special**, so picking a character matters
 | Punch power | ★★★ | ★ | ★★★★★ | ★★★ |
 | Jump | Double jump, highest | Triple jump + wall-cling | Double jump (a bit lower) + ground-pound | Double jump |
 | HP | 100 | 70 | 120 | 100 |
-| Special | **Dash Kick**: a blue-streak flying kick across the screen | **Pounce**: latches onto a face and scratches. The victim's controls invert | **Dad Headbutt**: a charged bald-head charge. The shine flash blinds nearby fighters | **Muay Thai Combo**: a long-reach knee + kick, and the fan gust pushes enemies back |
+| Special | **Speedrun** (§3.1) | **3 AM Zoomies** (§3.1) | **Cannonball!** (§3.1) | **Lightning Slipper** (§3.1) |
 | Idle / taunt | Hair flick | Licks paw, "mrrp" | Checks phone, "back in my day" | Fans herself |
 | Hit SFX flavour | Teen yelps | Hisses and meows | Dad grunts | Scolding shout |
 
 **Small hitbox balance:** Snowball is hard to hit but gets knocked very far.
 Weapons are scaled for the kitten (she drags the bat, and the recoil from guns sends her flying, which is funny).
+
+### 3.1 Ultimates ✅ first pass
+
+Each fighter gets **one ultimate**: a big, rare, telegraphed move that powers up during the match. It's the
+"everyone screams" moment of a round. It follows the core rules: it **launches** people rather than deleting HP,
+and anyone paying attention can **dodge** it.
+
+#### The FAM meter
+| Rule | Value / behaviour |
+|---|---|
+| Size | 0–100 per fighter. Full = ultimate ready |
+| Dealing damage | +1.0 per HP dealt (fists, kicks, weapons, thrown weapons) |
+| Taking damage | +0.6 per HP taken (comeback: the one getting beaten up charges too) |
+| Ring-out / KO of someone else | +15 |
+| Passive | none (camping must not charge it) |
+| Between rounds | **The meter carries over** and resets only at match start. Rounds are 30–90 s, so a per-round meter would rarely fill. Target: roughly one ultimate per fighter every 2–3 rounds |
+| Your own ultimate | Gives no meter, so ultimates can't chain |
+| Tuning | `ult_gain_dealt`, `ult_gain_taken` in `FighterStats`. Snowball deals little damage, so her gain multiplier is higher (≈1.6) |
+
+#### Input
+**The Special button** (LB on the pad, T / ' on the keyboard) while the meter is full. With the meter not full
+it does nothing. The ultimate *is* the fighter's special: the earlier signature-special ideas (Dash Kick, Pounce,
+Dad Headbutt, Muay Thai Combo) are dropped.
+When the meter is full, the fighter has a soft glow in their VFX colour, a sparkle loops on their HUD card, and an "ult ready" chime plays once.
+
+#### The super-freeze (shared intro for every ultimate)
+1. Hit-stop: `Engine.time_scale = 0.05` for about 0.6 s (real time), the same trick the arena already uses for hits.
+2. The screen darkens except for the caster, and the camera zoom-punches in on them.
+3. A diagonal **cut-in banner** slides across: the fighter's portrait + the ultimate's name in the gold logo font + a voice bark.
+4. Time snaps back to normal and the ultimate runs. The caster can't be hit during the freeze. After that they can be hit unless the ultimate says otherwise.
+
+#### The four ultimates
+
+| | Name | What happens | Counterplay | Wind-down |
+|---|---|---|---|---|
+| **Kai** | **SPEEDRUN** | The light-up sneakers blaze blue. Kai becomes a blur and dash-kicks the **nearest enemy, then the next nearest, up to 3 hits** (re-targets each hop, max 220 px per hop), leaving blue afterimages. Each hit is a full ragdoll launch away from the last hop. Ends on "NEW RECORD!" | Each hop has a 0.15 s lock-on flash on the target, so you can jump or fall out of range and break the chain | Lands panting for 0.6 s |
+| **Snowball** | **3 AM ZOOMIES** | A crazed hiss, pupils go huge, then 3.5 s as an orange-streaked pinball: she ricochets off floors, walls and platforms. The player steers loosely. Every fighter she touches is scratched (claw marks) and flung with a fixed knockback that ignores her tiny mass | Not invulnerable: a good hit knocks her out of it, so a frying pan swing is a real answer | Flops into a "loaf" for 1 s, wide open |
+| **Chris** | **CANNONBALL!** | "Watch this!" He leaps straight up out of frame. A target shadow shows where he'll land, and he steers it for 1.2 s. He crashes down in a tucked cannonball: a big shockwave launches **everyone standing on that platform/floor** upward and away, plus a dust crater and splash rings. A direct landing on someone is a huge launch | Jump: airborne fighters aren't hit by the shockwave. The shadow gives a clear warning | Stuck in the crater for 0.8 s ("my back…") |
+| **Philas** | **LIGHTNING SLIPPER** | She pulls off a slipper and raises it overhead. A storm cloud rolls in above her, and the slipper crackles with sparks for 0.4 s while a glowing aim line shows where it's going. She hurls it: a fast, spinning, electrified slipper. The first fighter it hits gets a **lightning bolt from the sky**: a white flash, an x-ray skeleton frame, "ZAP!", and a big upward launch. The bolt **chains** to anyone within ~60 px of the target (a smaller launch). On a miss, lightning strikes where the slipper lands (a small area). The slipper then lies there as a normal pickup | During the wind-up the aim line telegraphs the throw: jump or drop off the line. It's a projectile, so platforms and props block it. Stay spread out to avoid the chain | Hops on one shoe for 0.5 s, wide open |
+
+Balance notes:
+- An ultimate does at most ~25 damage per target. The kill comes from the launch and the stage edge.
+- Kai's chain is short and stops at walls. Chris's area covers one platform only. Philas gets one throw that can miss. Snowball's lasts the longest but can be interrupted. Each has a clear weakness.
+- A blocking target takes 50% of the knockback (once block exists). The freeze, the lock-on and Philas's lightning can't be blocked (but blocking the slipper itself stops the bolt).
+- An ultimate that lands the last KO of a round triggers the normal slow-mo, plus a bigger confetti burst.
+- Settings get an **Ultimates: on / off** toggle for "pure" matches.
+
+#### Implementation ✅ built (U0–U5)
+
+| Step | What | Where |
+|---|---|---|
+| U0 ✅ | **Meter**: `meter`, `add_meter()`, `meter_changed` on `Fighter`. `take_hit(..., attacker)` charges both sides, so every hit path passes its attacker (fists, `holder`, `_thrower`). A KO within 4 s of your last hit on them gives +15. The arena keeps `meters[]` per player, so it carries over between rounds and resets with a new match | `fighter.gd`, `weapons/*.gd`, `levels/test_arena.gd` |
+| U0 ✅ | **HUD**: a 4 px meter strip beside the round-win pips, in the fighter's VFX colour; when full it shimmers and says ULT. A glow + sparkles around the fighter while it's ready, and the `ult_ready` chime | `ui/player_card.gd`, `fighter.gd` |
+| U0 ✅ | **Framework**: `Ultimate` (`scripts/fighter/ultimates/ultimate.gd`): FREEZE → ACTIVE → WIND_DOWN, `invulnerable_while_active`, `pose_overrides()`, `interrupt()` (a heavy hit while vulnerable, or a KO). Picked by `ultimate` in each `.tres`. While it runs the fighter's input goes to the ultimate. Hits use `Ultimate.hit()`, which also lets the target pass through the caster's body for 0.4 s so the launch isn't absorbed | `fighter.gd`, `cat_fighter.gd`, `fighter_stats.gd` |
+| U0 ✅ | **Super-freeze**: `ultimate_started` → the arena slows time to 0.05 for 0.6 s (real time), darkens the world behind the caster, pushes the camera in and slides `UltCutIn` across (portrait + name). Hit-stop doesn't cut it short | `levels/test_arena.gd`, `ui/ult_cut_in.gd` |
+| U0 ✅ | **Debug**: `--full-meter`; `sim_runner.gd -- ult_<id> --full-meter` (log) and `screenshot.gd -- arena out 5 ult_<id> --full-meter` (frames) | `scripts/debug/*` |
+| U1 ✅ | **Chris: Cannonball**. Landing on someone triggers the hit just before the bodies touch (otherwise he crushes them through the floor). The splash hits fighters whose `ground_body` is the same platform | `ultimates/cannonball.gd` |
+| U2 ✅ | **Philas: Lightning Slipper**. A real `Slipper` in her hand, `electrify()`d; the strike, chain and x-ray live in `Slipper._strike()`, so they still work after her ultimate ends. `Vfx.lightning()`, `Fighter.xray()` | `ultimates/lightning_slipper.gd`, `weapons/slipper.gd`, `vfx/vfx.gd` |
+| U3 ✅ | **Kai: Speedrun**. Only targets with a clear line (a platform in the way would break the dash). First hop up to 300 px, then 220. The last kick of the chain is a 1.35× finisher. `Vfx.afterimage()` | `ultimates/speedrun.gd` |
+| U4 ✅ | **Snowball: Zoomies**. Always on a diagonal (never skims flat or bounces straight up and down), bounces off the level and the screen edges | `ultimates/zoomies.gd` |
+| U5 ✅ | **Audio**: `ult_ready`, `ult_start`, `ult_lock`, `thunder`, `zap`, `cannonball`, `zoomies`, `ult_voice_<id>` (`python3 tools/audio/gen_audio.py ult` makes just these) | `tools/audio/gen_audio.py` |
+| U6 | **Family playtest + tuning**: meter gain, launch strength, how often ultimates happen per match. Bots (M9) fire their ultimate when ≥2 enemies are in its area | data `.tres`, the constants at the top of each ultimate |
+
+**Not done yet:** block's 50% knockback reduction against ultimates (block isn't built), the **Ultimates: on / off**
+setting, and the "huge pupils" face for Snowball (she uses the shout face).
+
+**Open questions:** should the meter carry over between rounds (current plan) or reset each round with faster gain?
+In a 2v2 Kids vs. Parents mode, should ultimates hit teammates? Should a full meter be visible to the other players
+(current plan: yes, so they can play around it)?
 
 ---
 
@@ -152,10 +221,16 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 | # | Level | Gimmick |
 |---|---|---|
 | 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
-| 2 | **Backyard BBQ** | A grill that burns, a **trampoline**, and a swimming pool that slows you, with a lethal deep end |
+| 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
 | 3 | **Rooftops** | Sloped roofs you slide on, a chimney, and gusts of wind that push everyone sideways |
 | 4 | **Garage** | Swinging lights, a moving garage door and a car lift platform that rises and falls |
 | 5 | **Kitchen (tiny mode)** | Everyone is tiny on a giant counter: a toaster that launches you, a hot stove and a sink |
+
+**Level framework ✅:** every stage is a `Level` (`scripts/levels/level.gd`): its scenery, platforms (`add_platform`,
+`add_deck`), spawns, kill rect, camera bounds, weapon drop range, gimmicks (in its own `_physics_process`) and how it
+lights the fighters (`light_dir`, `rim_color`, `ambient`, fed to the sprite shader). `Game.LEVELS` lists them; the
+character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Random); `Game.level_id`.
+Stages: `suburb_street.gd`, `backyard_bbq.gd`. Debug: add `--level backyard` to the screenshot / sim commands.
 
 Each level also has **destructible props** (fences, crates) and **physics props** (bins, balls) to make the chaos more emergent.
 
@@ -189,7 +264,12 @@ Fighter (Node2D)
 - **Hits:** apply an impulse at the contact limb, with damage based on relative velocity + weapon stats.
 - **Collision layers:** a fighter's own limbs don't collide with each other.
   Fighters collide with the world, other fighters and weapons.
-- **Snowball** uses the same system with a quadruped rig (4 legs, tail as a 2-segment chain).
+- **Snowball** uses the same system with a quadruped rig (4 legs, tail as a 2-segment chain) ✅ built:
+  `CatFighter` (`scripts/fighter/cat_fighter.gd`, picked by `rig = "cat"` in the `.tres`). The front legs reuse
+  the arm part names, so weapons and hits work unchanged. **Attack = scratch** (the paws take turns; she rears up to
+  swipe and leaves claw marks). **Kick = bite** (a hiss, then a lunge with the head: "CHOMP!"). Both count toward
+  the 3-hit combo. Turning around mirrors the whole rig and re-pins the joints, so the head stays in front.
+  The eye you see is amber facing right and blue facing left.
 
 *Fallback, if active ragdoll feels too uncontrollable:* use a hybrid. A CharacterBody2D
 with animated sprites while in control, which swaps to a full ragdoll on big hits or KO
@@ -264,11 +344,12 @@ Development happens on the Mac, but the Mac is not a release target.
 | M1 | Combat core | 2 players on one keyboard can punch, block and knock each other off a test level. HP + KO work |
 | M2 | Round loop | 4-player gamepad join, round start/end, scoring, instant restart, basic HUD |
 | M3 | Weapons v1 | Sky crate spawner, pick up/throw, frying pan + bat + water pistol + gnome |
-| M4 | The family | All 4 fighters with stats + specials, placeholder art |
+| M4 | The family | All 4 fighters with stats + specials (the ultimates, M4b), placeholder art |
+| M4b | Ultimates ✅ first pass (needs a playtest) | FAM meter + HUD strip, super-freeze cut-in, and all 4 ultimates (§3.1, steps U0–U6) |
 | M5 | Suburb Street 🟡 art first pass | The first real level in pixel art from the concept, with parallax and the car hazard. (Built: procedural pixel-style art drawn in code: a 4-layer parallax suburb, a bridge with a truss, house balconies, a tree-swing plank. The car hazard is still to do.) |
 | M6 | Art & juice pass 🟡 first pass | Final fighter sprites + portraits, VFX bursts, SFX, music, hit-stop, screen shake. (Built: cartoon cut-out fighters in their concept outfits, drawn per body part in code; portraits; HUD player cards; per-character impact bursts, dust, launch streaks, KO blasts; ROUND / FIGHT! / WINS banners. Juice pass 2: synthesized SFX + chiptune music (`Audio` autoload), hit sparks, comic words (POW!/BONK!/K.O.!), swing trails, landing shockwaves, double-jump rings, dizzy stars, facial expressions (blink/shout/hurt/KO), screen flash + zoom punch, confetti, weapon glints, birds/leaves/butterflies, vignette. Voices are formant-synth placeholders.) |
 | M7 | Content | The remaining weapons, levels 2–5 and pickups |
-| M8 | Menus & polish ✅ character select (placeholder portraits) + controls screen | Title screen (FAM FIGHT logo), character select with portraits, settings, results screen with silly awards ("Most falls", "Duck enthusiast") |
+| M8 | Menus & polish ✅ title screen, character select with stage picker, controls screen, match-winner finale | Title screen (FAM FIGHT logo), character select with portraits, settings, results screen with silly awards ("Most falls", "Duck enthusiast") |
 | M9 | Bots & release | AI bots, a balance pass with the family, Windows + Linux exports, Steam Deck verification |
 
 **First playable target:** M0–M3. That's enough to have the family test whether the core floppy brawl is fun before investing in art.
@@ -292,7 +373,8 @@ character sheets in `concepts/characters/`. `tools/art/gen_fighter_sprites.py`
 pixels every body part at 2 texels per game unit into `assets/sprites/fighters/<id>/`: a head per facial expression,
 the torso, upper/lower arm and leg, and a front-view `portrait.png` for the select screen and HUD. Each sprite is
 centred on its physics body's origin. A fighter uses them when `sprite_dir` is set in its `.tres` (clear it to get the
-code-drawn look back). Snowball has no in-game body yet, so only her `portrait.png` exists. The side-view head and the
+code-drawn look back). Snowball's body is drawn in code (`_paint_cat_*` in `cat_fighter.gd`, one shared outline
+under all the fur so it reads as one shape); only her `portrait.png` is a sprite. The side-view head and the
 expressions are shared (`skull()`, `make_faces()`); each fighter adds their own hair, brows, eye colour and lips. `scripts/fighter/fighter_sprite.gdshader` anti-aliases the texel edges, so the freely rotating
 limbs and the zooming camera stay crisp without jaggies or shimmer. It also does the hit flash and the KO grey.
 After changing the generator: `python3 tools/art/gen_fighter_sprites.py`, then `godot --headless --path . --import`.
@@ -303,6 +385,17 @@ godot --path . --script res://scripts/debug/screenshot.gd -- arena out 2.5 four 
 godot --path . --script res://scripts/debug/screenshot.gd -- arena out 4.6 ko     # pan KO, frames out_00..29.png
 godot --path . --script res://scripts/debug/screenshot.gd -- select out 1         # character select
 ```
+
+### Hit reactions
+Light hits: a flinch (lean away, hands up to the face, or lurch forward from behind), a "wince" face, the head
+whips back. Heavy hits: squash-and-stretch on the head and body, sweat flying off the face, a "hurt" face; a launch
+(knockback > `LAUNCH_SPEED`) windmills the arms, bicycles the legs and shows the screaming "launch" face. Dazed
+fighters show spiral "dizzy" eyes; getting back up shakes the head off with an "angry" face. The faces are sprites
+(`head_wince/launch/dizzy/angry.png`); Snowball's are drawn in `cat_fighter.gd` (her launch face has the huge pupils).
+
+### Lighting
+`fighter_sprite.gdshader` adds a rim light on the edge of each body part that faces the stage's light and tints the
+body with the stage's ambient colour. `SunLight` (`scripts/levels/sun_light.gd`) draws soft additive light shafts.
 
 ### Audio
 All sounds and music are generated by `tools/audio/gen_audio.py` (numpy + scipy) into `assets/audio/sfx/` and

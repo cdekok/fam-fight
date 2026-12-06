@@ -17,6 +17,16 @@ extends Resource
 @export var body_scale := 1.0
 ## Head size. A kid's head is big for their body, so it shrinks less than body_scale.
 @export var head_scale := 1.0
+## The body: "human" (Fighter) or "cat" (CatFighter, a quadruped that scratches and bites).
+@export_enum("human", "cat") var rig := "human"
+
+@export_group("Ultimate")
+## The fighter's ultimate: a script extending Ultimate (scripts/fighter/ultimates/). Empty = none.
+@export var ultimate: Script
+## FAM meter gained per HP of damage dealt.
+@export var ult_gain_dealt := 1.0
+## FAM meter gained per HP of damage taken (the comeback charge).
+@export var ult_gain_taken := 0.6
 
 @export_group("Look")
 ## "messy" (Kai), "spiky", "bald" (Chris) or "long" (Philas).
