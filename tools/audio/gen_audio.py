@@ -5,6 +5,7 @@
     python3 tools/audio/gen_audio.py ult      # only the ultimate sounds
     python3 tools/audio/gen_audio.py stage    # only the Backyard BBQ sounds
     python3 tools/audio/gen_audio.py nerf     # only the nerf gun sounds
+    python3 tools/audio/gen_audio.py groin    # only the hit-in-the-groin sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -851,6 +852,51 @@ def nerf_sounds():
         sfx(f"dart_hit_{i}", dart_hit(i), 0.6)
 
 
+# --- A hit in the groin ------------------------------------------------------------
+
+def nut_ding():
+    """The cartoon 'DING!' of a hit below the belt: a bright little triangle ping that rings on."""
+    t = secs(1.2)
+    partials = [(1870, 1.0, 1.0), (4710, 0.45, 0.6), (7360, 0.2, 0.35), (2810, 0.25, 0.7)]
+    ding = sum(a * np.sin(2 * np.pi * f * t + 0.3 * np.sin(2 * np.pi * 5.5 * t)) * env(1.2, 0.0004, dec)
+               for f, a, dec in partials)
+    ding = mix(ding, hp(noise(1.2), 5000) * env(1.2, 0.0002, 0.008) * 0.6)
+    return reverb(ding, 0.35, 0.2, 0.5)
+
+
+def nut_squeal(pitch, d, vowel):
+    """A strangled falsetto 'eeeeee!': a squeak that leaps up an octave and wavers there, shaking."""
+    n = int(SR * d)
+    t = np.linspace(0, 1, n)
+    f0 = pitch * (1 + np.clip(t / 0.12, 0, 1)) * (1 + 0.035 * np.sin(2 * np.pi * 9 * t * d)) * (1 - 0.12 * t ** 3)
+    src = saw(f0) * 0.6 + square(f0, 0.2) * 0.4
+    src = mix(src, noise(d) * 0.12)
+    f1, f2, f3 = VOWELS[vowel]
+    out = bp(src, f1 * 1.4 * 0.8, f1 * 1.4 * 1.2) + 0.7 * bp(src, f2 * 1.2 * 0.85, f2 * 1.2 * 1.15) \
+        + 0.3 * bp(src, f3 * 0.9, f3 * 1.1)
+    shape = np.clip(t / 0.03, 0, 1) * np.clip((1 - t) / 0.25, 0, 1) ** 1.2 * (1 + 0.25 * np.sin(2 * np.pi * 6 * t * d))
+    return out * shape
+
+
+def slide_whistle_down():
+    """A slide whistle sliding all the way down, as the hurt fighter keels over."""
+    d = 0.9
+    t = secs(d)
+    f = 1500 * (260 / 1500) ** ((t / d) ** 1.4) * (1 + 0.025 * np.sin(2 * np.pi * 7 * t))
+    tone = sine(f) + 0.15 * sine(f * 2) + lp(noise(d), 3000) * 0.04
+    return tone * np.clip(t / 0.02, 0, 1) * np.clip((d - t) / 0.15, 0, 1)
+
+
+def groin_sounds():
+    global rng
+    rng = np.random.default_rng(43)
+    sfx("nut_ding", nut_ding(), 0.75)
+    sfx("nut_squeal_1", nut_squeal(620, 0.75, "i"), 0.7)
+    sfx("nut_squeal_2", nut_squeal(560, 0.85, "e"), 0.7)
+    sfx("nut_squeal_3", nut_squeal(680, 0.65, "i"), 0.7)
+    sfx("slide_down", slide_whistle_down(), 0.55)
+
+
 # --- Music ----------------------------------------------------------------------
 
 def render_song(bpm, bars, chords, lead, kit, bass_style, arp_vol, lead_vol, swing=0.0, lead_wave=0.25):
@@ -1018,6 +1064,7 @@ def main():
     ult_sounds()
     stage_sounds()
     nerf_sounds()
+    groin_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1028,5 +1075,7 @@ if __name__ == "__main__":
         stage_sounds()
     elif sys.argv[1:] == ["nerf"]:
         nerf_sounds()
+    elif sys.argv[1:] == ["groin"]:
+        groin_sounds()
     else:
         main()

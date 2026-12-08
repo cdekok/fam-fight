@@ -54,12 +54,19 @@ const STING_STUN := 0.65        # how long a towel snap takes away control
 const STING_HOP := 330.0        # upward speed of the yelp after a snap on the butt
 const STING_STIFFNESS := 0.45   # the body stays half-tense during the snap, so the reaction reads
 const WELT_TIME := 3.0          # how long the red welt on the bum stays visible
+# A kick or a nerf dart to the groin (from the front): DING!, eyes bulge, a falsetto squeal, knock-kneed
+# bunny hops, the face goes green, then a slide whistle as the fighter keels over.
+const NUT_TIME := 1.8           # the whole routine
+const NUT_CRUMPLE := 0.6        # ... and how far into it they keel over
+const NUT_HOP := 170.0          # the little hops while clutching
+const NUT_IMMUNITY := 5.0       # seconds before it can happen to the same fighter again
+const GROIN_RADIUS := 5.5       # how close to the groin a kick or dart must land (game units, body scale 1)
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
 const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
 const GETUP_TIME := 0.55        # back on their feet after a knockdown: shake it off
 ## Faces a fighter's sprites may not have yet, and what to show instead.
-const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout"}
+const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout", "nutshot": "hurt"}
 
 const METER_MAX := 100.0
 const KO_METER := 15.0          # for knocking someone out (or off the screen) ...
@@ -144,6 +151,11 @@ var _marker: Node2D
 var _shadow: Node2D
 var _sting_time := 0.0            # > 0: clutching the butt or groin after a towel snap
 var _sting_front := false         # true = groin, false = butt
+var _sting_dur := STING_TIME      # how long the current clutch lasts
+var _nut_time := 0.0              # > 0: the hit-in-the-groin routine is running
+var _nut_immune := 0.0
+var _nut_hop := 0.0
+var _nut_crumpled := false
 var _welt_time := 0.0
 var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
@@ -1097,7 +1109,7 @@ func _apply_flail_pose(base: float) -> void:
 
 ## How far into the towel-snap reaction we are: 0 at the snap, 1 when it wears off.
 func _sting_k() -> float:
-	return clampf(1.0 - _sting_time / STING_TIME, 0.0, 1.0)
+	return clampf(1.0 - _sting_time / _sting_dur, 0.0, 1.0)
 
 
 ## Both hands clutch the spot the towel hit, even mid-launch (this drive ignores stiffness).
@@ -1293,6 +1305,8 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 			return
 		hit_landed.emit(damage / 15.0, _limb_tip(), stats.vfx_color)
 		Audio.play_at(_hit_sound(), _limb_tip(), -2.0)
+		if _move_name == "kick" and other.groin_hit(_limb_tip(), torso.global_position.x):
+			other.nutshot(float(facing))
 		if _combo_count == COMBO_FINISHER - 1 and randf() < 0.5:
 			Vfx.comic_word(get_parent(), _limb_tip(), _hit_word(false), stats.vfx_color.lightened(0.3), false)
 		_on_hit_fx(_limb_tip(), false)
@@ -1506,6 +1520,7 @@ func sting(front: bool) -> void:
 	if not alive or invulnerable:
 		return
 	_sting_time = STING_TIME
+	_sting_dur = STING_TIME
 	_sting_front = front
 	drop_weapon()
 	stun_time = maxf(stun_time, STING_STUN)
@@ -1524,6 +1539,66 @@ func sting(front: bool) -> void:
 				Vfx.comic_word(get_parent(), face_point() + Vector2(0, -6) * _s,
 						["OWW!", "YEOWCH!", "EEP!", "MY BUM!"].pick_random(), Color("ff8fa3")))
 	_redraw_all()
+
+
+## True if a hit landing at `at`, coming from x = `from_x`, is one to the groin (from the front, near the
+## crotch) and the full routine can play (not again too soon).
+func groin_hit(at: Vector2, from_x: float) -> bool:
+	if not alive or invulnerable or _nut_immune > 0.0:
+		return false
+	var front := (from_x - torso.global_position.x) * facing > 0.0
+	return front and at.distance_to(pelvis_point(true)) <= GROIN_RADIUS * _s
+
+
+## Hit in the groin (after the hit itself has landed): a cartoon DING!, pain stars, bulging crossed eyes and
+## a falsetto squeal; then knock-kneed bunny hops while the face turns green, and finally a slide whistle as
+## the fighter keels over (see _update_nutshot).
+func nutshot(dir_x: float) -> void:
+	if not alive or invulnerable:
+		return
+	sting(true)
+	_sting_time = NUT_TIME
+	_sting_dur = NUT_TIME
+	stun_time = maxf(stun_time, NUT_TIME)
+	_nut_time = NUT_TIME
+	_nut_immune = NUT_IMMUNITY
+	_nut_hop = 0.22
+	_nut_crumpled = false
+	_set_face("nutshot", NUT_TIME * NUT_CRUMPLE + 0.05)
+	var at := pelvis_point(true)
+	Audio.play_at("nut_ding", at, -1.0, 1.0, 0.03)
+	Vfx.towel_snap(get_parent(), self, Vector2(signf(dir_x) if dir_x != 0.0 else -float(facing), 0.0), true)
+	var pitch: float = {"chris": 0.8, "snowball": 1.35}.get(fighter_id(), 1.0)
+	get_tree().create_timer(0.12).timeout.connect(func() -> void:
+		if is_instance_valid(self) and alive:
+			Audio.play_at("nut_squeal", torso.global_position, -2.0, pitch, 0.05))
+
+
+func _update_nutshot(delta: float) -> void:
+	_nut_time -= delta
+	if not alive:
+		_nut_time = 0.0
+		return
+	var k := 1.0 - _nut_time / NUT_TIME
+	if k < NUT_CRUMPLE:
+		_nut_hop -= delta
+		if grounded and _nut_hop <= 0.0:
+			_nut_hop = 0.3
+			for part: RigidBody2D in parts.values():
+				part.linear_velocity.y = minf(part.linear_velocity.y, -NUT_HOP)
+	elif not _nut_crumpled:
+		# Let go and keel over forward, dazed, to a slide whistle.
+		_nut_crumpled = true
+		_sting_time = 0.0
+		stiffness = 0.0
+		_stun_floor = 0.0
+		_knocked_down = true
+		_getup_time = 0.0
+		stun_time = maxf(stun_time, _nut_time + 0.25)
+		torso.angular_velocity += facing * 4.0
+		Audio.play_at("slide_down", torso.global_position, -3.0, 1.0, 0.04)
+		_set_face("dizzy", _nut_time + 0.6)
+		daze(_nut_time + 0.6)
 
 
 ## Where the butt (or the groin) is, in global coordinates.
@@ -1575,6 +1650,9 @@ func _update_visuals(delta: float) -> void:
 		if _flash <= 0.0:
 			_redraw_all()
 	_sting_time -= delta
+	_nut_immune -= delta
+	if _nut_time > 0.0:
+		_update_nutshot(delta)
 	_update_squash(delta)
 	_update_scorch(delta)
 	if _welt_time > 0.0:

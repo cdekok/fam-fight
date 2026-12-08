@@ -107,7 +107,9 @@ func _hit_fighter(other: Fighter, part: RigidBody2D, at: Vector2) -> void:
 	var arena := get_parent()
 	if arena and arena.has_method("_on_hit_landed"):
 		arena._on_hit_landed(0.5 if head else 0.3, at, col)
-	if head:
+	if not head and other.groin_hit(at, at.x - dir.x * 20.0):
+		other.nutshot(dir.x)
+	elif head:
 		Vfx.comic_word(arena, at + Vector2(0, -10), ["BOOP!", "THWIP!", "HEADSHOT!"].pick_random(), col)
 	elif randf() < 0.3:
 		Vfx.comic_word(arena, at, ["THWIP!", "FWIP!", "PAP!"].pick_random(), col)

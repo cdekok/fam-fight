@@ -22,6 +22,7 @@ uniform vec4 stripe_color : source_color = vec4(0.3, 0.3, 0.35, 1.0);
 uniform float flash = 0.0;
 uniform float grey = 0.0;
 uniform float scorch = 0.0;
+instance uniform float sick = 0.0;   // per mesh: the face turning green after a hit in the groin
 
 varying vec3 obj;
 
@@ -58,6 +59,7 @@ void fragment() {
 	col = mix(col, base, emit);
 	col = mix(col, mix(col, vec3(0.55, 0.55, 0.6), 0.45), grey);
 	col = mix(col, col * vec3(0.45, 0.38, 0.36), scorch);
+	col = mix(col, col * vec3(0.62, 1.0, 0.5) + vec3(0.02, 0.07, 0.0), sick);
 	col = mix(col, vec3(1.0), flash);
 	// The part's edge in ink: where the surface turns away within a few texels (fwidth keeps the line the same
 	// width however big or squashed the part is), so overlapping parts stay readable like the 2D art.

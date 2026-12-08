@@ -55,6 +55,7 @@ var _hips: Node3D             # what swells and jiggles when a towel snaps the b
 var _hips_scale := Vector3.ONE
 var _welt_mat: ShaderMaterial
 var _welt_age := -1.0         # seconds since the butt got snapped (-1: no welt)
+var _sick := 0.0              # how green the face is (a hit in the groin)
 var _last_welt_time := 0.0
 var _face := "-"
 var _facing := 0
@@ -152,6 +153,7 @@ func _sync() -> void:
 		node.transform = Transform3D(basis * (_head_yaw if part_name == "Head" else _yaw), Vector3(o.x - f * z * sin(TURN), -o.y, z * cos(TURN)))
 	_update_face()
 	_update_welt()
+	_update_sick()
 	_update_tints()
 	if fighter.facing != _facing:
 		_facing = fighter.facing
@@ -417,6 +419,32 @@ func _update_welt() -> void:
 	var jiggle := exp(-a * 3.0) * sin(a * 28.0) * 0.25
 	var swell := 1.0 + (0.28 + 0.06 * beat) * fade
 	_hips.scale = _hips_scale * Vector3(swell * (1.0 + jiggle), swell * (1.0 - jiggle), swell * (1.0 + jiggle * 0.5))
+
+
+## The face goes green after a hit in the groin: it creeps in, holds, and drains away at the end.
+func _update_sick() -> void:
+	var nt: float = fighter._nut_time
+	var sick := 0.0
+	if nt > 0.0 and fighter.alive:
+		sick = 0.85 * clampf((Fighter.NUT_TIME - nt) / 0.6, 0.0, 1.0) * clampf(nt / 0.5, 0.0, 1.0)
+	if is_equal_approx(sick, _sick):
+		return
+	_sick = sick
+	var head: Node3D = _nodes.get("Head")
+	if head:
+		_tint_tree(head, sick)
+
+
+## Only the skin (or the cat's fur) goes green, not the hair, eyes or mouth.
+func _tint_tree(node: Node, sick: float) -> void:
+	var skin := fighter.stats.skin_color
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var m := (child as MeshInstance3D).material_override as ShaderMaterial
+			var c: Color = m.get_shader_parameter("albedo") if m else Color.BLACK
+			if absf(c.r - skin.r) + absf(c.g - skin.g) + absf(c.b - skin.b) < 0.2:
+				(child as MeshInstance3D).set_instance_shader_parameter("sick", sick)
+		_tint_tree(child, sick)
 
 
 func _hood(node: Node3D, top: Color) -> void:
@@ -702,9 +730,9 @@ func _update_face() -> void:
 		_set_brow(brow, face)
 	_set_mouth(face)
 	if _sweat:
-		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince"]
+		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince", "nutshot"]
 	for ear in _ears:   # the cat pins her ears back
-		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry"]
+		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry", "nutshot"]
 		(ear.node as Node3D).rotation = Vector3(-0.9 * ear.side, 0, 1.0) if flat else Vector3.ZERO
 
 
@@ -740,6 +768,13 @@ func _set_eye(eye: Dictionary, face: String) -> void:
 		"launch", "sting_back":
 			white.scale = eye.white_scale * 1.3
 			pupil.scale = eye.pupil_scale * (1.25 if _cat and face == "launch" else 0.45)
+		"nutshot":   # bulging out, tiny pupils crossed toward the nose
+			white.scale = eye.white_scale * Vector3(1.4, 1.5, 1.4)
+			white.position = Vector3(0.35, 0.2, 0)
+			pupil.scale = eye.pupil_scale * 0.4
+			pupil.position = eye.pupil_at + Vector3(0.7, 0.15, -0.55 * float(eye.side))
+	if face != "nutshot":
+		white.position = Vector3(-0.2 if _cat else -0.15, 0, 0)
 	white.visible = open
 	pupil.visible = open
 	glint.visible = open and face != "dizzy"
@@ -779,6 +814,9 @@ func _set_brow(brow: Dictionary, face: String) -> void:
 		"launch", "sting_back":
 			lift = 0.7
 			tilt = -0.15
+		"nutshot":
+			lift = 1.2
+			tilt = -0.5
 	mesh.position = Vector3(0.3, 2.1 + lift, 0)
 	# The brow lies along the eye's z; its inner end is toward -z on the near eye and +z on the far one.
 	mesh.rotation = Vector3(-tilt * s, 0, 0)
@@ -821,6 +859,9 @@ func _set_mouth(face: String) -> void:
 			open.visible = true
 			tongue.visible = true
 			hole.scale = Vector3(0.45, 1.9, 1.25)
+		"nutshot":   # a tiny, tall "o" (the squeal)
+			open.visible = true
+			hole.scale = Vector3(0.45, 1.25, 0.6) * Vector3(1, k, k)
 		"sting_front", "wince":
 			grit.visible = true
 		"ko", "dizzy":
