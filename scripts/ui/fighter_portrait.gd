@@ -11,6 +11,7 @@ const LOOKS := {
 	"philas": [Color("e05fa8"), Color("dba07c"), Color("1c1a24"), Color("c9ab98"), Color("a9a7b0")],
 	"snowball": [Color("e8a33a"), Color("faf6f4"), Color("8a8492"), Color("faf6f4"), Color("f2a4a0")],
 	"grandma": [Color("a66cff"), Color("f2c8a8"), Color("d9552e"), Color("7a8f46"), Color("627436")],
+	"jan": [Color("f5c542"), Color("f4c6a4"), Color("b5ad9e"), Color("33456b"), Color("293656")],
 }
 
 var fighter_id := "kai":
@@ -63,6 +64,7 @@ func _draw_code_portrait(look: Array) -> void:
 		"philas": _draw_philas(look)
 		"snowball": _draw_snowball(look)
 		"grandma": _draw_grandma(look)
+		"jan": _draw_jan(look)
 
 
 func _c(col: Color) -> Color:
@@ -278,3 +280,46 @@ func _draw_grandma(look: Array) -> void:
 	draw_line(Vector2(3, -16.5), Vector2(7, -14.5), _c(hair.lightened(0.3)), 1.0)
 	draw_line(Vector2(-11.5, -3), Vector2(-12, 2), _c(hair), 1.5)
 	draw_line(Vector2(11.5, -3), Vector2(12, 2), _c(hair), 1.5)
+
+
+func _draw_jan(look: Array) -> void:
+	var skin: Color = look[1]
+	var hair: Color = look[2]
+	var top: Color = look[3]
+	var rib: Color = look[4]
+	_shoulders(top, 24.0)
+	_blob([Vector2(-7, 5), Vector2(7, 5), Vector2(6, 9), Vector2(-6, 9)], rib)   # ribbed crew neck
+	for x in [-5.0, -2.0, 1.0, 4.0]:
+		draw_line(Vector2(x, 6), Vector2(x, 8.5), _c(rib.darkened(0.2)), 1.0)
+	_head(skin, 11.5)
+	# The grey horseshoe of hair round the sides, the bald dome shining on top.
+	for side in [-1.0, 1.0]:
+		_blob([Vector2(side * 9, -13), Vector2(side * 12.5, -9), Vector2(side * 13, -2), Vector2(side * 11, 1),
+				Vector2(side * 10, -5), Vector2(side * 9.5, -10)], hair)
+	draw_line(Vector2(-10, -11), Vector2(-11.5, -6), _c(hair.lightened(0.25)), 1.0)
+	draw_line(Vector2(10, -11), Vector2(11.5, -6), _c(hair.lightened(0.25)), 1.0)
+	draw_rect(Rect2(-5, -16, 4, 2), _c(Color(1, 1, 1, 0.9)))     # the shine
+	draw_rect(Rect2(-6, -14, 2, 1), _c(Color(1, 1, 1, 0.6)))
+	draw_line(Vector2(-4, -12), Vector2(4, -12), _c(skin.darkened(0.12)), 1.0)   # forehead wrinkles
+	draw_line(Vector2(-3, -10.5), Vector2(3, -10.5), _c(skin.darkened(0.1)), 1.0)
+	# A short grey beard round the jaw and a moustache, with the smile peeking through.
+	_blob([Vector2(-10.5, -2), Vector2(-9, 4), Vector2(-5, 8.5), Vector2(0, 9.5), Vector2(5, 8.5), Vector2(9, 4),
+			Vector2(10.5, -2), Vector2(8, 0), Vector2(4, 2.5), Vector2(-4, 2.5), Vector2(-8, 0)], hair)
+	_blob([Vector2(-5, 1.6), Vector2(-1, -0.4), Vector2(1, -0.4), Vector2(5, 1.6), Vector2(1, 1.2), Vector2(-1, 1.2)],
+			hair.darkened(0.05))
+	draw_polyline(PackedVector2Array([Vector2(-2.5, 3.6), Vector2(0, 4.4), Vector2(2.5, 3.6)]),
+			_c(skin.darkened(0.5)), 1.0, true)
+	for p in [Vector2(-6, 5), Vector2(-3, 7), Vector2(3, 7), Vector2(6, 5), Vector2(0, 7.5)]:
+		draw_rect(Rect2(p, Vector2(1, 1)), _c(hair.darkened(0.2)))
+	_eyes(Vector2(0, -6), Color("546a80"), false)
+	# Round glasses.
+	for side in [-1.0, 1.0]:
+		draw_arc(Vector2(side * 4.5, -5.5), 3.6, 0.0, TAU, 16, _c(Color("4a4650")), 1.0)
+		draw_rect(Rect2(side * 4.5 - 2, -8, 1, 1), _c(Color(1, 1, 1, 0.8)))
+	draw_line(Vector2(-1, -6), Vector2(1, -6), _c(Color("4a4650")), 1.0)
+	# His motorbike goggles pushed up, hanging off his shoulder by the strap.
+	draw_line(Vector2(14, 8), Vector2(20, 26), _c(Color("5a3a24")), 2.0)
+	for k in [0.0, 6.0]:
+		draw_circle(Vector2(18 + k * 0.3, 12 + k), 3.0, _c(OUTLINE))
+		draw_circle(Vector2(18 + k * 0.3, 12 + k), 2.2, _c(Color("9fd0e8")))
+		draw_rect(Rect2(17 + k * 0.3, 11 + k, 1, 1), _c(Color.WHITE))

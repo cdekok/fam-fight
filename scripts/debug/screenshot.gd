@@ -16,7 +16,7 @@ extends SceneTree
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
 ## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
-## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma): a 4-player match where P1 fires their
+## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- arena out 5 ult_chris --full-meter
 
@@ -50,7 +50,7 @@ func _initialize() -> void:
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
 				2: load("res://data/fighters/philas.tres"), 3: load("res://data/fighters/snowball.tres")}
 	if _mode.begins_with("ult_"):
-		var ids := ["kai", "chris", "philas", "snowball", "grandma"]
+		var ids := ["kai", "chris", "philas", "snowball", "grandma", "jan"]
 		var caster := _mode.trim_prefix("ult_")
 		var order: Array = ([caster] + ids.filter(func(id: String) -> bool: return id != caster)).slice(0, 4)
 		var picks := {}
@@ -135,8 +135,11 @@ func _process(delta: float) -> bool:
 		_hold("p1_right", (_mode == "ult_chris" and _t > 2.2 and _t < 2.4)
 				or (_mode == "ult_kai" and _t > 2.3 and _t < 4.0)
 				or (_mode == "ult_snowball" and _t > 2.2 and _t < 3.4))
-		_hold("p1_attack", _mode == "ult_snowball" and _t > 2.2 and fmod(_t, 0.3) < 0.05)
-		if _t > 1.5 and _t >= _next_frame and _frame < (60 if _mode in ["ult_kai", "ult_snowball"] else 40):
+		_hold("p1_attack", (_mode == "ult_snowball" and _t > 2.2 and fmod(_t, 0.3) < 0.05)
+				or (_mode == "ult_jan" and _t > 3.0 and _t < 3.05))   # a honk
+		_hold("p1_jump", _mode == "ult_jan" and _t > 4.2 and _t < 4.25)   # a hop
+		var frames: int = {"ult_kai": 60, "ult_snowball": 60, "ult_jan": 80}.get(_mode, 40)
+		if _t > 1.5 and _t >= _next_frame and _frame < frames:
 			_next_frame = _t + 0.07
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1

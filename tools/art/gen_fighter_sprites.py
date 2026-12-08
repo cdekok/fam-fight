@@ -1106,6 +1106,80 @@ def grandma_portrait():
 
 
 # =====================================================================================
+# Grandpa Jan: bald on top with a grey fringe, a short grey beard, round glasses and a navy
+# knit sweater. Only his portrait is pixelled; in game he is drawn by the 3D puppet.
+# =====================================================================================
+
+JAN = {
+    "skin": ["#fde2cc", "#f4c6a4", "#dea886", "#bf8868", "#8f5e48"],
+    "hair": ["#e2ddd2", "#c6bfb2", "#a69e90", "#827a6e", "#5e574e"],
+    "knit": ["#4f6290", "#3a4c78", "#2e3e66", "#243152", "#1a2440"],
+}
+
+
+def jan_portrait():
+    c = Canvas(64, 58, JAN)
+    front_shadow = (0.6, 0.8)
+    # A broad navy sweater over round shoulders, with a ribbed crew neck.
+    c.poly([(-27, 29), (-26, 15), (-18, 10), (-7, 8.5), (7, 8.5), (18, 10), (26, 15), (27, 29)], (KNIT, 1))
+    sweater = c.region([KNIT]) | {(x, y) for x in range(-27, 28) for y in range(29, 34)}
+    c.band(sweater, front_shadow, 4, +1)
+    c.band(sweater, (-0.6, -0.8), 1, -1)
+    knit_texture(c, -27, 28, 14, 30)
+    c.rect(-5, 2, 5, 10, (SKIN, 2))
+    c.poly([(-8, 8.5), (8, 8.5), (7, 12.5), (0, 13.5), (-7, 12.5)], (KNIT, 2))
+    c.ellipse(0, 9.5, 5.5, 2.2, (SKIN, 2))
+    ribbing(c, -8, 9, 9, 14)
+    # Big ears, then a broad head with a shiny bald dome.
+    for side in (-1, 1):
+        c.ellipse(side * 11, -3, 2.5, 3.5, (SKIN, 2))
+    c.ellipse(0, -5, 10.5, 12, (SKIN, 1))
+    c.poly([(-10, -4), (10, -4), (9.5, 1), (6, 5), (2, 6.6), (-2, 6.6), (-6, 5), (-9.5, 1)], (SKIN, 1))
+    head = {(x, y) for (x, y) in c.region([SKIN]) if y < 8 and abs(x) <= 10 or y < -2 and abs(x) <= 10.5}
+    c.band(head, front_shadow, 3, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    c.dots([(-4, -15), (-3, -15), (-2, -15), (-5, -14), (-4, -14)], (SKIN, 0))     # the shine
+    c.dots([(-4, -12), (-3, -12), (-2, -12), (-1, -12), (1, -12), (2, -12), (3, -12)], (SKIN, 2))   # wrinkles
+    c.dots([(-2, -10), (-1, -10), (0, -10), (1, -10), (2, -10)], (SKIN, 2))
+    # The grey fringe puffing out over the ears, round the back of the head.
+    for side in (-1, 1):
+        c.poly([(side * 8.5, -13), (side * 11.5, -11), (side * 12.5, -6), (side * 12, -1), (side * 10, -2),
+                (side * 9.5, -7), (side * 8.5, -10)], ("hair", 1))
+    hair = c.region(["hair"])
+    c.band(hair, front_shadow, 1, +1)
+    strands(c, [(-10, -11, -12, -5), (10, -11, 12, -5)], 2)
+    strands(c, [(-9, -12, -11, -9), (9, -12, 11, -9)], 0)
+    # Bushy grey brows, kind blue-grey eyes behind round glasses.
+    for ex in (-5, 4):
+        c.dots([(ex - 1, -9), (ex, -10), (ex + 1, -10), (ex + 2, -9), (ex, -9)], ("hair", 2))
+    for cx in (-4, 4):
+        c.dots([(cx - 1, -6), (cx, -6), (cx + 1, -6)], INK)
+        c.dots([(cx - 1, -5), (cx + 1, -5)], EYE_WHITE)
+        c.dots([(cx, -5), (cx, -4)], raw("#546a80"))
+        c.dots([(cx, -5)], PUPIL)
+        for k in range(32):
+            a = k / 32 * math.tau
+            c.set(int(round(cx + math.cos(a) * 3.6)), int(round(-4.5 + math.sin(a) * 3.1)), raw("#3e3a44"))
+        c.set(cx - 2, -6, raw("#ffffff"))
+    c.dots([(-1, -6), (0, -6), (1, -6)], raw("#3e3a44"))
+    c.dots([(-10, -6), (-9, -6), (9, -6), (10, -6)], raw("#3e3a44"))
+    # A round nose, then the short grey beard round the jaw and a moustache over a smile.
+    c.dots([(-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0)], (SKIN, 2))
+    c.dots([(-1, 1), (0, 1), (1, 1)], (SKIN, 3))
+    c.poly([(-10.5, -2), (-9.5, 3), (-6, 7.5), (-2, 9), (2, 9), (6, 7.5), (9.5, 3), (10.5, -2), (8, 0), (5, 2.5),
+            (-5, 2.5), (-8, 0)], ("hair", 1))
+    c.poly([(-5, 2.5), (-1, 1.5), (1, 1.5), (5, 2.5), (3, 3.5), (-3, 3.5)], ("hair", 0))
+    beard = {(x, y) for (x, y) in c.region(["hair"]) if y > -3}
+    c.band(beard, front_shadow, 2, +1)
+    for x, y in [(-6, 5), (-3, 7), (3, 7), (6, 5), (0, 7), (-8, 2), (8, 2)]:
+        c.set(x, y, ("hair", 3))
+    c.dots([(-2, 4), (-1, 5), (0, 5), (1, 5), (2, 4)], raw("#8a4048"))
+    c.dots([(-7, 0), (7, 0)], raw("#f2988a"))
+    c.outline(width=1)
+    return c
+
+
+# =====================================================================================
 # Snowball: a small white kitten with a grey patch on her head, pink ears and odd eyes
 # (amber and blue). Her in-game body is pixelled too (see "Snowball's body" below).
 # =====================================================================================
@@ -1523,8 +1597,12 @@ def grandma():
     return {"portrait": grandma_portrait()}
 
 
+def jan():
+    return {"portrait": jan_portrait()}
+
+
 FIGHTERS = {"chris": chris, "kai": kai, "philas": philas, "snowball": snowball, "snowball_tiger": snowball_tiger,
-           "grandma": grandma}
+           "grandma": grandma, "jan": jan}
 
 if __name__ == "__main__":
     for fid in sys.argv[1:] or FIGHTERS:

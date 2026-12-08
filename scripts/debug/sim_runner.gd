@@ -4,7 +4,7 @@ extends SceneTree
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
-## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma): P1 fires their special
+## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
 
@@ -15,7 +15,7 @@ var _pressed := {}
 var _min_y := 1000.0
 
 
-const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma"]
+const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma", "jan"]
 
 
 func _initialize() -> void:

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="FighterStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fighter/fighter_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/fighter/ultimates/sidecar_sunday.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+ultimate = ExtResource("2")
+display_name = "Jan"
+id = "jan"
+max_hp = 115.0
+move_speed = 116.0
+jump_speed = 360.0
+max_jumps = 2
+punch_damage = 13.0
+punch_knockback = 410.0
+weight = 1.3
+body_scale = 1.02
+girth = 1.22
+hair_style = "fringe"
+outfit = "crewneck"
+skin_color = Color(0.957, 0.776, 0.643, 1)
+hair_color = Color(0.71, 0.68, 0.62, 1)
+top_color = Color(0.2, 0.27, 0.42, 1)
+top_accent = Color(0.16, 0.21, 0.34, 1)
+pants_color = Color(0.55, 0.46, 0.33, 1)
+shoe_color = Color(0.47, 0.3, 0.18, 1)
+shoe_style = "oxford"
+shoe_accent = Color(0.26, 0.17, 0.11, 1)
+eye_color = Color(0.33, 0.42, 0.5, 1)
+glasses = true
+beard = true
+vfx_color = Color(0.96, 0.77, 0.26, 1)

@@ -7,6 +7,7 @@
 script = ExtResource("1")
 ultimate = ExtResource("2")
 display_name = "Ans"
+id = "grandma"
 max_hp = 105.0
 move_speed = 122.0
 jump_speed = 370.0

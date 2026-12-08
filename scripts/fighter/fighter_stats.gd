@@ -3,6 +3,9 @@ extends Resource
 ## Tunable per-character numbers. Edit the .tres files in data/fighters/.
 
 @export var display_name := "Fighter"
+## The id for sounds and portraits (voice_<id>, assets/sprites/fighters/<id>). Empty: the display name in
+## lower case. Set it when the shown name differs from the files' (Grandma is shown as "Ans").
+@export var id := ""
 @export var max_hp := 100.0
 @export var move_speed := 140.0
 @export var ground_accel := 1400.0
@@ -31,10 +34,12 @@ extends Resource
 @export var ult_gain_taken := 0.6
 
 @export_group("Look")
-## "messy" (Kai), "spiky", "bald" (Chris), "long" (Philas) or "bun" (Grandma: pinned up at the back).
+## "messy" (Kai), "spiky", "bald" (Chris), "long" (Philas), "bun" (Grandma: pinned up at the back) or
+## "fringe" (Grandpa: bald on top with a grey horseshoe of hair round the sides and back).
 @export var hair_style := "spiky"
 ## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit), "zip_hoodie" (open over a tee)
-## or "jumper" (a plain knit crew neck with ribbed cuffs and hem, over trousers with rolled-up cuffs).
+## "jumper" (a plain knit crew neck with ribbed cuffs and hem, over trousers with rolled-up cuffs)
+## or "crewneck" (the same knit pullover over a round belly, with plain straight trousers).
 @export var outfit := "hoodie"
 @export var skin_color := Color("f1c7a1")
 @export var hair_color := Color("1a1a22")
@@ -50,6 +55,8 @@ extends Resource
 @export var eye_color := Color("3a2a1e")
 ## Round wire-rimmed glasses.
 @export var glasses := false
+## A short trimmed beard and moustache, in hair_color.
+@export var beard := false
 ## Cats only: "" (plain fur) or "tiger" (dark stripes in hair_color: Snowball's snow tiger form).
 @export var fur_pattern := ""
 ## A folder of pixel-art body-part sprites (made by tools/art/gen_fighter_sprites.py).

@@ -213,7 +213,7 @@ func _start_round() -> void:
 		f.meter_changed.connect(func(who: Fighter) -> void: meters[who.player_index] = who.meter)
 		f.ultimate_started.connect(_on_ultimate_started)
 		fighters.append(f)
-		_cards[i].set_fighter(f, f.stats.display_name.to_lower())
+		_cards[i].set_fighter(f, f.fighter_id())
 		_cards[i].visible = true
 	_announce_round()
 

@@ -6,7 +6,7 @@ extends Control
 ## left or right half to go back or forward). Esc / Tab / Select opens the settings.
 
 const VIEW_SIZE := Vector2(640, 360)
-const FAMILY := ["kai", "chris", "philas", "snowball", "grandma"]
+const FAMILY := ["kai", "chris", "philas", "snowball", "grandma", "jan"]
 const PORTRAIT_SIZE := Vector2(72, 58)
 const ITEMS := ["fight", "stage", "settings", "quit"]
 const ITEM_TOP := 282.0

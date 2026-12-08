@@ -1566,7 +1566,7 @@ func hand_offset() -> Vector2:
 
 
 func fighter_id() -> String:
-	return stats.display_name.to_lower()
+	return stats.id if stats.id != "" else stats.display_name.to_lower()
 
 
 ## Knocked silly: stars circle the head for a moment.
@@ -1619,7 +1619,7 @@ func hush_voice(time: float) -> void:
 
 ## The towel-snapped fighter's "AAAH!", a beat after the crack, pitched to suit who got hit.
 func towel_yelp() -> void:
-	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "snowball": 1.55}.get(fighter_id(), 1.0)
+	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "jan": 0.7, "snowball": 1.55}.get(fighter_id(), 1.0)
 	get_tree().create_timer(0.07).timeout.connect(func() -> void:
 		if is_instance_valid(self) and alive:
 			Audio.play_at("towel_aah", face_point(), -1.0, pitch, 0.05))
@@ -2191,7 +2191,7 @@ func _paint_torso(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.12)))          # ribbed hem
 			for x in [-4, -2, 0]:
 				ci.draw_rect(Rect2(x, 3, 1, 3), _c(top.darkened(0.25)))
-		"jumper":
+		"jumper", "crewneck":
 			# A plain knit crew neck: a soft rounded body, ribbed collar and hem (`accent`).
 			_fill(ci, PackedVector2Array([Vector2(-5, -9), Vector2(5, -9), Vector2(6.5, -6), Vector2(6.5, 3),
 					Vector2(5.5, 6), Vector2(-5.5, 6), Vector2(-6.5, 3), Vector2(-6.5, -6)]), top)
@@ -2258,7 +2258,7 @@ func _paint_head(ci: Node2D) -> void:
 	ci.draw_rect(Rect2(-2, -2, 2, 3), _c(skin.darkened(0.15)))    # ear
 	ci.draw_rect(Rect2(-1, -1, 1, 1), _c(skin.darkened(0.35)))
 	ci.draw_circle(Vector2(1.2, 1.6), 1.2, _c(Color(1.0, 0.45, 0.45, 0.35)))   # rosy cheek
-	if stats.hair_style == "bald":
+	if stats.hair_style in ["bald", "fringe"] and not stats.beard:
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(0.5, 1.5), Vector2(6.2, 1.2), Vector2(5.6, 4.8),
 				Vector2(2.5, 5.6), Vector2(0.5, 4.0)]), _c(skin.darkened(0.06)))   # light stubble along the jaw
 	_paint_face(ci, skin)
@@ -2313,6 +2313,19 @@ func _paint_head(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-2, -6, 4, 1), _c(hair.lightened(0.25)))
 			ci.draw_rect(Rect2(-3.5, -1, 1, 3), _c(hair))               # a wisp behind the ear
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.1)))    # eyebrow
+		"fringe":
+			# Bald on top, a grey horseshoe of hair round the back of the head and over the ear.
+			_fill(ci, PackedVector2Array([Vector2(1, -3.5), Vector2(-3, -4.5), Vector2(-6.4, -2.5), Vector2(-6.6, 1.5),
+					Vector2(-4.5, 3.5), Vector2(-3, 1), Vector2(-1, 0.5), Vector2(1.5, -1.5)]), hair)
+			ci.draw_rect(Rect2(-5, -3, 2, 1), _c(hair.lightened(0.25)))
+			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.1)))    # bushy eyebrow
+			ci.draw_rect(Rect2(-2, -5.5, 3, 1), _c(Color(1, 1, 1, 0.7)))   # the shine
+	if stats.beard:
+		# A short beard along the jaw and a moustache under the nose.
+		_fill(ci, PackedVector2Array([Vector2(-1.5, 1), Vector2(1, 2.5), Vector2(4, 2.2), Vector2(6.5, 3),
+				Vector2(5.5, 6), Vector2(2, 7), Vector2(-1, 5.5), Vector2(-2.5, 3)]), hair)
+		ci.draw_rect(Rect2(4, 1.5, 3, 1), _c(hair.darkened(0.1)))
+		ci.draw_rect(Rect2(5, 3, 1.5, 0.8), _c(skin.darkened(0.45)))   # the mouth in the beard
 	if stats.glasses:
 		# Round wire rims over the eye, with the arm running back to the ear.
 		var wire := _c(Color("6e6a76"))

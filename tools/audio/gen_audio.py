@@ -8,6 +8,7 @@
     python3 tools/audio/gen_audio.py groin    # only the hit-in-the-groin sounds
     python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
+    python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -955,6 +956,107 @@ def grandma_sounds():
         sfx(f"paint_splat_{i}", paint_splat(i), 0.75)
 
 
+# --- Grandpa Jan --------------------------------------------------------------------
+
+def jan_voice(pitch, pitch_end, d, vowel_from, vowel_to, wobble=5.0):
+    """A low old man's voice: gravelly and breathy, with a slow wobble."""
+    x = voice(pitch, pitch_end, d, vowel_from, vowel_to, breath=0.3, rough=0.3, scale=0.95)
+    return x * (1 + 0.2 * np.sin(2 * np.pi * wobble * secs(d)))
+
+
+def engine(fire_hz, rough=0.15):
+    """A boxer twin: one exhaust thump per firing (fire_hz is the firing rate per sample), each a short burst
+    of low noise and a falling sine, the two cylinders not quite alike, over a buzzy body at the firing rate."""
+    n = len(fire_hz)
+    phase = np.cumsum(fire_hz) / SR
+    fires = np.nonzero(np.diff(np.floor(phase)))[0]
+    out = np.zeros(n)
+    for k, i in enumerate(fires):
+        f = fire_hz[i]
+        d = float(np.clip(1.6 / f, 0.012, 0.06))
+        thump_ = sine(glide(150, 55, d)) * env(d, 0.0005, d * 0.6)
+        blat = lp(noise(d), 1100) * env(d, 0.0005, d * 0.4)
+        amp = (1.0 if k % 2 == 0 else 0.82) * rng.uniform(1 - rough, 1 + rough * 0.5)
+        place(out, (thump_ + blat * 0.7) * amp, i / SR)
+    body = lp(saw(fire_hz) + 0.5 * square(fire_hz * 0.5, 0.3), 700) * 0.25
+    return soft_clip(lp(mix(out, body), 2400), 1.4)
+
+
+def curve(points, d):
+    """A smooth curve through (time, value) points, one value per sample."""
+    t = secs(d)
+    xs, ys = zip(*points)
+    return np.interp(t, xs, ys)
+
+
+def moto_start():
+    """The kick-start: the lever clunks down, the engine coughs, catches and settles into a lumpy idle."""
+    d = 1.1
+    out = np.zeros(int(SR * d))
+    place(out, thud(0.12, 140, 0.06, 0.6, 1200) * 0.9, 0.0)
+    place(out, bp(noise(0.05), 800, 2500) * env(0.05, 0.001, 0.03) * 0.4, 0.02)
+    hz = curve([(0, 6), (0.15, 9), (0.3, 30), (0.45, 55), (0.65, 26), (1.1, 18)], d - 0.18)
+    run = engine(hz) * np.clip(secs(d - 0.18) / 0.05, 0, 1)
+    run[-int(SR * 0.08):] *= np.linspace(1, 0, int(SR * 0.08))
+    place(out, run, 0.18)
+    return out
+
+
+def moto_engine():
+    """The ride: pulls away hard (the wheelie), shifts up, cruises with a wobble, then throttles off."""
+    d = 3.7
+    hz = curve([(0, 28), (0.35, 72), (0.5, 76), (0.62, 50), (0.9, 66), (1.6, 70), (2.2, 66), (2.8, 72), (3.2, 60),
+                (3.45, 30), (3.7, 18)], d)
+    hz *= 1 + 0.025 * np.sin(2 * np.pi * 1.7 * secs(d))
+    x = engine(hz)
+    x *= np.clip((3.7 - secs(d)) / 0.3, 0, 1)
+    whine = sine(hz * 9) * 0.04 * np.clip(hz / 70, 0, 1)
+    return mix(x, whine)
+
+
+def moto_rev():
+    """A quick blip of the throttle."""
+    d = 0.55
+    hz = curve([(0, 35), (0.12, 85), (0.3, 55), (0.55, 40)], d)
+    x = engine(hz)
+    return x * np.clip((d - secs(d)) / 0.12, 0, 1)
+
+
+def moto_horn():
+    """An old bulb-ish two-tone horn: TOOT TOOT."""
+    out = np.zeros(int(SR * 0.42))
+    for at, dur in [(0.0, 0.13), (0.19, 0.2)]:
+        t = secs(dur)
+        tone = square(const(415, dur), 0.4) + 0.8 * square(const(523, dur), 0.4)
+        tone = bp(tone, 300, 2600) * np.clip(t / 0.01, 0, 1) * np.clip((dur - t) / 0.03, 0, 1)
+        place(out, tone, at)
+    return soft_clip(out, 1.5)
+
+
+def moto_skid():
+    """Tyres screeching: a squealing band of noise with a wavering tone in it."""
+    d = 0.5
+    t = secs(d)
+    hiss_ = bp(noise(d), 1400, 4200) * env(d, 0.02, 0.4)
+    squeal = sine(1700 + 120 * np.sin(2 * np.pi * 11 * t)) * env(d, 0.02, 0.35) * 0.35
+    return mix(hiss_ * 0.8, squeal)
+
+
+def jan_sounds():
+    global rng
+    rng = np.random.default_rng(73)
+    sfx("voice_jan_1", jan_voice(130, 105, 0.3, "o", "u"))
+    sfx("voice_jan_2", jan_voice(140, 115, 0.28, "uh", "o"))
+    sfx("voice_jan_3", jan_voice(125, 150, 0.25, "a", "o"))
+    sfx("voice_jan_launch", jan_voice(175, 95, 0.75, "o", "a", wobble=7.0))   # "whoooa!"
+    sfx("ult_voice_jan", jan_voice(135, 200, 0.6, "o", "i"))                   # "opzij!" (out of the way!)
+    sfx("moto_start", moto_start(), 0.8)
+    sfx("moto_engine", moto_engine(), 0.7)
+    sfx("moto_rev", moto_rev(), 0.7)
+    sfx("moto_horn", moto_horn(), 0.6)
+    sfx("moto_skid", moto_skid(), 0.55)
+
+
 # --- Guitar -----------------------------------------------------------------------
 
 def pluck(freq, d, bright=0.6, decay=0.996):
@@ -1248,6 +1350,7 @@ def main():
     guitar_sounds()
     grandma_sounds()
     towel_sounds()
+    jan_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1266,5 +1369,7 @@ if __name__ == "__main__":
         grandma_sounds()
     elif sys.argv[1:] == ["towel"]:
         towel_sounds()
+    elif sys.argv[1:] == ["jan"]:
+        jan_sounds()
     else:
         main()

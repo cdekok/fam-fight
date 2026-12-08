@@ -379,6 +379,11 @@ func _build_torso(node: Node3D) -> void:
 		"jumper":
 			_add(node, _mesh("torus", 1.8, 3.1), _mat(st.top_accent), Vector3(0.4, 8.3, 0))   # ribbed crew neck
 			_ball(node, Vector3(0, -3.9, 0), Vector3(5.35, 1.6, 4.6), _mat(st.top_accent))   # ribbed hem
+		"crewneck":
+			_add(node, _mesh("torus", 1.8, 3.1), _mat(st.top_accent), Vector3(0.4, 8.3, 0))   # ribbed crew neck
+			_ball(node, Vector3(1.6, -1.2, 0), Vector3(4.4, 4.6, 4.3), top)                    # a round belly
+			_ball(node, Vector3(2.6, 0.6, 1.6), Vector3(1.8, 1.4, 1.6), _mat(st.top_color.lightened(0.1), {"outline": false}))
+			_ball(node, Vector3(0.4, -4.4, 0), Vector3(5.7, 1.6, 4.7), _mat(st.top_accent))   # ribbed hem under it
 	_build_welt(node, Vector3(-4.4, -7.0, 0), 1.0)
 	if not is_equal_approx(st.girth, 1.0):   # a rounder (or slimmer) body: widen everything on the torso
 		var widen := Transform3D(Basis.from_scale(Vector3(st.girth, 1.0, st.girth)), Vector3.ZERO)
@@ -461,7 +466,7 @@ func _hood(node: Node3D, top: Color) -> void:
 
 func _build_head(node: Node3D) -> void:
 	var st := fighter.stats
-	var bald := st.hair_style == "bald"
+	var bald := st.hair_style in ["bald", "fringe"]
 	var skin := _mat(st.skin_color, {"gloss": 0.55} if bald else {})
 	var skull := Vector3(0, 0.3, 0)
 	var radii := Vector3(6.0, 6.3, 5.6)
@@ -478,6 +483,8 @@ func _build_head(node: Node3D) -> void:
 	_build_eyes(node, skull, radii, 23.0, 7.0, false)
 	_build_mouth(node, jaw, jaw_r, -2.0, false)   # on the jaw, which sticks out past the skull there
 	_build_hair(node, st)
+	if st.beard:
+		_build_beard(node, st)
 	_sweat = _ball(node, Vector3(-2.5, 6.0, 3.5), Vector3(0.8, 1.2, 0.6), _mat(SWEAT, {"emit": 0.4}))
 	_sweat.visible = false
 
@@ -539,10 +546,34 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 			for z in [-5.2, 5.2]:   # wisps
 				_spike(node, Vector3(0.6, 0.6, z), Vector3(0.25, -1.0, z * 0.02), 0.7, 3.4, hair)
 			_ball(node, Vector3(-1.6, 6.4, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))   # shine
+		"fringe":
+			# Bald on top (the shine comes from the gloss), with a fluffy grey horseshoe of hair from temple to
+			# temple round the back of the head, puffing out over the ears.
+			_ball(node, Vector3(-3.4, 0.2, 0), Vector3(3.4, 3.5, 5.4), hair)                    # round the back
+			for z in [-1.0, 1.0]:
+				_ball(node, Vector3(-1.4, 1.5, z * 4.9), Vector3(2.9, 2.1, 1.35), hair, Vector3(z * 0.15, 0, 0.1))
+				_ball(node, Vector3(0.9, 1.1, z * 4.95), Vector3(1.6, 1.5, 1.0), hair)           # at the temple
+				_ball(node, Vector3(-1.8, 2.3, z * 5.2), Vector3(1.6, 0.8, 0.7), lit)            # a fluffy highlight
+				for k in 2:   # wispy tufts sticking out
+					_spike(node, Vector3(-0.8 - k * 1.8, 2.2 - k * 0.4, z * 5.4), Vector3(-0.2, 0.4, z), 0.7, 0.9, hair)
+			_ball(node, Vector3(-6.2, 1.6, 0), Vector3(0.9, 1.4, 3.0), lit)
 		_:   # bald: the famous shine comes from the gloss
 			pass
 	if st.glasses:
 		_build_glasses(node)
+
+
+## A short, trimmed beard round the jaw, joined to the hair at the ears, and a moustache over the smile
+## (the mouth stays visible in the gap between them).
+func _build_beard(node: Node3D, st: FighterStats) -> void:
+	var beard := _mat(st.hair_color, {"ink": 1.4})
+	var lit := _mat(st.hair_color.lightened(0.18), {"outline": false})
+	_ball(node, Vector3(2.0, -4.4, 0), Vector3(3.95, 2.5, 4.55), beard)                 # round the chin
+	for z in [-1.0, 1.0]:
+		_ball(node, Vector3(0.6, -1.6, z * 4.2), Vector3(2.6, 3.0, 1.2), beard)         # along the cheek
+		_ball(node, Vector3(-0.4, 0.6, z * 4.9), Vector3(1.5, 2.0, 1.0), beard)         # up to the sideburn
+		_ball(node, Vector3(5.95, -1.45, z * 1.0), Vector3(0.7, 0.42, 1.35), beard, Vector3(z * -0.3, 0, 0))   # moustache
+	_ball(node, Vector3(4.4, -5.8, 1.6), Vector3(1.4, 0.7, 1.4), lit)
 
 
 ## Round wire-rimmed glasses: a rim around each eye, a bridge over the nose and the near temple arm.
