@@ -4,7 +4,7 @@ extends SceneTree
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
-## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball): P1 fires their special
+## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
 
@@ -15,14 +15,14 @@ var _pressed := {}
 var _min_y := 1000.0
 
 
-const ULT_PICKS := ["kai", "chris", "philas", "snowball"]
+const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma"]
 
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("ult_"):
 			var caster: String = arg.trim_prefix("ult_")
-			var order: Array = [caster] + ULT_PICKS.filter(func(id: String) -> bool: return id != caster)
+			var order: Array = ([caster] + ULT_PICKS.filter(func(id: String) -> bool: return id != caster)).slice(0, 4)
 			var picks := {}
 			for i in order.size():
 				picks[i] = load("res://data/fighters/%s.tres" % order[i])
@@ -227,7 +227,8 @@ func _ult_scenario(caster: String) -> void:
 				p1.invulnerable, p1.stats.body_scale]
 		for f in _arena.fighters:
 			var p: Vector2 = f.torso.global_position
-			line += " | %s (%.0f,%.0f) hp=%.0f m=%.0f%s" % [f.fighter_id(), p.x, p.y, f.hp, f.meter, "" if f.alive else " KO"]
+			line += " | %s (%.0f,%.0f) hp=%.0f m=%.0f%s%s" % [f.fighter_id(), p.x, p.y, f.hp, f.meter,
+					" BLIND" if f.is_blinded() else "", "" if f.alive else " KO"]
 		for prop in _arena.level.props:
 			line += " prop%d=%.0f" % [prop.kind, prop.hp]
 		print(line)

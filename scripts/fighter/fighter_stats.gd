@@ -17,6 +17,8 @@ extends Resource
 @export var body_scale := 1.0
 ## Head size. A kid's head is big for their body, so it shrinks less than body_scale.
 @export var head_scale := 1.0
+## How wide and round the body is (3D look only): 1 = average, Grandma is a little rounder.
+@export var girth := 1.0
 ## The body: "human" (Fighter) or "cat" (CatFighter, a quadruped that scratches and bites).
 @export_enum("human", "cat") var rig := "human"
 
@@ -29,9 +31,10 @@ extends Resource
 @export var ult_gain_taken := 0.6
 
 @export_group("Look")
-## "messy" (Kai), "spiky", "bald" (Chris) or "long" (Philas).
+## "messy" (Kai), "spiky", "bald" (Chris), "long" (Philas) or "bun" (Grandma: pinned up at the back).
 @export var hair_style := "spiky"
-## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit) or "zip_hoodie" (open over a tee).
+## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit), "zip_hoodie" (open over a tee)
+## or "jumper" (a plain knit crew neck with ribbed cuffs and hem, over trousers with rolled-up cuffs).
 @export var outfit := "hoodie"
 @export var skin_color := Color("f1c7a1")
 @export var hair_color := Color("1a1a22")
@@ -40,11 +43,13 @@ extends Resource
 @export var top_accent := Color("e8e8e0")
 @export var pants_color := Color("3d5a8c")
 @export var shoe_color := Color("2a3550")
-## "sneaker" (a coloured side patch), "light_up" (glowing dots) or "slip_on".
+## "sneaker" (a coloured side patch), "light_up" (glowing dots), "slip_on" or "oxford" (laced leather shoes).
 @export var shoe_style := "sneaker"
 ## The sneaker's side patch or the light-up dots.
 @export var shoe_accent := Color("f2c230")
 @export var eye_color := Color("3a2a1e")
+## Round wire-rimmed glasses.
+@export var glasses := false
 ## Cats only: "" (plain fur) or "tiger" (dark stripes in hair_color: Snowball's snow tiger form).
 @export var fur_pattern := ""
 ## A folder of pixel-art body-part sprites (made by tools/art/gen_fighter_sprites.py).

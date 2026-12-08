@@ -376,7 +376,15 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(3.9, 1.4, 0), Vector3(1.7, 6.6, 2.2), _mat(st.top_accent))   # the tee
 			for z in [-2.4, 2.4]:   # the open zip
 				_ball(node, Vector3(4.0, 1.2, z), Vector3(1.6, 6.8, 0.5), _mat(st.top_color.darkened(0.08)))
+		"jumper":
+			_add(node, _mesh("torus", 1.8, 3.1), _mat(st.top_accent), Vector3(0.4, 8.3, 0))   # ribbed crew neck
+			_ball(node, Vector3(0, -3.9, 0), Vector3(5.35, 1.6, 4.6), _mat(st.top_accent))   # ribbed hem
 	_build_welt(node, Vector3(-4.4, -7.0, 0), 1.0)
+	if not is_equal_approx(st.girth, 1.0):   # a rounder (or slimmer) body: widen everything on the torso
+		var widen := Transform3D(Basis.from_scale(Vector3(st.girth, 1.0, st.girth)), Vector3.ZERO)
+		for child in node.get_children():
+			(child as Node3D).transform = widen * (child as Node3D).transform
+		_hips_scale = _hips.scale
 
 
 ## The towel-snap welt: two big, shiny, glowing-red cheeks on the back of the hips (hidden until a snap).
@@ -515,8 +523,50 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 				_ball(node, Vector3(-1.6, -3.0, z), Vector3(2.4, 5.0, 1.4), hair, Vector3(0, 0, -0.1))
 			_ball(node, Vector3(3.2, 4.4, 0.6), Vector3(3.0, 1.7, 4.6), hair, Vector3(0, 0, -0.35))   # side-swept fringe
 			_ball(node, Vector3(-2.0, 5.2, 2.8), Vector3(2.6, 0.9, 1.6), lit, Vector3(0, 0, 0.3))       # shine
+		"bun":
+			# Pinned up: a snug cap swept back from the face, a big twisted bun at the back with a hairpin
+			# through it, and a few loose wisps by the ears.
+			var cap := Vector3(-1.0, 1.3, 0)
+			var cap_r := Vector3(6.3, 6.0, 6.15)
+			_ball(node, cap, cap_r, hair)
+			_ball(node, Vector3(3.4, 4.6, 0), Vector3(2.6, 1.6, 4.8), hair, Vector3(0, 0, -0.45))   # swept-back front
+			var bun := Vector3(-7.6, 4.6, 0)   # far enough back to show past the skull in the 3/4 view
+			_ball(node, bun, Vector3(3.9, 3.7, 3.6), hair)
+			_add(node, _mesh("torus", 1.0, 2.0), lit, bun + Vector3(-1.4, 0.2, 0), Basis(Vector3.BACK, PI / 2) * Basis(Vector3.UP, 0.3))   # the twist
+			var pin := _mat(Color("8c8a94"), {"gloss": 0.6})
+			_pill(node, bun + Vector3(0.6, 1.4, 1.2), 0.32, 9.0, pin, Vector3(0, 0, -0.75))
+			_ball(node, bun + Vector3(3.6, 4.6, 1.2), Vector3(0.75, 0.75, 0.75), pin)   # the pin's bead
+			for z in [-5.2, 5.2]:   # wisps
+				_spike(node, Vector3(0.6, 0.6, z), Vector3(0.25, -1.0, z * 0.02), 0.7, 3.4, hair)
+			_ball(node, Vector3(-1.6, 6.4, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))   # shine
 		_:   # bald: the famous shine comes from the gloss
 			pass
+	if st.glasses:
+		_build_glasses(node)
+
+
+## Round wire-rimmed glasses: a rim around each eye, a bridge over the nose and the near temple arm.
+func _build_glasses(node: Node3D) -> void:
+	var wire := _mat(Color("6e6a76"), {"gloss": 0.7, "ink": 0.5})
+	var glint := _mat(Color.WHITE, {"emit": 1.0, "outline": false})
+	var centers: Array[Vector3] = []
+	for eye: Dictionary in _eyes:
+		var e: Node3D = eye.node
+		# The torus lies in its own xz plane: turn it to face out of the head (+x on the eye's surface node).
+		_add(e, _mesh("torus", 1.65, 2.0), wire, Vector3(1.0, 0.0, 0.0), Basis(Vector3.BACK, PI / 2))
+		_ball(e, Vector3(1.15, 0.8, 0.8 * eye.side), Vector3(0.12, 0.32, 0.28), glint)
+		centers.append(e.position + e.transform.basis.x * 1.0)
+	if centers.size() == 2:
+		var a := centers[0]
+		var b := centers[1]
+		var mid := (a + b) * 0.5 + Vector3(0.5, 0.2, 0)
+		var dir := (b - a).normalized()
+		_add(node, _mesh("capsule", 0.22, a.distance_to(b) * 0.45), wire, mid, Basis(Quaternion(Vector3.UP, dir)))
+		var near := a if a.z > b.z else b
+		var ear := Vector3(-0.6, 0.6, near.z + 0.4)
+		var to_ear := near + (ear - near).normalized() * 2.0
+		_add(node, _mesh("capsule", 0.2, near.distance_to(ear)), wire, (to_ear + ear) * 0.5,
+				Basis(Quaternion(Vector3.UP, (ear - near).normalized())))
 
 
 ## Two eyes on the head's surface at ±yaw (degrees). `cat`: big irises with slit pupils.
@@ -611,11 +661,20 @@ func _build_lower_leg(node: Node3D, back: bool) -> void:
 	_pill(node, Vector3(0, 1.0, 0), 2.6, 10.0, _mat(st.pants_color, {"back": back}))
 	if st.outfit == "hoodie":   # jogger cuffs gathered at the ankle
 		_tube(node, Vector3(0, -3.4, 0), 2.75, 1.6, _mat(st.pants_color.darkened(0.22), {"back": back}))
+	elif st.outfit == "jumper":   # trousers rolled up at the ankle
+		_tube(node, Vector3(0, -3.3, 0), 3.0, 1.9, _mat(st.pants_color.lightened(0.1), {"back": back}))
 	var shoe := _mat(st.shoe_color, {"back": back, "gloss": 0.35})
 	match st.shoe_style:
 		"slip_on":
 			_ball(node, Vector3(1.3, -5.7, 0), Vector3(4.2, 1.8, 2.5), shoe)
 			_ball(node, Vector3(1.4, -6.8, 0), Vector3(4.5, 0.75, 2.65), _mat(st.shoe_accent, {"back": back}))
+		"oxford":
+			# A rounded leather lace-up with a dark sole and a little heel.
+			_ball(node, Vector3(1.4, -5.5, 0), Vector3(4.2, 2.1, 2.6), shoe)
+			_ball(node, Vector3(1.5, -6.8, 0), Vector3(4.45, 0.75, 2.7), _mat(st.shoe_accent, {"back": back}))
+			_ball(node, Vector3(-2.0, -7.0, 0), Vector3(1.6, 0.9, 2.3), _mat(st.shoe_accent, {"back": back}))   # heel
+			_ball(node, Vector3(2.4, -3.9, 0), Vector3(1.5, 0.55, 1.4), _mat(st.shoe_color.lightened(0.3), {"back": back}))   # laces
+			_ball(node, Vector3(4.3, -5.0, 0), Vector3(1.1, 0.8, 1.6), _mat(st.shoe_color.lightened(0.18), {"back": back, "gloss": 0.6}))   # toe shine
 		"light_up":
 			_ball(node, Vector3(1.5, -5.3, 0), Vector3(4.4, 2.5, 2.8), shoe)
 			_ball(node, Vector3(1.6, -6.7, 0), Vector3(4.7, 1.0, 2.9), _mat(st.shoe_color.darkened(0.35), {"back": back}))

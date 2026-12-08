@@ -6,7 +6,7 @@ extends Control
 ## left or right half to go back or forward). Esc / Tab / Select opens the settings.
 
 const VIEW_SIZE := Vector2(640, 360)
-const FAMILY := ["kai", "chris", "philas", "snowball"]
+const FAMILY := ["kai", "chris", "philas", "snowball", "grandma"]
 const PORTRAIT_SIZE := Vector2(72, 58)
 const ITEMS := ["fight", "stage", "settings", "quit"]
 const ITEM_TOP := 282.0
@@ -107,9 +107,12 @@ func _draw_frames(ci: Control) -> void:
 		SuburbArt.frame(ci, r.grow(1), Color.WHITE)
 		SuburbArt.frame(ci, r.grow(2), MenuArt.INK)
 		var name_text: String = (Game.ROSTER[i].stats as FighterStats).display_name.to_upper()
-		var at := Vector2(r.position.x, r.end.y + 12)
-		ci.draw_string_outline(font, at, name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, 4, MenuArt.INK)
-		ci.draw_string(font, at, name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Game.PLAYER_COLORS[i].lightened(0.35))
+		var at := Vector2(r.position.x - 6, r.end.y + 12)
+		var fs := 10
+		while fs > 7 and font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x + 8:
+			fs -= 1   # long names shrink to fit under the portrait
+		ci.draw_string_outline(font, at, name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 12, fs, 4, MenuArt.INK)
+		ci.draw_string(font, at, name_text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 12, fs, Game.PLAYER_COLORS[i % Game.PLAYER_COLORS.size()].lightened(0.35))
 	_draw_items(ci, font)
 
 

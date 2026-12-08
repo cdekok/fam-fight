@@ -11,11 +11,12 @@ extends SceneTree
 ## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
 ## mode "menu" (title or select): presses Esc at 1.5 s to open the menu, then Down to the Quit row
 ## and Punch once (the "press again" state).
+## mode "join" (select): P1 and P2 join, P2 moves right twice, P1 locks in (shot at 1.5 s or later).
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
 ## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
-## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball): a 4-player match where P1 fires their
+## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- arena out 5 ult_chris --full-meter
 
@@ -49,9 +50,9 @@ func _initialize() -> void:
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
 				2: load("res://data/fighters/philas.tres"), 3: load("res://data/fighters/snowball.tres")}
 	if _mode.begins_with("ult_"):
-		var ids := ["kai", "chris", "philas", "snowball"]
+		var ids := ["kai", "chris", "philas", "snowball", "grandma"]
 		var caster := _mode.trim_prefix("ult_")
-		var order: Array = [caster] + ids.filter(func(id: String) -> bool: return id != caster)
+		var order: Array = ([caster] + ids.filter(func(id: String) -> bool: return id != caster)).slice(0, 4)
 		var picks := {}
 		for i in order.size():
 			picks[i] = load("res://data/fighters/%s.tres" % order[i])
@@ -74,6 +75,10 @@ func _process(delta: float) -> bool:
 			_frame = 1
 		_hold("p1_down", fmod(_t, 0.2) < 0.05 and _t > 1.7 and _t < 2.5)
 		_hold("p1_attack", _t > 2.7 and _t < 2.75)
+	if _mode == "join":
+		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.0 and _t < 1.05))
+		_hold("p2_attack", _t > 0.4 and _t < 0.45)
+		_hold("p2_right", (_t > 0.6 and _t < 0.65) or (_t > 0.8 and _t < 0.85))
 	if _mode in ["fight", "ko", "towel", "towel_butt", "cat", "nerf", "guitar"]:
 		var armed := _mode not in ["fight", "cat"]
 		if armed and _frame == 0 and _t > 0.5 and _scene.get("spawn_weapons"):

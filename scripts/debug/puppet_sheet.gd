@@ -2,10 +2,10 @@ extends SceneTree
 ## A close-up model sheet of the fighters, to check their art (3D puppets or 2D sprites) without playing.
 ## Run (not headless):
 ##   godot --path . --script res://scripts/debug/puppet_sheet.gd -- <out_prefix> [faces] [--2d]
-## Saves <out_prefix>.png with all four fighters standing on a floor, zoomed in. With "faces", also saves
+## Saves <out_prefix>.png with all the fighters standing on a floor, zoomed in. With "faces", also saves
 ## <out_prefix>_<face>.png for every facial expression. "--2d" draws the 2D sprites instead, for comparison.
 
-const IDS := ["chris", "philas", "kai", "snowball"]
+const IDS := ["chris", "philas", "kai", "snowball", "grandma"]
 const FACES := ["blink", "shout", "angry", "hurt", "wince", "launch", "dizzy", "sting_back", "ko"]
 
 var _out := "user://sheet"
@@ -45,18 +45,18 @@ func _initialize() -> void:
 				else "res://scripts/fighter/fighter.gd")
 		var f: Node2D = script.new()
 		f.stats = stats
-		f.player_index = i
+		f.player_index = i % 4
 		f.facing = 1 if i % 2 == 0 else -1
-		f.position = Vector2(-78 + i * 52, -30)
+		f.position = Vector2(-104 + i * 52, -30)
 		world.add_child(f)
 		_fighters.append(f)
 	var cam := Camera2D.new()
-	cam.zoom = Vector2.ONE * 3.2
+	cam.zoom = Vector2.ONE * 2.6
 	cam.position = Vector2(0, -26)
-	var close := args.find("--close")   # zoom in on one fighter (0-3)
+	var close := args.find("--close")   # zoom in on one fighter (0-4)
 	if close != -1 and close + 1 < args.size():
 		cam.zoom = Vector2.ONE * 8.0
-		cam.position = Vector2(-78 + int(args[close + 1]) * 52, -30)
+		cam.position = Vector2(-104 + int(args[close + 1]) * 52, -30)
 	world.add_child(cam)
 	_run.call_deferred(args)
 

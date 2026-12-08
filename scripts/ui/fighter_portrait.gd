@@ -10,6 +10,7 @@ const LOOKS := {
 	"chris": [Color("4caf50"), Color("f0b591"), Color("5a3e30"), Color("b3b1b8"), Color("96949e")],
 	"philas": [Color("e05fa8"), Color("dba07c"), Color("1c1a24"), Color("c9ab98"), Color("a9a7b0")],
 	"snowball": [Color("e8a33a"), Color("faf6f4"), Color("8a8492"), Color("faf6f4"), Color("f2a4a0")],
+	"grandma": [Color("a66cff"), Color("f2c8a8"), Color("d9552e"), Color("7a8f46"), Color("627436")],
 }
 
 var fighter_id := "kai":
@@ -61,6 +62,7 @@ func _draw_code_portrait(look: Array) -> void:
 		"chris": _draw_chris(look)
 		"philas": _draw_philas(look)
 		"snowball": _draw_snowball(look)
+		"grandma": _draw_grandma(look)
 
 
 func _c(col: Color) -> Color:
@@ -230,3 +232,49 @@ func _draw_snowball(look: Array) -> void:
 	for side in [-1.0, 1.0]:   # whiskers
 		draw_line(Vector2(side * 8, 5), Vector2(side * 17, 3), _c(Color(0.6, 0.6, 0.7)), 1.0)
 		draw_line(Vector2(side * 8, 7), Vector2(side * 17, 8), _c(Color(0.6, 0.6, 0.7)), 1.0)
+
+
+func _draw_grandma(look: Array) -> void:
+	var skin: Color = look[1]
+	var hair: Color = look[2]
+	var top: Color = look[3]
+	var rib: Color = look[4]
+	# The bun peeking up behind her head, with the hairpin through it.
+	draw_line(Vector2(5, -27), Vector2(12, -18), _c(OUTLINE), 2.0)
+	draw_line(Vector2(5, -27), Vector2(12, -18), _c(Color("a8a6b0")), 1.0)
+	draw_circle(Vector2(4.6, -27.4), 1.4, _c(Color("8c8a94")))
+	draw_circle(Vector2(0, -19), 7.0, _c(OUTLINE))
+	draw_circle(Vector2(0, -19), 6.0, _c(hair))
+	draw_arc(Vector2(0, -19), 3.0, 0.4, 4.6, 10, _c(hair.lightened(0.25)), 1.0)
+	_shoulders(top, 23.0)
+	_blob([Vector2(-7, 5), Vector2(7, 5), Vector2(6, 9), Vector2(-6, 9)], rib)   # ribbed crew neck
+	for x in [-5.0, -2.0, 1.0, 4.0]:
+		draw_line(Vector2(x, 6), Vector2(x, 8.5), _c(rib.darkened(0.2)), 1.0)
+	# Her paintbrush over the shoulder, its tip loaded with colour.
+	draw_line(Vector2(13, 26), Vector2(23, -2), _c(OUTLINE), 3.0)
+	draw_line(Vector2(13, 26), Vector2(23, -2), _c(Color("c4783a")), 1.6)
+	draw_rect(Rect2(21, -5, 4, 3), _c(Color("c9a646")))
+	var cols := [Color("e8413c"), Color("f5d63d"), Color("3f8fe8"), Color("a05ce0")]
+	for i in cols.size():
+		draw_circle(Vector2(23.5 + i * 0.3, -7 - i * 1.6), 2.4 - i * 0.35, _c(cols[i]))
+	_head(skin, 11.0)
+	# Rosy cheeks and a few smile lines.
+	draw_circle(Vector2(-6.5, -1), 2.0, _c(Color(1.0, 0.5, 0.5, 0.35)))
+	draw_circle(Vector2(6.5, -1), 2.0, _c(Color(1.0, 0.5, 0.5, 0.35)))
+	draw_line(Vector2(-9, -4), Vector2(-8, -2), _c(skin.darkened(0.15)), 1.0)
+	draw_line(Vector2(9, -4), Vector2(8, -2), _c(skin.darkened(0.15)), 1.0)
+	_eyes(Vector2(0, -6), Color("553622"), false)
+	_smile(skin.darkened(0.5))
+	# Round wire glasses.
+	for side in [-1.0, 1.0]:
+		draw_arc(Vector2(side * 4.5, -5.5), 3.6, 0.0, TAU, 16, _c(Color("6e6a76")), 1.0)
+		draw_rect(Rect2(side * 4.5 - 2, -8, 1, 1), _c(Color(1, 1, 1, 0.8)))
+	draw_line(Vector2(-1, -6), Vector2(1, -6), _c(Color("6e6a76")), 1.0)
+	# Hair swept back from a middle parting, with wisps by the ears.
+	_blob([Vector2(-11, -2), Vector2(-12, -10), Vector2(-8, -16), Vector2(0, -18), Vector2(8, -16), Vector2(12, -10),
+			Vector2(11, -2), Vector2(9.5, -9), Vector2(5, -12.5), Vector2(0.5, -13.5), Vector2(0, -12),
+			Vector2(-0.5, -13.5), Vector2(-5, -12.5), Vector2(-9.5, -9)], hair)
+	draw_line(Vector2(-6, -15), Vector2(-2, -16.5), _c(hair.lightened(0.3)), 1.0)
+	draw_line(Vector2(3, -16.5), Vector2(7, -14.5), _c(hair.lightened(0.3)), 1.0)
+	draw_line(Vector2(-11.5, -3), Vector2(-12, 2), _c(hair), 1.5)
+	draw_line(Vector2(11.5, -3), Vector2(12, 2), _c(hair), 1.5)

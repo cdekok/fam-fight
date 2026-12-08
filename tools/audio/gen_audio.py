@@ -7,6 +7,7 @@
     python3 tools/audio/gen_audio.py nerf     # only the nerf gun sounds
     python3 tools/audio/gen_audio.py groin    # only the hit-in-the-groin sounds
     python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
+    python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -898,6 +899,62 @@ def groin_sounds():
     sfx("slide_down", slide_whistle_down(), 0.55)
 
 
+# --- Grandma ----------------------------------------------------------------------
+
+def grandma_voice(pitch, pitch_end, d, vowel_from, vowel_to, wobble=6.0):
+    """An older voice: a little breathy, with a gentle vibrato wobble."""
+    x = voice(pitch, pitch_end, d, vowel_from, vowel_to, breath=0.3, rough=0.12, scale=1.08)
+    return x * (1 + 0.25 * np.sin(2 * np.pi * wobble * secs(d)))
+
+
+def brush_swish():
+    """The giant brush sweeping through the air: a soft, wet bristly whoosh with a flick at the end."""
+    d = 0.45
+    t = secs(d)
+    body = sweep_bp(noise(d), 500, 2600, 0.9) * env(d, 0.12, 0.3)
+    bristle = hp(noise(d), 4000) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * t)) * env(d, 0.1, 0.25) * 0.35
+    flick = np.zeros(len(t))
+    place(flick, lp(noise(0.05), 1800) * env(0.05, 0.001, 0.04), 0.3)
+    return reverb(mix(body, bristle, flick * 0.8), 0.2, 0.15)
+
+
+def paint_splat(variant):
+    """A wet SPLAT: a thick, squelchy low burst with a few droplet blips flying off."""
+    d = 0.4
+    f0 = [180, 150, 210][variant - 1]
+    squelch = sweep_lp(noise(d), 2800, 300) * env(d, 0.002, 0.12)
+    thump_ = sine(glide(f0, f0 * 0.45, d)) * env(d, 0.002, 0.1) * 0.8
+    drops = np.zeros(len(secs(d)))
+    for i in range(3 + variant):
+        at = 0.05 + rng.uniform(0, 0.22)
+        f = rng.uniform(900, 1800)
+        place(drops, sine(glide(f, f * 1.6, 0.04)) * env(0.04, 0.001, 0.03) * 0.25, at)
+    return mix(squelch, thump_, drops)
+
+
+def paint_dip():
+    """Dipping the brush in the paint: a gloopy rising bloop or two."""
+    d = 0.5
+    out = np.zeros(len(secs(d)))
+    for at, f in [(0.0, 220), (0.16, 300), (0.28, 410)]:
+        place(out, sine(glide(f, f * 1.9, 0.12)) * env(0.12, 0.003, 0.1) * 0.6, at)
+    return mix(out, lp(noise(d), 700) * env(d, 0.01, 0.35) * 0.3)
+
+
+def grandma_sounds():
+    global rng
+    rng = np.random.default_rng(51)
+    sfx("voice_grandma_1", grandma_voice(250, 210, 0.3, "o", "u"))
+    sfx("voice_grandma_2", grandma_voice(270, 230, 0.28, "e", "i"))
+    sfx("voice_grandma_3", grandma_voice(240, 290, 0.25, "a", "o"))
+    sfx("voice_grandma_launch", grandma_voice(330, 190, 0.7, "o", "o", wobble=8.0))   # "oooh!"
+    sfx("ult_voice_grandma", grandma_voice(230, 330, 0.6, "uh", "a"))                  # "voila!"
+    sfx("brush_swish", brush_swish(), 0.7)
+    sfx("paint_dip", paint_dip(), 0.55)
+    for i in range(1, 4):
+        sfx(f"paint_splat_{i}", paint_splat(i), 0.75)
+
+
 # --- Guitar -----------------------------------------------------------------------
 
 def pluck(freq, d, bright=0.6, decay=0.996):
@@ -1095,6 +1152,53 @@ def music():
     save(os.path.join(MUSIC_DIR, "menu_theme.wav"), menu, 0.7)
 
 
+# --- Towel snap -------------------------------------------------------------------
+
+def towel_snap():
+    """The comic towel CRACK: a little 'fwip' zip, a whip-crack on bare skin, then a rubbery ruler
+    'bwoiiing' wobbling away."""
+    d = 0.8
+    t = secs(d)
+    out = np.zeros(len(t))
+    zip_d = 0.05
+    zip_ = sine(glide(500, 3200, zip_d)) * np.clip(secs(zip_d) / zip_d, 0, 1) ** 2 * 0.35
+    place(out, mix(zip_, hp(noise(zip_d), 3000) * np.linspace(0, 1, len(zip_)) * 0.25), 0.0)
+    at = zip_d
+    cd = 0.3
+    snap = hp(noise(cd), 2500) * env(cd, 0.0002, 0.01)
+    pop = np.zeros(int(SR * cd))
+    pop[0:30] = np.linspace(1, -1, 30)
+    slap_ = bp(noise(cd), 700, 4000) * env(cd, 0.0004, 0.045)
+    body = thump(300, 130, cd, 0.04)
+    place(out, soft_clip(mix(snap * 1.4, pop, slap_ * 0.9, body * 0.6), 3.0) * 1.2, at)
+    td = 0.65
+    tt = secs(td)
+    f = 210 * (1 + 0.18 * np.sin(2 * np.pi * 17 * tt) * np.exp(-tt * 2.5)) * (1 - 0.15 * tt / td)
+    twang = (sine(f) + 0.35 * square(f, 0.4)) * env(td, 0.004, 0.5)
+    place(out, lp(twang, 2500) * 0.45, at + 0.02)
+    return reverb(out, 0.2, 0.18, 0.4)
+
+
+def towel_aah(pitch, d, vowel_to, crack_at):
+    """The victim's 'AAAAH!': a yelp that shoots up, holds with a shaky vibrato and cracks into falsetto."""
+    x = voice(pitch, pitch * 1.6, d, "a", vowel_to, breath=0.18, rough=0.08)
+    t = secs(d)
+    x *= 1 + 0.3 * np.sin(2 * np.pi * 7.5 * t) * np.clip(t / 0.15, 0, 1)
+    hi = voice(pitch * 2.1, pitch * 2.4, d * (1 - crack_at), "a", vowel_to, breath=0.1)
+    out = x.copy()
+    place(out, hi * 0.6, d * crack_at)
+    return out
+
+
+def towel_sounds():
+    global rng
+    rng = np.random.default_rng(61)
+    sfx("towel_snap", towel_snap(), 0.85)
+    sfx("towel_aah_1", towel_aah(300, 0.7, "a", 0.55), 0.8)
+    sfx("towel_aah_2", towel_aah(280, 0.75, "uh", 0.6), 0.8)
+    sfx("towel_aah_3", towel_aah(320, 0.65, "o", 0.5), 0.8)
+
+
 # --- Main -------------------------------------------------------------------------
 
 def main():
@@ -1142,6 +1246,8 @@ def main():
     nerf_sounds()
     groin_sounds()
     guitar_sounds()
+    grandma_sounds()
+    towel_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1156,5 +1262,9 @@ if __name__ == "__main__":
         groin_sounds()
     elif sys.argv[1:] == ["guitar"]:
         guitar_sounds()
+    elif sys.argv[1:] == ["grandma"]:
+        grandma_sounds()
+    elif sys.argv[1:] == ["towel"]:
+        towel_sounds()
     else:
         main()

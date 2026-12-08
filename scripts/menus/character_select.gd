@@ -8,7 +8,7 @@ const MIN_PLAYERS := 2
 const START_DELAY := 1.2
 const CARD_SIZE := Vector2(80, 92)
 const CARD_GAP := 10.0
-const SLOT_SIZE := Vector2(148, 88)
+const SLOT_SIZE := Vector2(148, 92)
 const SLOT_GAP := 8.0
 const GOLD := Color("f2c94c")
 const LOGO_BLUE := Color("1f4fa8")
@@ -25,7 +25,7 @@ var _cursor: Array[int] = []
 var _joined: Array[bool] = []
 var _locked_in: Array[bool] = []
 var _cards: Array[Panel] = []
-var _card_tags: Array[Label] = []
+var _card_tags: Array[CardTags] = []
 var _slots: Array[PlayerSlot] = []
 var _title: Label
 var _countdown := -1.0
@@ -104,16 +104,20 @@ func _build() -> void:
 		portrait.clip_contents = true
 		card.add_child(portrait)
 
-		var tags := _label("", 8, Color.WHITE, Color.BLACK, 3)
-		tags.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tags.position = Vector2(0, 0)
-		tags.size = Vector2(CARD_SIZE.x, 12)
-		card.add_child(tags)
+		var tags := CardTags.new()
+		tags.size = Vector2(CARD_SIZE.x, 16)
+		tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_card_tags.append(tags)
 
-		var name_label := _label(_fighter_name(i).to_upper(), 10, GOLD, Color.BLACK, 4)
+		var name_text := _fighter_name(i).to_upper()
+		var name_size := 10
+		while name_size > 7 and SuburbArt.heading_font().get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				name_size).x > CARD_SIZE.x - 6:
+			name_size -= 1   # long names shrink to fit the card
+		var name_label := _label(name_text, name_size, GOLD, Color.BLACK, 4)
 		name_label.add_theme_font_override("font", SuburbArt.heading_font())
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.clip_text = true   # keeps the rect the card's width, so the name stays centred
 		name_label.position = Vector2(0, 64)
 		name_label.size = Vector2(CARD_SIZE.x, 14)
 		card.add_child(name_label)
@@ -124,11 +128,12 @@ func _build() -> void:
 		role.position = Vector2(0, 77)
 		role.size = Vector2(CARD_SIZE.x, 12)
 		card.add_child(role)
+		card.add_child(tags)
 
 	for p in MAX_PLAYERS:
 		var slot := PlayerSlot.new()
 		slot.player_index = p
-		slot.position = Vector2(12 + p * (SLOT_SIZE.x + SLOT_GAP), 140)
+		slot.position = Vector2(12 + p * (SLOT_SIZE.x + SLOT_GAP), 139)
 		slot.size = SLOT_SIZE
 		add_child(slot)
 		_slots.append(slot)
@@ -314,14 +319,14 @@ func _available(p: int) -> bool:
 
 func _refresh() -> void:
 	for i in _cards.size():
-		var tags := PackedStringArray()
+		var tags: Array[Vector2i] = []   # (player, locked in)
 		var first_color := Color.TRANSPARENT
 		for p in MAX_PLAYERS:
 			if _joined[p] and _cursor[p] == i:
-				tags.append("P%d" % (p + 1))
+				tags.append(Vector2i(p, 1 if _locked_in[p] else 0))
 				if first_color.a == 0.0:
 					first_color = Game.PLAYER_COLORS[p]
-		_card_tags[i].text = " ".join(tags)
+		_card_tags[i].tags = tags
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color(0.08, 0.09, 0.16, 0.92)
 		style.set_corner_radius_all(4)
@@ -329,7 +334,11 @@ func _refresh() -> void:
 		style.shadow_size = 4
 		style.shadow_offset = Vector2(0, 3)
 		style.border_color = first_color if first_color.a > 0.0 else Color(0, 0, 0, 0.6)
-		style.set_border_width_all(2 if first_color.a > 0.0 else 1)
+		style.set_border_width_all(3 if first_color.a > 0.0 else 1)
+		if first_color.a > 0.0:   # a glow in the (first) hovering player's colour
+			style.shadow_color = Color(first_color, 0.55)
+			style.shadow_size = 8
+			style.shadow_offset = Vector2.ZERO
 		_cards[i].add_theme_stylebox_override("panel", style)
 
 	for p in MAX_PLAYERS:
@@ -383,80 +392,287 @@ func _fighter_name(i: int) -> String:
 	return entry.stats.display_name if entry.stats else entry.get("name", "???")
 
 
+# --- Card tags --------------------------------------------------------------
+
+## The bobbing "P1" / "P2" flags on top of a roster card, one per player pointing at it.
+## A player who has locked in gets a gold-rimmed flag with a star.
+class CardTags extends Control:
+	const PILL := Vector2(20, 11)
+	var tags: Array[Vector2i] = []:
+		set(value):
+			tags = value
+			queue_redraw()
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if not tags.is_empty():
+			queue_redraw()
+
+	func _draw() -> void:
+		var font := SuburbArt.heading_font()
+		var gap := 2.0
+		var total := tags.size() * PILL.x + (tags.size() - 1) * gap
+		var x := (size.x - total) / 2.0
+		for i in tags.size():
+			var p := tags[i].x
+			var ready := tags[i].y == 1
+			var color: Color = Game.PLAYER_COLORS[p]
+			var bob := 0.0 if ready else roundf(sin(_t * 7.0 + i * 1.7) * 1.5)
+			var r := Rect2(x, 1 + bob, PILL.x, PILL.y)
+			var tip := Vector2(r.get_center().x, r.end.y + 4)
+			var outline := MenuArt.GOLD if ready else MenuArt.INK
+			draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 4, r.end.y - 1),
+					Vector2(tip.x + 4, r.end.y - 1), tip + Vector2(0, 1)]), outline)
+			draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 3, r.end.y - 1),
+					Vector2(tip.x + 3, r.end.y - 1), tip - Vector2(0, 1)]), color)
+			MenuArt.panel(self, r, outline, color, 1.0)
+			draw_rect(Rect2(r.position + Vector2(2, 1), Vector2(r.size.x - 4, 2)), Color(1, 1, 1, 0.25))
+			var label := ("P%d" % (p + 1))
+			var at := Vector2(r.position.x, r.position.y + 9)
+			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, 3, MenuArt.INK)
+			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, Color.WHITE)
+			x += PILL.x + gap
+
+
 # --- Player slot ------------------------------------------------------------
 
-## One player's box under the roster: their pick, its stats and what to press next.
+## One player's box under the roster. Empty: a pulsing "press [key] to join". Joined: a big portrait of
+## their pick, chunky stat pips and what to press next. Locked in: a READY! stamp slams onto it.
 class PlayerSlot extends Control:
-	const BAR_WIDTH := 70.0
-	## Bars are scaled against the strongest value in the plan's roster.
-	const STAT_MAX := {"HP": 120.0, "Speed": 150.0, "Power": 14.0, "Jumps": 3.0}
+	const PIPS := 8
+	## Pips are scaled against the strongest value in the plan's roster.
+	const STAT_MAX := {"HP": 120.0, "SPD": 150.0, "POW": 14.0, "JMP": 3.0}
+	const HEADER := 16.0
+	const PORTRAIT := Rect2(5, 20, 46, 46)
+	const FOOTER := 74.0
 
 	var player_index := 0
 	var available := true
-	var joined := false
-	var is_ready := false
-	var entry: Dictionary = {}
+	var joined := false:
+		set(value):
+			if value and not joined:
+				_pop = 1.0
+			joined = value
+	var is_ready := false:
+		set(value):
+			if value and not is_ready:
+				_stamp = 1.0
+				_pop = 1.0
+			is_ready = value
+	var entry: Dictionary = {}:
+		set(value):
+			if value != entry and joined:
+				_pop = maxf(_pop, 0.5)
+			entry = value
+			if _portrait:
+				_portrait.fighter_id = value.get("id", "kai")
+				_portrait.locked = value.get("locked", false)
 	var _shake := 0.0
+	var _pop := 0.0
+	var _stamp := 0.0
+	var _t := 0.0
+	var _base_x := NAN
+	var _portrait: FighterPortrait
+	var _overlay: Control
+
+	func _ready() -> void:
+		pivot_offset = size / 2.0
+		_portrait = FighterPortrait.new()
+		_portrait.position = PORTRAIT.position
+		_portrait.size = PORTRAIT.size
+		_portrait.clip_contents = true
+		_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_portrait)
+		entry = entry
+		_overlay = Control.new()
+		_overlay.size = size
+		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay.draw.connect(_draw_overlay)
+		add_child(_overlay)
 
 	func shake() -> void:
 		_shake = 0.25
 
 	func _process(delta: float) -> void:
-		if _shake > 0.0:
-			_shake = maxf(_shake - delta, 0.0)
-			queue_redraw()
+		_t += delta
+		if is_nan(_base_x):
+			_base_x = position.x
+		_shake = maxf(_shake - delta, 0.0)
+		_pop = maxf(_pop - delta * 5.0, 0.0)
+		_stamp = maxf(_stamp - delta * 6.0, 0.0)
+		position.x = _base_x + sin(_shake * 80.0) * 3.0 * _shake / 0.25
+		var s := 1.0 + 0.07 * sin(_pop * PI) * _pop
+		scale = Vector2(s, s)
+		_portrait.visible = joined and available
+		queue_redraw()
+		_overlay.queue_redraw()
 
 	func _draw() -> void:
 		var color: Color = Game.PLAYER_COLORS[player_index]
+		var heading := SuburbArt.heading_font()
 		var font := ThemeDB.fallback_font
-		var offset := Vector2(sin(_shake * 80.0) * 3.0 * _shake / 0.25, 0)
-		var box := Rect2(offset, size)
-		draw_rect(box, Color(0.08, 0.1, 0.16, 0.85 if joined else 0.5))
-		draw_rect(box, color if joined else color.darkened(0.4), false, 2.0 if is_ready else 1.0)
-		draw_rect(Rect2(offset, Vector2(size.x, 13)), color if joined else color.darkened(0.5))
-		_text(font, offset + Vector2(5, 10), "P%d" % (player_index + 1), 9, Color.WHITE)
+		var box := Rect2(Vector2.ZERO, size)
 
+		if not available or not joined:
+			_draw_empty(color, heading, font)
+			return
+
+		# Body: the player's colour, darkened, with slowly sliding diagonal stripes.
+		MenuArt.panel(self, box, color.lightened(0.2) if is_ready else color, color.darkened(0.72), 2.0)
+		var inner := box.grow(-3)
+		var slide := fmod(_t * 10.0, 14.0)
+		var x := inner.position.x - inner.size.y - 14.0 + slide
+		while x < inner.end.x:
+			var a := Vector2(x, inner.end.y)
+			var pts := PackedVector2Array([a, a + Vector2(6, 0), a + Vector2(6 + inner.size.y, -inner.size.y),
+					a + Vector2(inner.size.y, -inner.size.y)])
+			for k in pts.size():
+				pts[k].x = clampf(pts[k].x, inner.position.x, inner.end.x)
+			draw_colored_polygon(pts, Color(color, 0.1))
+			x += 14.0
+
+		# Header: a slanted P-number badge, then the fighter's name.
+		draw_rect(Rect2(2, 2, size.x - 4, HEADER - 2), color.darkened(0.25))
+		draw_colored_polygon(PackedVector2Array([Vector2(2, 2), Vector2(34, 2), Vector2(28, HEADER),
+				Vector2(2, HEADER)]), color.lightened(0.15))
+		draw_rect(Rect2(2, HEADER, size.x - 4, 1), MenuArt.INK)
+		_text(heading, Vector2(6, 13), "P%d" % (player_index + 1), 12, Color.WHITE, 4)
+		var stats: FighterStats = entry.get("stats")
+		var fighter_name: String = stats.display_name if stats else entry.get("name", "???")
+		_text(heading, Vector2(34, 12.5), fighter_name.to_upper(), 10, MenuArt.GOLD, 4)
+
+		if stats:
+			var values := {"HP": stats.max_hp, "SPD": stats.move_speed,
+					"POW": stats.punch_damage, "JMP": float(stats.max_jumps)}
+			var y := 21.0
+			for key: String in values:
+				_text(font, Vector2(56, y + 6), key, 7, Color.WHITE, 2)
+				var filled := ceili(clampf(values[key] / STAT_MAX[key], 0.0, 1.0) * PIPS)
+				for i in PIPS:
+					var pip := Rect2(76 + i * 8, y, 7, 6)
+					draw_rect(pip, MenuArt.INK)
+					if i < filled:
+						var lit := color.lightened(0.15 + 0.04 * i)
+						draw_rect(pip.grow(-1), lit)
+						draw_rect(Rect2(pip.position + Vector2(1, 1), Vector2(5, 1)), lit.lightened(0.5))
+					else:
+						draw_rect(pip.grow(-1), Color(1, 1, 1, 0.08))
+				y += 10.0
+			_text(font, Vector2(56, 68), "★ " + entry.get("special", ""), 8, Color("a8d8ff"), 2)
+		else:
+			_centered(heading, Vector2(28, 46), "COMING SOON!", 10, MenuArt.GOLD, 4, size.x - 28)
+
+		# Footer: what to press next, as little key caps.
+		draw_rect(Rect2(2, FOOTER, size.x - 4, size.y - FOOTER - 2), Color(0, 0, 0, 0.35))
+		var keys: Dictionary = KEY_HINTS[player_index]
+		if is_ready:
+			_key_row(font, size.y - 6, [[keys.kick, true], ["change", false]])
+		else:
+			_key_row(font, size.y - 6, [[keys.move, true], ["pick", false], [keys.punch, true], ["LOCK IN!", false]])
+
+	## Not joined (or no gamepad): a dashed border marching in the player's colour, a huge faded P-number
+	## and a bouncing key cap to press.
+	func _draw_empty(color: Color, heading: Font, font: Font) -> void:
+		var box := Rect2(Vector2.ZERO, size)
+		var dim := 0.35 if available else 0.75
+		MenuArt.panel(self, box, Color(0, 0, 0, 0), Color(color.darkened(0.8), 0.7), 0.0)
+		_dashed(box.grow(-1), color.darkened(dim), fmod(_t * (12.0 if available else 0.0), 8.0))
+		var big := "P%d" % (player_index + 1)
+		draw_string(heading, Vector2(0, 66), big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, Color(color, 0.16 if available else 0.08))
 		if not available:
-			_centered(font, offset + Vector2(0, 50), "Plug in a gamepad", 8, Color(1, 1, 1, 0.5))
+			# A little gamepad.
+			var c := Vector2(size.x / 2.0, 40)
+			var pad := Rect2(c - Vector2(18, 9), Vector2(36, 18))
+			var grey := Color(1, 1, 1, 0.3)
+			MenuArt.panel(self, pad, grey, Color(0.1, 0.1, 0.16, 0.9), 1.0)
+			draw_rect(Rect2(c + Vector2(-13, -1), Vector2(8, 2)), grey)
+			draw_rect(Rect2(c + Vector2(-10, -4), Vector2(2, 8)), grey)
+			draw_circle(c + Vector2(9, -2), 2, grey)
+			draw_circle(c + Vector2(13, 2), 2, grey)
+			_centered(heading, Vector2(0, 70), "PLUG IN A GAMEPAD", 8, Color(1, 1, 1, 0.45), 3)
 			return
 		var keys: Dictionary = KEY_HINTS[player_index]
-		if not joined:
-			_centered(font, offset + Vector2(0, 46), "Press [%s] to join" % keys.punch, 9, Color.WHITE)
-			if player_index < 2:
-				_centered(font, offset + Vector2(0, 58), "(or X on a gamepad)", 8, Color(1, 1, 1, 0.6))
+		var pulse := 0.5 + 0.5 * sin(_t * 5.0 + player_index)
+		_centered(heading, Vector2(0, 28), "PRESS", 10, Color.WHITE, 4)
+		var bounce := -absf(sin(_t * 4.0 + player_index * 0.8)) * 4.0
+		var cap := Rect2(size.x / 2.0 - 13, 34 + bounce, 26, 22)
+		draw_rect(Rect2(cap.position + Vector2(0, 3), cap.size), MenuArt.INK)
+		MenuArt.panel(self, cap, MenuArt.INK, color.lerp(Color.WHITE, 0.15 * pulse), 1.0)
+		draw_rect(Rect2(cap.position + Vector2(3, 2), Vector2(cap.size.x - 6, 3)), Color(1, 1, 1, 0.3))
+		_centered(heading, Vector2(cap.position.x, cap.position.y + 17), keys.punch, 14, Color.WHITE, 4, cap.size.x)
+		_centered(heading, Vector2(0, 72), "TO JOIN!", 11, MenuArt.GOLD.lerp(Color.WHITE, pulse * 0.4), 4)
+		if player_index < 2:
+			_centered(font, Vector2(0, 85), "or (X) on a gamepad", 7, Color(1, 1, 1, 0.55), 2)
+
+	## Over the portrait: its frame, and the READY! stamp.
+	func _draw_overlay() -> void:
+		if not (joined and available):
 			return
+		SuburbArt.frame(_overlay, PORTRAIT.grow(1), Color.WHITE)
+		SuburbArt.frame(_overlay, PORTRAIT.grow(2), MenuArt.INK)
+		if not is_ready:
+			return
+		var heading := SuburbArt.heading_font()
+		var k := _stamp
+		var s := 1.0 + 1.4 * k * k
+		_overlay.draw_set_transform(Vector2(size.x / 2.0 + 2, 46), -0.16, Vector2(s, s))
+		var r := Rect2(-46, -14, 92, 26)
+		var a := 1.0 - k
+		_overlay.draw_rect(r.grow(2), Color(MenuArt.INK, 0.85 * a))
+		_overlay.draw_rect(r, Color(MenuArt.GOLD, a), false, 2.0)
+		_overlay.draw_rect(r.grow(-3), Color(MenuArt.GOLD, a), false, 1.0)
+		_overlay.draw_string_outline(heading, Vector2(r.position.x, 8), "READY!", HORIZONTAL_ALIGNMENT_CENTER,
+				r.size.x, 20, 6, Color(Color("c0392b"), a))
+		_overlay.draw_string(heading, Vector2(r.position.x, 8), "READY!", HORIZONTAL_ALIGNMENT_CENTER,
+				r.size.x, 20, Color(MenuArt.GOLD_LIGHT, a))
+		_overlay.draw_set_transform(Vector2.ZERO)
 
-		var stats: FighterStats = entry.stats
-		var fighter_name: String = stats.display_name if stats else entry.get("name", "???")
-		_text(font, offset + Vector2(28, 10), fighter_name.to_upper(), 9, Color.WHITE)
-		_text(font, offset + Vector2(5, 24), "Special: " + entry.special, 8, Color("a8d8ff"))
-		if stats:
-			var values := {"HP": stats.max_hp, "Speed": stats.move_speed,
-					"Power": stats.punch_damage, "Jumps": float(stats.max_jumps)}
-			var y := 30.0
-			for key: String in values:
-				_text(font, offset + Vector2(5, y + 7), key, 8, Color.WHITE)
-				var bar := Rect2(offset + Vector2(42, y + 1), Vector2(BAR_WIDTH, 5))
-				draw_rect(bar, Color(1, 1, 1, 0.15))
-				bar.size.x *= clampf(values[key] / STAT_MAX[key], 0.0, 1.0)
-				draw_rect(bar, color)
-				y += 9.0
-		else:
-			_centered(font, offset + Vector2(0, 50), "Coming soon!", 10, Color("f2c94c"))
+	## A row of key caps ([text, true]) and words ([text, false]), centred on the slot.
+	func _key_row(font: Font, baseline: float, parts: Array) -> void:
+		var widths: Array[float] = []
+		var total := 0.0
+		for part: Array in parts:
+			var w := font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x + (6.0 if part[1] else 0.0)
+			widths.append(w)
+			total += w + 4.0
+		var x := (size.x - total + 4.0) / 2.0
+		for i in parts.size():
+			var part: Array = parts[i]
+			if part[1]:
+				var cap := Rect2(x, baseline - 8, widths[i], 11)
+				draw_rect(Rect2(cap.position + Vector2(0, 1), cap.size), MenuArt.INK)
+				draw_rect(cap, Color(0.85, 0.87, 0.95))
+				draw_string(font, Vector2(x + 3, baseline), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 7, MenuArt.INK)
+			else:
+				var col := MenuArt.GOLD if part[0].ends_with("!") else Color.WHITE
+				_text(font, Vector2(x, baseline), part[0], 7, col, 2)
+			x += widths[i] + 4.0
 
-		if is_ready:
-			_centered(font, offset + Vector2(0, 82), "READY!  [%s] change" % keys.kick, 9, Color("f2c94c"))
-		else:
-			_centered(font, offset + Vector2(0, 82), "[%s] pick   [%s] lock in" % [keys.move, keys.punch],
-					8, Color.WHITE)
+	func _dashed(r: Rect2, color: Color, offset: float) -> void:
+		var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+		for e in 4:
+			var a: Vector2 = corners[e]
+			var b: Vector2 = corners[e + 1]
+			var length := a.distance_to(b)
+			var dir := (b - a) / length
+			var d := offset - 8.0
+			while d < length:
+				var from := maxf(d, 0.0)
+				var to := minf(d + 4.0, length)
+				if to > from:
+					draw_line(a + dir * from, a + dir * to, color, 2.0)
+				d += 8.0
 
-	func _text(font: Font, at: Vector2, text: String, font_size: int, color: Color) -> void:
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color.BLACK)
+	func _text(font: Font, at: Vector2, text: String, font_size: int, color: Color, outline := 2) -> void:
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline, MenuArt.INK)
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
-	func _centered(font: Font, at: Vector2, text: String, font_size: int, color: Color) -> void:
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, 2, Color.BLACK)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, color)
+	func _centered(font: Font, at: Vector2, text: String, font_size: int, color: Color, outline := 2,
+			width := -1.0) -> void:
+		var w := size.x if width < 0.0 else width
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, outline, MenuArt.INK)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
 
 
 # --- Stage panel ------------------------------------------------------------

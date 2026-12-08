@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="FighterStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fighter/fighter_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/fighter/ultimates/masterpiece.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+ultimate = ExtResource("2")
+display_name = "Ans"
+max_hp = 105.0
+move_speed = 122.0
+jump_speed = 370.0
+max_jumps = 2
+punch_damage = 11.0
+punch_knockback = 380.0
+weight = 1.15
+body_scale = 0.9
+head_scale = 0.96
+girth = 1.15
+hair_style = "bun"
+outfit = "jumper"
+skin_color = Color(0.949, 0.784, 0.659, 1)
+hair_color = Color(0.851, 0.333, 0.18, 1)
+top_color = Color(0.478, 0.561, 0.275, 1)
+top_accent = Color(0.384, 0.455, 0.212, 1)
+pants_color = Color(0.478, 0.2, 0.278, 1)
+shoe_color = Color(0.58, 0.37, 0.2, 1)
+shoe_style = "oxford"
+shoe_accent = Color(0.31, 0.2, 0.13, 1)
+eye_color = Color(0.33, 0.21, 0.14, 1)
+glasses = true
+vfx_color = Color(0.66, 0.42, 1, 1)

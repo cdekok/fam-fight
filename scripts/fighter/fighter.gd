@@ -68,6 +68,12 @@ const STRUM_HZ := 7.5           # wobbles per second
 const STRUM_SWAY := 0.34        # radians the body sways each way at first
 const STRUM_STIFFNESS := 0.75
 const COLLAR_TIME := 3.5        # how long a smashed guitar hangs round the neck
+# Paint in the eyes (Grandma's MASTERPIECE): blobs of colour cover the face and the fighter stumbles about
+# blind. The stick wanders and sometimes works the wrong way round, and they can't find weapons to pick up.
+# Every button press is a frantic wipe that clears the paint a bit sooner.
+const PAINT_WIPE := 0.22        # seconds of blindness each button press wipes off
+const PAINT_STEER := 0.55       # how much of the stick still gets through
+const PAINT_FLIP := 0.35        # chance per stumble that left and right swap
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
 const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
@@ -169,6 +175,13 @@ var _strum_dir := 1.0             # which way the first sway goes
 var _note_timer := 0.0
 var _collar_time := 0.0           # > 0: wearing a smashed guitar round the neck
 var _collar: Node2D
+var _paint_time := 0.0            # > 0: paint in the eyes, stumbling about blind
+var _paint_full := 0.0            # how long the current blinding started at (the drips grow, then fade)
+var _paint_blobs: Array = []      # [position, radius, colour] in the head's own space
+var _paint_mask: Node2D
+var _blind_timer := 0.0           # the next stumble
+var _blind_wander := 0.0
+var _blind_flip := false
 var _welt_time := 0.0
 var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
@@ -348,6 +361,12 @@ func _build_overlays() -> void:
 	_collar.visible = false
 	_collar.draw.connect(_paint_collar)
 	add_child(_collar)
+	_paint_mask = Node2D.new()
+	_paint_mask.top_level = true
+	_paint_mask.z_index = 31
+	_paint_mask.visible = false
+	_paint_mask.draw.connect(_paint_paint_mask)
+	add_child(_paint_mask)
 	_aura = Node2D.new()
 	_aura.top_level = true
 	_aura.z_index = -1
@@ -538,6 +557,8 @@ func _physics_process(delta: float) -> void:
 	if alive:
 		move = Input.get_axis(_act("left"), _act("right"))
 		vertical = Input.get_axis(_act("up"), _act("down"))
+		if _paint_time > 0.0:
+			move = _blind_steer(move, delta)
 
 	_check_ground()
 
@@ -563,6 +584,9 @@ func _physics_process(delta: float) -> void:
 		_move(0.0 if posture == Posture.DUCK else move, delta)   # ducked: turn on the spot, attacks aim low
 		if Input.is_action_just_pressed(_act("jump")):
 			_try_jump()
+		var swing := Input.is_action_just_pressed(_act("attack")) or Input.is_action_just_pressed(_act("kick"))
+		if swing and _paint_time > 0.0 and not is_attacking() and randf() < 0.4:
+			facing = -facing   # swinging wildly at nothing
 		if Input.is_action_just_pressed(_act("attack")):
 			if weapon:
 				if not is_attacking():
@@ -573,7 +597,10 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed(_act("kick")):
 			_start_move("kick", vertical)
 		if Input.is_action_just_pressed(_act("pickup")):
-			_pickup_or_throw(vertical)
+			if _paint_time > 0.0 and weapon == null:
+				pass   # can't see where the weapons are: just a fumble
+			else:
+				_pickup_or_throw(vertical)
 
 	# Flinching fighters stay on their feet, so brake them like friction would.
 	if alive and grounded and stun_time > 0.0 and _stun_floor > 0.0:
@@ -1585,6 +1612,19 @@ func sting(front: bool) -> void:
 	_redraw_all()
 
 
+## Keep the regular hurt grunt quiet for `time` seconds (a special yell is coming instead).
+func hush_voice(time: float) -> void:
+	_voice_cooldown = maxf(_voice_cooldown, time)
+
+
+## The towel-snapped fighter's "AAAH!", a beat after the crack, pitched to suit who got hit.
+func towel_yelp() -> void:
+	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "snowball": 1.55}.get(fighter_id(), 1.0)
+	get_tree().create_timer(0.07).timeout.connect(func() -> void:
+		if is_instance_valid(self) and alive:
+			Audio.play_at("towel_aah", face_point(), -1.0, pitch, 0.05))
+
+
 ## True if a hit landing at `at`, coming from x = `from_x`, is one to the groin (from the front, near the
 ## crotch) and the full routine can play (not again too soon).
 func groin_hit(at: Vector2, from_x: float) -> bool:
@@ -1677,6 +1717,82 @@ func _update_strum(delta: float) -> void:
 		Vfx.notes(get_parent(), face_point() + Vector2(randf_range(-4, 4), -4) * _s, 1)
 	if _strum_time <= 0.0:
 		_getup_time = GETUP_TIME   # shake it off
+
+
+## Paint in the eyes for `time` seconds (Grandma's MASTERPIECE), splattered in `colors`.
+func paint_blind(time: float, colors: Array) -> void:
+	if not alive or invulnerable:
+		return
+	var fresh := _paint_time <= 0.0
+	_paint_time = maxf(_paint_time, time)
+	_paint_full = _paint_time
+	if fresh:
+		_paint_blobs.clear()
+		_blind_timer = 0.0
+	# A few more blobs on every splat, mostly over the eyes at the front of the face.
+	for i in 3 if fresh else 2:
+		var at := Vector2(randf_range(0.5, 5.5), randf_range(-4.0, 1.5))
+		_paint_blobs.append([at, randf_range(2.0, 3.4), colors.pick_random()])
+	if _paint_blobs.size() > 9:
+		_paint_blobs = _paint_blobs.slice(_paint_blobs.size() - 9)
+	_paint_mask.visible = true
+	_set_face("hurt", 0.4)
+
+
+func is_blinded() -> bool:
+	return _paint_time > 0.0
+
+
+## The stick while blind: only part of it gets through, the fighter lurches about on their own, and every so
+## often left and right swap. Any button wipes some of the paint off.
+func _blind_steer(move: float, delta: float) -> float:
+	for action in ["attack", "kick", "jump", "pickup", "block"]:
+		if Input.is_action_just_pressed(_act(action)):
+			_paint_time -= PAINT_WIPE
+	_blind_timer -= delta
+	if _blind_timer <= 0.0:
+		_blind_timer = randf_range(0.35, 0.8)
+		_blind_wander = randf_range(-0.9, 0.9)
+		_blind_flip = randf() < PAINT_FLIP
+	var m := -move if _blind_flip else move
+	return clampf(m * PAINT_STEER + _blind_wander * (0.5 + 0.5 * absf(m)), -1.0, 1.0)
+
+
+func _update_paint(delta: float) -> void:
+	_paint_time -= delta
+	if _paint_time <= 0.0 or not alive:
+		_paint_time = 0.0
+		_paint_mask.visible = false
+		if alive and not _paint_blobs.is_empty():
+			# Wiped clean: a few drops of colour fly off the face.
+			for blob: Array in _paint_blobs.slice(0, 3):
+				Vfx.sparks(get_parent(), face_point(), blob[2], 3, 120.0, Vector2(randf_range(-1, 1), -0.6))
+		_paint_blobs.clear()
+		return
+	_paint_mask.global_position = face_point().round()
+	_paint_mask.global_rotation = (parts["Head"] as RigidBody2D).global_rotation
+	_paint_mask.scale = Vector2(facing, 1.0) * face_radius() / 7.5
+	_paint_mask.queue_redraw()
+
+
+## Blobs of paint over the eyes, dripping down the face, and fading as the time runs out.
+func _paint_paint_mask() -> void:
+	var age := _paint_full - _paint_time
+	var fade := clampf(_paint_time / 0.5, 0.0, 1.0)
+	var drip := clampf(age / 1.6, 0.0, 1.0)
+	var ink := Color(OUTLINE, 0.9 * fade)
+	for blob: Array in _paint_blobs:   # dark edges first, so the colours merge into one splat
+		_paint_mask.draw_circle(blob[0], blob[1] + 0.6, ink)
+	for i in _paint_blobs.size():
+		var blob: Array = _paint_blobs[i]
+		var at: Vector2 = blob[0]
+		var r: float = blob[1]
+		var col := Color(blob[2], fade)
+		var length := r * (0.6 + 1.4 * drip) * (0.6 + 0.4 * float(i % 3))
+		_paint_mask.draw_rect(Rect2(at + Vector2(-0.6, 0), Vector2(1.2, length)), col)   # a drip
+		_paint_mask.draw_circle(at + Vector2(0, length), 0.9, col)
+		_paint_mask.draw_circle(at, r, col)
+		_paint_mask.draw_circle(at + Vector2(-r * 0.35, -r * 0.35), r * 0.3, Color(1, 1, 1, 0.45 * fade))   # wet shine
 
 
 ## The guitar got smashed over this fighter's head: they wear the broken body round the neck for a while,
@@ -1786,6 +1902,8 @@ func _update_visuals(delta: float) -> void:
 		_update_nutshot(delta)
 	if _strum_time > 0.0:
 		_update_strum(delta)
+	if _paint_time > 0.0 or _paint_mask.visible:
+		_update_paint(delta)
 	if _collar_time > 0.0:
 		_collar_time -= delta
 		_collar.visible = _collar_time > 0.0 and alive
@@ -2073,6 +2191,16 @@ func _paint_torso(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.12)))          # ribbed hem
 			for x in [-4, -2, 0]:
 				ci.draw_rect(Rect2(x, 3, 1, 3), _c(top.darkened(0.25)))
+		"jumper":
+			# A plain knit crew neck: a soft rounded body, ribbed collar and hem (`accent`).
+			_fill(ci, PackedVector2Array([Vector2(-5, -9), Vector2(5, -9), Vector2(6.5, -6), Vector2(6.5, 3),
+					Vector2(5.5, 6), Vector2(-5.5, 6), Vector2(-6.5, 3), Vector2(-6.5, -6)]), top)
+			ci.draw_rect(Rect2(-5.5, -6, 1, 9), _c(top.lightened(0.12)))
+			ci.draw_rect(Rect2(2, -4, 3, 5), _c(top.darkened(0.05)))           # soft fold over the tummy
+			ci.draw_rect(Rect2(-4, -9, 8, 2), _c(accent))                      # crew-neck collar
+			ci.draw_rect(Rect2(-5.5, 3, 11, 3), _c(accent))                    # ribbed hem
+			for x in [-5, -3, -1, 1, 3]:
+				ci.draw_rect(Rect2(x, 3, 1, 3), _c(accent.darkened(0.15)))
 		_:
 			_fill(ci, shirt, top)
 	_paint_welt(ci)
@@ -2171,6 +2299,26 @@ func _paint_head(ci: Node2D) -> void:
 					Vector2(-7, -2), Vector2(-6, 3), Vector2(-3, -1), Vector2(0, -3), Vector2(3, -4)]), hair)
 			ci.draw_rect(Rect2(-1, -6, 3, 1), _c(hair.lightened(0.25)))
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair))                  # eyebrow
+		"bun":
+			# Swept back from the face into a twisted bun with a hairpin through it.
+			ci.draw_line(Vector2(-7.0, -8.5), Vector2(-4.0, -11.5), _c(OUTLINE), 1.4)   # the hairpin
+			ci.draw_line(Vector2(-7.0, -8.5), Vector2(-4.0, -11.5), _c(Color("a8a6b0")), 0.7)
+			ci.draw_circle(Vector2(-3.8, -11.7), 0.9, _c(Color("8c8a94")))
+			ci.draw_circle(Vector2(-6.5, -6.5), 4.0, _c(OUTLINE))
+			ci.draw_circle(Vector2(-6.5, -6.5), 3.4, _c(hair))
+			ci.draw_arc(Vector2(-6.5, -6.5), 1.8, 0.5, 4.5, 8, _c(hair.lightened(0.25)), 0.8)   # the twist
+			_fill(ci, PackedVector2Array([Vector2(5.5, -3), Vector2(4.5, -5.5), Vector2(1, -7), Vector2(-4, -6.5),
+					Vector2(-6.8, -3), Vector2(-6, 1.5), Vector2(-3.5, 0), Vector2(-2.5, -3.5), Vector2(1, -4.5),
+					Vector2(3.5, -4)]), hair)
+			ci.draw_rect(Rect2(-2, -6, 4, 1), _c(hair.lightened(0.25)))
+			ci.draw_rect(Rect2(-3.5, -1, 1, 3), _c(hair))               # a wisp behind the ear
+			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.1)))    # eyebrow
+	if stats.glasses:
+		# Round wire rims over the eye, with the arm running back to the ear.
+		var wire := _c(Color("6e6a76"))
+		ci.draw_arc(Vector2(3.4, -1.2), 2.1, 0.0, TAU, 14, wire, 0.6)
+		ci.draw_line(Vector2(1.3, -1.4), Vector2(-1.0, -1.2), wire, 0.6)
+		ci.draw_rect(Rect2(4.2, -2.6, 0.7, 0.7), _c(Color(1, 1, 1, 0.8)))
 
 
 ## Eyes and mouth by mood: normal, blinking, hurt (squeezed eye, open mouth, sweat drop),
@@ -2320,6 +2468,9 @@ func _paint_shin(ci: Node2D) -> void:
 	ci.draw_rect(Rect2(1, -4, 1, 5), _c(pants.lightened(0.15)))
 	if stats.outfit == "hoodie":
 		ci.draw_rect(Rect2(-2, 0, 4, 2), _c(pants.darkened(0.22)))   # jogger cuff, gathered at the ankle
+	elif stats.outfit == "jumper":
+		ci.draw_rect(Rect2(-2.5, 0, 5, 2), _c(pants.lightened(0.1)))  # rolled-up trouser cuff
+		ci.draw_rect(Rect2(-2.5, 1, 5, 1), _c(pants.darkened(0.1)))
 	match stats.shoe_style:
 		"slip_on":
 			# A low slip-on with a white sole.
@@ -2327,6 +2478,14 @@ func _paint_shin(ci: Node2D) -> void:
 					shoe)
 			ci.draw_rect(Rect2(-2, 4, 3, 1), _c(shoe.lightened(0.18)))
 			ci.draw_rect(Rect2(-2, 6, 7, 1), _c(accent))
+		"oxford":
+			# A rounded leather lace-up with a dark sole and a little heel.
+			_fill(ci, PackedVector2Array([Vector2(-3, 2), Vector2(2, 2), Vector2(5, 4), Vector2(5.5, 6), Vector2(-3, 6)]),
+					shoe)
+			ci.draw_rect(Rect2(0, 2.5, 2, 1), _c(shoe.lightened(0.3)))      # laces
+			ci.draw_rect(Rect2(3.5, 4, 1, 1), _c(shoe.lightened(0.25)))     # toe shine
+			ci.draw_rect(Rect2(-3, 6, 9, 1), _c(accent))                    # sole
+			ci.draw_rect(Rect2(-3, 6, 2, 1.5), _c(accent))                  # heel
 		"light_up":
 			# A chunky sneaker with glowing dots along the sole.
 			_fill(ci, PackedVector2Array([Vector2(-3, 1), Vector2(2, 1), Vector2(5, 3), Vector2(6, 7), Vector2(-3, 7)]),

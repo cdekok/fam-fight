@@ -141,12 +141,12 @@ func _try_hit(body: Node, damage: float, _knockback: float, _lift: float) -> voi
 	var dir := Vector2(signf(holder.aim_dir().x) if holder.aim_dir().x != 0.0 else float(holder.facing), 0.0)
 	var push := dir * KNOCKBACK * 0.5 + Vector2(0, -LIFT * 0.6) if front \
 			else dir * KNOCKBACK * 0.45 + Vector2(0, -LIFT)
+	other.hush_voice(0.9)   # the towel yelp replaces the usual hurt grunt
 	if other.take_hit(damage, push, other.torso, false, holder):
 		return   # blocked
 	other.sting(front)
-	Audio.play_at("crack", at)
-	if front:
-		Audio.play_at("oof", at, -3.0, 1.0 if other.stats.display_name != "Chris" else 0.6)
+	Audio.play_at("towel_snap", at, 0.0, 1.0, 0.1)
+	other.towel_yelp()
 	hit_landed.emit(1.0, at, holder.stats.vfx_color)
 	Vfx.towel_snap(other.get_parent(), other, dir, front)
 	# The towel recoils off the hit.
