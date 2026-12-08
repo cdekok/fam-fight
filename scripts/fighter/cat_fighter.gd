@@ -513,10 +513,7 @@ func _paint_cat_body(ci: Node2D) -> void:
 ## A towel-snap welt on her rump.
 func _paint_cat_welt(ci: Node2D) -> void:
 	if _welt_time > 0.0:
-		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
-		ci.draw_circle(Vector2(-8.5, -1.0), 2.3, Color(_c(OUTLINE), a))
-		ci.draw_circle(Vector2(-8.5, -1.0), 1.8, Color(_c(Color("e8465a")), a))
-		ci.draw_circle(Vector2(-9.0, -1.5), 0.6, Color(_c(Color("ffb3bd")), a))
+		_draw_welt(ci, Vector2(-8.8, -0.8), 0.85)
 
 
 func _tiger() -> bool:

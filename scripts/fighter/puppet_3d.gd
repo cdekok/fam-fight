@@ -2,16 +2,21 @@ class_name Puppet3D
 extends Node2D
 ## Draws a fighter as a little 3D toy instead of 2D cut-outs. The physics stay 2D: every frame each body part's
 ## Art node (its 2D transform, with the facing flip and the squash) is copied onto a 3D part built from rounded
-## primitives, toon-shaded with hard pixel-art tones and ink-edged (toon.gdshader). The fighter is rendered in
-## its own small SubViewport, centred on the torso, at the 2D sprites' texel density with no anti-aliasing, and
-## shown in the level as crisp pixel art (puppet_pixels.gdshader), so the 2D camera, z order,
+## primitives, cel-shaded and ink-edged (toon.gdshader). The fighter is rendered in its own SubViewport, centred
+## on the torso, at a bit over the screen's own resolution (following the window size and the camera zoom) with
+## MSAA, and shown in the level with a smooth ink outline (puppet_smooth.gdshader), so the 2D camera, z order,
 ## shake and zoom all work as before. Each part turns a little toward the camera (a 3/4 view), so you see faces
 ## and chests instead of flat profiles. The faces are built from parts too (eyes, brows, mouth) and change with
 ## the fighter's expression. Settings.fighters_3d switches between this and the 2D sprites.
 
 const TOON := preload("res://scripts/fighter/toon.gdshader")
-const PIXELS := preload("res://scripts/fighter/puppet_pixels.gdshader")
+const SMOOTH := preload("res://scripts/fighter/puppet_smooth.gdshader")
 const EXTENT := 150.0      # game units of the world the viewport sees (a square, centred on the torso)
+const SUPERSAMPLE := 1.4   # render texels per screen pixel: a little over 1 keeps it sharp when filtered down
+const MAX_TEXELS := 1800   # the render never gets bigger than this square (extreme close-ups)
+const MIN_DENSITY := 1.0   # ... or smaller than this many texels per game unit
+const OUTLINE := 0.45      # the outer ink outline, in game units
+const INK_UNITS := 0.32    # each part's own ink edge, in game units per unit of a material's "ink"
 const TURN := 0.6          # radians: how far each part turns toward the camera
 const HEAD_TURN := 0.9     # ... and the head a bit more, so both eyes show
 const INK := Color("18141c")
@@ -31,6 +36,7 @@ var fighter: Fighter
 var _viewport: SubViewport
 var _camera: Camera3D
 var _sprite: Sprite2D
+var _pixels: ShaderMaterial
 var _density := 3.0
 var _nodes := {}                       # part name -> Node3D
 var _materials: Array[ShaderMaterial] = []
@@ -45,6 +51,11 @@ var _ears: Array[Dictionary] = []
 var _claws: Array[Node3D] = []
 var _sweat: Node3D
 var _welt: Node3D
+var _hips: Node3D             # what swells and jiggles when a towel snaps the butt
+var _hips_scale := Vector3.ONE
+var _welt_mat: ShaderMaterial
+var _welt_age := -1.0         # seconds since the butt got snapped (-1: no welt)
+var _last_welt_time := 0.0
 var _face := "-"
 var _facing := 0
 var _flash := -1.0
@@ -71,13 +82,13 @@ func _ready() -> void:
 		_ambient = level.ambient
 		_rim = level.rim_color
 		_rim_strength = level.rim_strength
-	# Pixel art: render at the 2D sprites' texel density, with no anti-aliasing, and blow it up crisp.
+	# Rendered at about the screen's resolution (see _update_resolution), anti-aliased.
 	_density = Fighter.SPRITE_DENSITY
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i.ONE * int(EXTENT * _density)
 	_viewport.transparent_bg = true
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_DISABLED
+	_viewport.msaa_3d = Viewport.MSAA_4X
 	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
@@ -95,13 +106,14 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = _viewport.get_texture()
 	_sprite.scale = Vector2.ONE / _density
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # the shader keeps the texels crisp
-	var pixels := ShaderMaterial.new()
-	pixels.shader = PIXELS
-	pixels.set_shader_parameter("ink", INK)
-	_sprite.material = pixels
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_pixels = ShaderMaterial.new()
+	_pixels.shader = SMOOTH
+	_pixels.set_shader_parameter("ink", INK)
+	_sprite.material = _pixels
 	add_child(_sprite)
 	z_as_relative = true
+	_apply_density()
 	_sync()
 
 
@@ -119,6 +131,7 @@ func _sync() -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
 	if not shown:
 		return
+	_update_resolution()
 	# Snap the centre to the viewport's texel grid, so the sprite never gets resampled between texels.
 	var anchor := (fighter.torso.global_position * _density).round() / _density
 	global_position = anchor
@@ -138,16 +151,35 @@ func _sync() -> void:
 		var node: Node3D = _nodes[part_name]
 		node.transform = Transform3D(basis * (_head_yaw if part_name == "Head" else _yaw), Vector3(o.x - f * z * sin(TURN), -o.y, z * cos(TURN)))
 	_update_face()
+	_update_welt()
 	_update_tints()
 	if fighter.facing != _facing:
 		_facing = fighter.facing
 		_color_cat_eyes()
-	if _welt:
-		_welt.visible = fighter._welt_time > 0.0
 	if not _claws.is_empty():
 		var claws_out: bool = fighter.get("_claws_out")
 		for claw in _claws:
 			claw.visible = claws_out
+
+
+## Follows how many screen pixels a game unit covers (window size times camera zoom), in quarter-octave steps
+## so a smooth camera zoom only rarely resizes the render: grows as soon as it is needed, shrinks lazily.
+func _update_resolution() -> void:
+	var px := (get_viewport().get_final_transform() * get_canvas_transform()).get_scale().x
+	var want := px * SUPERSAMPLE
+	var cap := MAX_TEXELS / EXTENT
+	var level := clampf(pow(2.0, ceilf(log(maxf(want, 0.01)) / log(2.0) * 4.0) / 4.0), MIN_DENSITY, cap)
+	if level > _density + 0.01 or level < _density / 1.7:
+		_density = level
+		_apply_density()
+
+
+func _apply_density() -> void:
+	_viewport.size = Vector2i.ONE * int(ceilf(EXTENT * _density))
+	_sprite.scale = Vector2.ONE * (EXTENT / float(_viewport.size.x))
+	_pixels.set_shader_parameter("width", OUTLINE * _density)
+	for m in _materials:
+		m.set_shader_parameter("ink_scale", INK_UNITS * _density)
 
 
 func _update_tints() -> void:
@@ -191,6 +223,7 @@ func _mat(col: Color, opts := {}) -> ShaderMaterial:
 		m.set_shader_parameter("stripe_color", fighter.stats.hair_color)
 	if opts.get("outline", true):
 		m.set_shader_parameter("ink_edge", opts.get("ink", 2.0))
+		m.set_shader_parameter("ink_scale", INK_UNITS * _density)
 		m.set_shader_parameter("ink", INK)
 	_materials.append(m)
 	_mat_cache[key] = m
@@ -207,22 +240,22 @@ static func _mesh(kind: String, a := 1.0, b := 1.0) -> Mesh:
 			var s := SphereMesh.new()
 			s.radius = 1.0
 			s.height = 2.0
-			s.radial_segments = 20
-			s.rings = 10
+			s.radial_segments = 40
+			s.rings = 20
 			mesh = s
 		"capsule":   # a = radius, b = height
 			var c := CapsuleMesh.new()
 			c.radius = a
 			c.height = maxf(b, 2.0 * a)
-			c.radial_segments = 16
-			c.rings = 4
+			c.radial_segments = 32
+			c.rings = 8
 			mesh = c
 		"cylinder":   # a = radius, b = height
 			var c := CylinderMesh.new()
 			c.top_radius = a
 			c.bottom_radius = a
 			c.height = b
-			c.radial_segments = 16
+			c.radial_segments = 32
 			c.rings = 1
 			mesh = c
 		"cone":   # a = base radius, b = height (points along +y)
@@ -230,15 +263,15 @@ static func _mesh(kind: String, a := 1.0, b := 1.0) -> Mesh:
 			c.top_radius = 0.0
 			c.bottom_radius = a
 			c.height = b
-			c.radial_segments = 10
+			c.radial_segments = 20
 			c.rings = 1
 			mesh = c
 		"torus":   # a = inner radius, b = outer radius
 			var t := TorusMesh.new()
 			t.inner_radius = a
 			t.outer_radius = b
-			t.rings = 16
-			t.ring_segments = 8
+			t.rings = 32
+			t.ring_segments = 12
 			mesh = t
 	_mesh_cache[key] = mesh
 	return mesh
@@ -320,7 +353,8 @@ func _build_torso(node: Node3D) -> void:
 	var top_dark := _mat(st.top_color.darkened(0.12))
 	var pants := _mat(st.pants_color)
 	_tube(node, Vector3(0.6, 9.2, 0), 1.9, 3.0, _mat(st.skin_color))   # neck
-	_ball(node, Vector3(0, -6.4, 0), Vector3(4.9, 3.8, 4.0), pants)   # hips
+	_hips = _ball(node, Vector3(0, -6.4, 0), Vector3(4.9, 3.8, 4.0), pants)   # hips
+	_hips_scale = _hips.scale
 	_pill(node, Vector3(0, 0.6, 0), 5.0, 16.5, top, Vector3.ZERO, 0.84)
 	_ball(node, Vector3(0, 5.4, 0), Vector3(5.6, 3.4, 4.6), top)      # shoulders
 	_ball(node, Vector3(0, -3.9, 0), Vector3(5.25, 1.5, 4.5), top_dark)   # ribbed hem
@@ -340,8 +374,49 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(3.9, 1.4, 0), Vector3(1.7, 6.6, 2.2), _mat(st.top_accent))   # the tee
 			for z in [-2.4, 2.4]:   # the open zip
 				_ball(node, Vector3(4.0, 1.2, z), Vector3(1.6, 6.8, 0.5), _mat(st.top_color.darkened(0.08)))
-	_welt = _ball(node, Vector3(-4.6, -6.8, 0), Vector3(1.7, 1.7, 1.9), _mat(Color("e8465a")))
+	_build_welt(node, Vector3(-4.4, -7.0, 0), 1.0)
+
+
+## The towel-snap welt: two big, shiny, glowing-red cheeks on the back of the hips (hidden until a snap).
+func _build_welt(node: Node3D, at: Vector3, size: float) -> void:
+	_welt = Node3D.new()
+	_welt.position = at
+	node.add_child(_welt)
+	_welt_mat = _mat(Color("f0384e"), {"emit": 0.2, "gloss": 0.8, "welt": true})   # its own: it pulses
+	var shine := _mat(Color("ffd0d8"), {"emit": 1.0, "outline": false})
+	for z in [-1.0, 1.0]:
+		var cheek := Vector3(-0.8, 0.0, z * 2.2) * size
+		_ball(_welt, cheek, Vector3(3.1, 3.3, 2.7) * size, _welt_mat)
+		_ball(_welt, cheek + Vector3(-1.9, 1.4, 0.6) * size, Vector3(0.8, 0.65, 0.7) * size, shine)
 	_welt.visible = false
+
+
+## Animates the welt: it pops out with an elastic overshoot, throbs like a heartbeat (glowing hotter on each
+## beat), the whole bum swells and wobbles like jelly, and it all shrinks away as the welt wears off.
+func _update_welt() -> void:
+	if _welt == null:
+		return
+	var wt: float = fighter._welt_time
+	if wt > _last_welt_time + 0.01:
+		_welt_age = 0.0   # a fresh snap (or another one on top)
+	_last_welt_time = wt
+	if wt <= 0.0 or not fighter.alive:
+		if _welt_age >= 0.0:
+			_welt_age = -1.0
+			_welt.visible = false
+			_hips.scale = _hips_scale
+		return
+	_welt_age += get_process_delta_time()
+	var a := _welt_age
+	var pop := 1.0 - exp(-a * 8.0) * cos(a * 24.0)           # 0 -> ~1.4 -> settles at 1
+	var beat := pow(absf(sin(a * 5.5)), 8.0)                  # a throb about twice a second
+	var fade := clampf(wt / 0.5, 0.0, 1.0)
+	_welt.visible = true
+	_welt.scale = Vector3.ONE * maxf(pop * (1.0 + 0.2 * beat) * fade, 0.01)
+	_welt_mat.set_shader_parameter("emit", 0.15 + 0.5 * beat)
+	var jiggle := exp(-a * 3.0) * sin(a * 28.0) * 0.25
+	var swell := 1.0 + (0.28 + 0.06 * beat) * fade
+	_hips.scale = _hips_scale * Vector3(swell * (1.0 + jiggle), swell * (1.0 - jiggle), swell * (1.0 + jiggle * 0.5))
 
 
 func _hood(node: Node3D, top: Color) -> void:
@@ -356,14 +431,16 @@ func _build_head(node: Node3D) -> void:
 	var radii := Vector3(6.0, 6.3, 5.6)
 	_ball(node, skull, radii, skin)
 	# The jaw: a touch of stubble on the bald dad.
-	_ball(node, Vector3(2.0, -2.5, 0), Vector3(3.9, 3.1, 4.3), _mat(st.skin_color.darkened(0.06)) if bald else skin)
+	var jaw := Vector3(2.0, -2.5, 0)
+	var jaw_r := Vector3(3.9, 3.1, 4.3)
+	_ball(node, jaw, jaw_r, _mat(st.skin_color.darkened(0.06)) if bald else skin)
 	var bare := _mat(st.skin_color, {"outline": false})   # no ink inside the face: shading only, like the 2D art
 	_ball(node, Vector3(6.0, -0.4, 0), Vector3(1.1, 1.25, 0.95), bare)                 # nose
 	for z in [-5.3, 5.3]:
 		_ball(node, Vector3(-0.6, -0.3, z), Vector3(1.4, 1.9, 0.8), bare)                # ears
 	_ball(node, Vector3(3.6, -1.4, 3.6), Vector3(1.3, 0.9, 0.6), _mat(st.skin_color.lerp(Color(1, 0.5, 0.5), 0.3), {"outline": false}))   # cheek
 	_build_eyes(node, skull, radii, 23.0, 7.0, false)
-	_build_mouth(node, skull, radii, -30.0, false)
+	_build_mouth(node, jaw, jaw_r, -2.0, false)   # on the jaw, which sticks out past the skull there
 	_build_hair(node, st)
 	_sweat = _ball(node, Vector3(-2.5, 6.0, 3.5), Vector3(0.8, 1.2, 0.6), _mat(SWEAT, {"emit": 0.4}))
 	_sweat.visible = false
@@ -443,20 +520,32 @@ func _build_eyes(node: Node3D, center: Vector3, radii: Vector3, yaw: float, pitc
 func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, cat: bool) -> void:
 	var st := fighter.stats
 	var m := _on_surface(node, center, radii, 0.0, pitch)
+	var holder := Node3D.new()   # lifted a hair off the surface, so nothing of the mouth sinks into the face
+	holder.position = Vector3(0.15, 0, 0)
+	m.add_child(holder)
+	m = holder
 	var lip_col := Color("b8485a") if st.hair_style == "long" else st.skin_color.darkened(0.45)
 	if cat:
 		lip_col = Color("6a5a66")
-	var lip := _mat(lip_col, {"outline": false})
-	var inside := _mat(MOUTH_INSIDE, {"outline": false})
+	var lip := _mat(lip_col, {"outline": false, "emit": 1.0})   # flat, so the smile reads as one drawn line
+	var inside := _mat(MOUTH_INSIDE, {"ink": 1.4})
 	var white := _mat(Color.WHITE, {"outline": false})
 	_mouth = {"node": m}
 	# The smile: a curve of three strokes (the cat's little "w" is the same, tighter).
 	var smile := Node3D.new()
 	m.add_child(smile)
 	var w := 0.7 if cat else 1.0
-	_pill(smile, Vector3(0.1, 0.05, 0), 0.22, 1.6 * w, lip, Vector3(PI / 2, 0, 0))
-	_pill(smile, Vector3(0.0, 0.35, 1.25 * w), 0.22, 1.3 * w, lip, Vector3(PI / 2 + (0.9 if cat else 0.6), 0, 0))
-	_pill(smile, Vector3(0.0, 0.35, -1.25 * w), 0.22, 1.3 * w, lip, Vector3(PI / 2 - (0.9 if cat else 0.6), 0, 0))
+	# A smooth arc of short strokes, curling up at the corners (tighter on the cat).
+	var half := 1.9 * w
+	var curl := 0.9 if cat else 0.6
+	var steps := 8
+	for i in steps:
+		var z0 := lerpf(-half, half, float(i) / steps)
+		var z1 := lerpf(-half, half, float(i + 1) / steps)
+		var p0 := Vector3(-0.08 * absf(z0), curl * pow(z0 / half, 2.0), z0)
+		var p1 := Vector3(-0.08 * absf(z1), curl * pow(z1 / half, 2.0), z1)
+		var dir := (p1 - p0).normalized()
+		_add(smile, _mesh("capsule", 0.26, p0.distance_to(p1) + 0.52), lip, (p0 + p1) * 0.5, Basis(Quaternion(Vector3.UP, dir)))
 	_mouth.smile = smile
 	var open := Node3D.new()
 	m.add_child(open)
@@ -533,9 +622,9 @@ func _build_cat() -> void:
 	var fur := _fur(false, Vector3.RIGHT, 0.95)
 	_pill(body, Vector3(0.4, 0, 0), 4.8, 19.0, fur, Vector3(0, 0, PI / 2), 0.95)
 	_ball(body, Vector3(7.2, -1.4, 0), Vector3(3.6, 4.0, 4.2), fur)    # chest fluff
-	_ball(body, Vector3(-6.0, 0.4, 0), Vector3(5.2, 5.0, 4.7), fur)    # rump
-	_welt = _ball(body, Vector3(-10.4, 1.0, 0), Vector3(1.6, 1.6, 1.8), _mat(Color("e8465a")))
-	_welt.visible = false
+	_hips = _ball(body, Vector3(-6.0, 0.4, 0), Vector3(5.2, 5.0, 4.7), fur)    # rump
+	_hips_scale = _hips.scale
+	_build_welt(body, Vector3(-9.6, 0.6, 0), 0.9)
 
 	var head := _part("Head")
 	var hfur := _fur(false, Vector3.BACK, 1.4)

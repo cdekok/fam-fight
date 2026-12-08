@@ -87,6 +87,15 @@ static func smoke(parent: Node, at: Vector2, amount: int, col := Color("e8e2d6")
 		fx._puffs.append(Vector4(cos(a) * 3.0, sin(a) * 3.0, cos(a) * randf_range(20, 60), sin(a) * randf_range(10, 40) - 25.0))
 
 
+## A little wisp of steam curling up (off a freshly towel-snapped bum): small smoke puffs that rise and sway.
+## `back`: the direction (-1 or 1) behind the fighter, which the steam drifts toward.
+static func steam(parent: Node, at: Vector2, back: float) -> void:
+	var fx := _make(parent, Kind.SMOKE, at, Color("ffe8ec"), 0.55)
+	fx.z_index = 18
+	fx.strength = 0.32
+	fx._puffs.append(Vector4(0.0, 0.0, back * randf_range(45, 70), randf_range(-45, -25)))
+
+
 ## A flat ring that sweeps out along the ground from a hard landing.
 static func shockwave(parent: Node, at: Vector2, power: float) -> void:
 	var fx := _make(parent, Kind.SHOCKWAVE, at, Color("fff6dc"), 0.35)
@@ -234,7 +243,7 @@ func _draw() -> void:
 		Kind.SMOKE:
 			for i in _puffs.size():
 				var p := _puffs[i]
-				var r := 3.0 + 6.0 * ease(k, 0.5) + (i % 3)
+				var r := (3.0 + 6.0 * ease(k, 0.5) + (i % 3)) * strength
 				var a := 1.0 - k
 				draw_circle(Vector2(p.x, p.y + 1), r + 1.0, Color(0.35, 0.3, 0.32, 0.45 * a))
 				draw_circle(Vector2(p.x, p.y), r, Color(color, 0.9 * a))

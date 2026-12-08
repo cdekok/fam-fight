@@ -51,7 +51,7 @@ const SPRITE_SHADER := preload("res://scripts/fighter/fighter_sprite.gdshader")
 const STREAK_INTERVAL := 0.03
 const STING_TIME := 1.0         # how long a fighter clutches the spot a towel snapped
 const STING_STUN := 0.65        # how long a towel snap takes away control
-const STING_HOP := 240.0        # upward speed of the yelp after a snap on the butt
+const STING_HOP := 330.0        # upward speed of the yelp after a snap on the butt
 const STING_STIFFNESS := 0.45   # the body stays half-tense during the snap, so the reaction reads
 const WELT_TIME := 3.0          # how long the red welt on the bum stays visible
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
@@ -145,6 +145,7 @@ var _shadow: Node2D
 var _sting_time := 0.0            # > 0: clutching the butt or groin after a towel snap
 var _sting_front := false         # true = groin, false = butt
 var _welt_time := 0.0
+var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
 var _face := ""                   # what the head is showing: "", "blink", "hurt", "shout"
 var _face_time := 0.0
@@ -1513,9 +1514,15 @@ func sting(front: bool) -> void:
 	_set_face("sting_front" if front else "sting_back", STING_TIME * 0.8)
 	if not front:
 		_welt_time = WELT_TIME
-		# A yelping hop straight up.
+		_steam_timer = 0.2
+		# A yelping hop straight up, a boing as the bum swells, and a delayed yowl.
 		for part: RigidBody2D in parts.values():
 			part.linear_velocity.y = minf(part.linear_velocity.y, -STING_HOP)
+		Audio.play_at("boing", pelvis_point(false), -8.0, randf_range(1.25, 1.45))
+		get_tree().create_timer(0.3).timeout.connect(func() -> void:
+			if is_instance_valid(self) and alive:
+				Vfx.comic_word(get_parent(), face_point() + Vector2(0, -6) * _s,
+						["OWW!", "YEOWCH!", "EEP!", "MY BUM!"].pick_random(), Color("ff8fa3")))
 	_redraw_all()
 
 
@@ -1573,6 +1580,11 @@ func _update_visuals(delta: float) -> void:
 	if _welt_time > 0.0:
 		_welt_time -= delta
 		(torso.get_node("Art") as Node2D).queue_redraw()
+		# Steam rising off the stinging bum for the first second and a half.
+		_steam_timer -= delta
+		if alive and WELT_TIME - _welt_time < 1.6 and _steam_timer <= 0.0:
+			_steam_timer = 0.2
+			Vfx.steam(get_parent(), pelvis_point(false) + Vector2(-facing * 3.0, randf_range(-1.5, 1.5)) * _s, -facing)
 	# Streaks behind a launched fighter.
 	_streak_timer -= delta
 	var speed := torso.linear_velocity.length()
@@ -1845,11 +1857,24 @@ func _paint_torso(ci: Node2D) -> void:
 
 func _paint_welt(ci: Node2D) -> void:
 	if _welt_time > 0.0:
-		# A swollen red welt on the bum where the towel cracked.
-		var a := clampf(_welt_time / 0.6, 0.0, 1.0)
-		ci.draw_circle(Vector2(-4.2, 7.4), 2.6, Color(_c(OUTLINE), a))
-		ci.draw_circle(Vector2(-4.2, 7.4), 2.0, Color(_c(Color("e8465a")), a))
-		ci.draw_circle(Vector2(-4.8, 6.8), 0.7, Color(_c(Color("ffb3bd")), a))
+		_draw_welt(ci, Vector2(-4.6, 7.4), 1.0)
+
+
+## A swollen, throbbing red bum where the towel cracked: two shiny cheeks that pop out with an elastic
+## overshoot and pulse like a heartbeat, shrinking away as the welt wears off.
+func _draw_welt(ci: Node2D, at: Vector2, size: float) -> void:
+	var age := WELT_TIME - _welt_time
+	var pop := 1.0 - exp(-age * 8.0) * cos(age * 24.0)
+	var beat := pow(absf(sin(age * 5.5)), 8.0)
+	var k := maxf(pop * (1.0 + 0.2 * beat) * clampf(_welt_time / 0.5, 0.0, 1.0), 0.0) * size
+	if k < 0.05:
+		return
+	var red := Color("f0384e").lerp(Color("ff7a8a"), beat * 0.6)
+	for dy in [-1.4, 1.4]:
+		var c := at + Vector2(0.0, dy) * k
+		ci.draw_circle(c, 2.6 * k, _c(OUTLINE))
+		ci.draw_circle(c, 2.0 * k, _c(red))
+		ci.draw_circle(c + Vector2(-0.8, -0.7) * k, 0.6 * k, _c(Color("ffd0d8")))
 
 
 ## A hood bunched up behind the neck.
