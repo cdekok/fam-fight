@@ -5,6 +5,7 @@ extends SceneTree
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
+## mode "nerf": P1 picks up a nerf blaster and shoots P2 from a distance (the stage's props are smashed first).
 ## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
 ## mode "kick" / "kick_high" / "kick_low" / "kick_duck" / "kick_air": P1 walks up to P2 and throws one kick
 ## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
@@ -73,16 +74,19 @@ func _process(delta: float) -> bool:
 			_frame = 1
 		_hold("p1_down", fmod(_t, 0.2) < 0.05 and _t > 1.7 and _t < 2.5)
 		_hold("p1_attack", _t > 2.7 and _t < 2.75)
-	if _mode in ["fight", "ko", "towel", "towel_butt", "cat"]:
+	if _mode in ["fight", "ko", "towel", "towel_butt", "cat", "nerf"]:
 		var armed := _mode not in ["fight", "cat"]
 		if armed and _frame == 0 and _t > 0.5 and _scene.get("spawn_weapons"):
 			_scene.spawn_weapons = false
-			var file := "towel" if _mode.begins_with("towel") else "frying_pan"
+			var file := "towel" if _mode.begins_with("towel") else ("nerf_gun" if _mode == "nerf" else "frying_pan")
+			if _mode == "nerf":
+				for prop in _scene.level.props:
+					prop.damage(999.0, Vector2.RIGHT)   # a clear line of fire
 			_scene.spawn_weapon(load("res://scripts/weapons/%s.gd" % file), Vector2(-105, 85))
 			_frame = -1
 		_hold("p1_pickup", armed and _t > 1.0 and _t < 1.05)
 		_hold("p2_right", _mode == "towel_butt" and _t > 2.0 and _t < 2.08)
-		_hold("p1_right", _t > 1.2 and _t < 2.9)
+		_hold("p1_right", _t > 1.2 and _t < (1.5 if _mode == "nerf" else 2.9))
 		var bite := _mode == "cat" and fmod(_t, 0.9) >= 0.6
 		_hold("p1_attack", _t > 3.0 and fmod(_t, 0.3) < 0.05 and not bite)
 		_hold("p1_kick", _t > 3.0 and fmod(_t, 0.3) < 0.05 and bite)

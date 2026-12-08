@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless physics smoke test. Run with:
 ##   godot --headless --script res://scripts/debug/sim_runner.gd
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
-## Attacks: `-- kick` (or punch / pan / slipper / towel), plus `block` or `parry` to have P2 guard,
+## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> bool:
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
 	var args := OS.get_cmdline_user_args()
-	for scenario in ["kick", "punch", "pan", "slipper", "towel"]:
+	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf"]:
 		if scenario in args:
 			_combat_scenario(scenario)
 			return _t > 5.0
@@ -133,9 +133,9 @@ func _combat_scenario(scenario: String) -> void:
 	_arena.spawn_weapons = false
 	if scenario not in ["kick", "punch"] and not _spawned and _t > 0.5:
 		_spawned = true
-		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel"}
+		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel", "nerf": "nerf_gun"}
 		_arena.spawn_weapon(load("res://scripts/weapons/%s.gd" % types[scenario]), Vector2(-105, 85))
-	var walk_until := 1.5 if scenario == "slipper" else 2.9
+	var walk_until := 1.5 if scenario in ["slipper", "nerf"] else 2.9
 	_hold("p1_pickup", _t > 1.0 and _t < 1.05)
 	var gap: float = _arena.fighters[1].torso.global_position.x - _arena.fighters[0].torso.global_position.x
 	_hold("p1_right", _t > 1.2 and (_t < walk_until or (scenario in ["punch", "kick"] and _t < 3.0 and gap > 26.0)))
@@ -143,6 +143,11 @@ func _combat_scenario(scenario: String) -> void:
 		_hold("p1_attack", (_t > 3.0 and _t < 3.05) or (_t > 3.5 and _t < 3.55) or (_t > 4.0 and _t < 4.05))
 	elif scenario == "kick":
 		_hold("p1_kick", (_t > 3.0 and _t < 3.05) or (_t > 3.5 and _t < 3.55) or (_t > 4.0 and _t < 4.05))
+	elif scenario == "nerf":
+		if _t < 0.6:
+			for prop in _arena.level.props:
+				prop.damage(999.0, Vector2.RIGHT)   # clear the line of fire (the bridge crate would catch every dart)
+		_hold("p1_attack", _t > 3.0 and _t < 4.9 and fmod(_t - 3.0, 0.25) < 0.05)   # six darts, a dry fire, a throw
 	else:
 		_hold("p1_attack", _t > 3.0 and _t < 3.05)
 	# Add `block` (Chris holds his guard) or `parry` (he raises it just before the first hit).

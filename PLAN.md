@@ -196,7 +196,7 @@ ammo or durability. Every weapon can also be **thrown** for damage when empty.
 |---|---|
 | Water pistol | Rapid, low damage, pushes |
 | Garden hose | Continuous push stream. You can spray people off ledges |
-| Nerf blaster | Bouncing darts |
+| Nerf blaster ✅ | Six suction-cup foam darts (orange pips on top show what's left). Fast, almost straight: a light flinch (3 dmg, 5 on the head with a "BOOP!"), never a launch. Darts stick to whoever or whatever they hit, then drop off and fade; a guard swats them away. Empty: one dry "click.", then attack throws it. An empty blaster on the floor poofs after 4 s |
 | Leaf blower | Cone of wind. Also launches you if aimed down (recoil jumping) |
 | Firework rocket | Slow, explosive, big ragdoll launch |
 | Snowball launcher | Freezes the target for 1 s (also a joke about the cat) |
@@ -387,7 +387,7 @@ Development happens on the Mac, but the Mac is not a release target.
 | # | Milestone | Done when… |
 |---|---|---|
 | **M0** | **Ragdoll prototype** ✅ first pass | One grey-box fighter walks, jumps, punches and falls over in a funny way. *Decide active vs. hybrid ragdoll.* (Built: active ragdoll, test arena, 2–4 players, round loop, hit-stop, camera. Needs a hands-on feel test.) |
-| M1–M3 (partly) | Combat + first weapons ✅ in progress | Punch combo, kick, pick up / throw, sky-drop spawner, frying pan, slipper, towel |
+| M1–M3 (partly) | Combat + first weapons ✅ in progress | Punch combo, kick, pick up / throw, sky-drop spawner, frying pan, slipper, towel, nerf blaster |
 | M1 | Combat core | 2 players on one keyboard can punch, block and knock each other off a test level. HP + KO work |
 | M2 | Round loop | 4-player gamepad join, round start/end, scoring, instant restart, basic HUD |
 | M3 | Weapons v1 | Sky crate spawner, pick up/throw, frying pan + bat + water pistol + gnome |

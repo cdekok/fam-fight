@@ -4,6 +4,7 @@
     python3 tools/audio/gen_audio.py          # everything
     python3 tools/audio/gen_audio.py ult      # only the ultimate sounds
     python3 tools/audio/gen_audio.py stage    # only the Backyard BBQ sounds
+    python3 tools/audio/gen_audio.py nerf     # only the nerf gun sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -825,6 +826,31 @@ def stage_sounds():
     sfx("sizzle", sizzle(), 0.6)
 
 
+def nerf_shot(variant):
+    """A foam blaster: a spring-loaded plunger 'fwump' (a short air puff and a hollow plastic knock)."""
+    d = 0.22
+    puff = bp(noise(d), 500 + variant * 80, 2600) * env(d, 0.001, 0.045)
+    knock = thump(520 + variant * 40, 260, d, 0.035)
+    spring = sine(glide(1400 + variant * 90, 2300, d)) * env(d, 0.001, 0.02) * 0.25
+    return reverb(soft_clip(mix(puff * 1.1, knock * 0.9, spring), 1.6), 0.12, 0.15, 0.25)
+
+
+def dart_hit(variant):
+    """A foam dart landing: a soft 'pap' and the suction cup's little rubbery 'thwock'."""
+    d = 0.18
+    pap = bp(noise(d), 900, 3200) * env(d, 0.0005, 0.02)
+    cup = sine(glide(900 + variant * 70, 420, d)) * env(d, 0.001, 0.04)
+    return soft_clip(mix(pap * 0.7, cup), 1.4)
+
+
+def nerf_sounds():
+    global rng
+    rng = np.random.default_rng(31)
+    for i in range(1, 4):
+        sfx(f"nerf_shot_{i}", nerf_shot(i), 0.7)
+        sfx(f"dart_hit_{i}", dart_hit(i), 0.6)
+
+
 # --- Music ----------------------------------------------------------------------
 
 def render_song(bpm, bars, chords, lead, kit, bass_style, arp_vol, lead_vol, swing=0.0, lead_wave=0.25):
@@ -991,6 +1017,7 @@ def main():
     cat_sounds()   # after the rest, so the seeded noise of the older sounds stays the same
     ult_sounds()
     stage_sounds()
+    nerf_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -999,5 +1026,7 @@ if __name__ == "__main__":
         ult_sounds()
     elif sys.argv[1:] == ["stage"]:
         stage_sounds()
+    elif sys.argv[1:] == ["nerf"]:
+        nerf_sounds()
     else:
         main()
