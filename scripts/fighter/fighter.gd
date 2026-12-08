@@ -61,12 +61,20 @@ const NUT_CRUMPLE := 0.6        # ... and how far into it they keel over
 const NUT_HOP := 170.0          # the little hops while clutching
 const NUT_IMMUNITY := 5.0       # seconds before it can happen to the same fighter again
 const GROIN_RADIUS := 5.5       # how close to the groin a kick or dart must land (game units, body scale 1)
+# Strummed by a guitar: stiff as a board, arms pinned to the sides, the whole body wobbling like a plucked
+# string (fast at first, dying away) while music notes fly off. The smash leaves the broken guitar round the neck.
+const STRUM_TIME := 1.25
+const STRUM_HZ := 7.5           # wobbles per second
+const STRUM_SWAY := 0.34        # radians the body sways each way at first
+const STRUM_STIFFNESS := 0.75
+const COLLAR_TIME := 3.5        # how long a smashed guitar hangs round the neck
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
 const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
 const GETUP_TIME := 0.55        # back on their feet after a knockdown: shake it off
 ## Faces a fighter's sprites may not have yet, and what to show instead.
-const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout", "nutshot": "hurt"}
+const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout", "nutshot": "hurt",
+		"twang": "hurt"}
 
 const METER_MAX := 100.0
 const KO_METER := 15.0          # for knocking someone out (or off the screen) ...
@@ -156,6 +164,11 @@ var _nut_time := 0.0              # > 0: the hit-in-the-groin routine is running
 var _nut_immune := 0.0
 var _nut_hop := 0.0
 var _nut_crumpled := false
+var _strum_time := 0.0            # > 0: wobbling like a plucked string after a guitar hit
+var _strum_dir := 1.0             # which way the first sway goes
+var _note_timer := 0.0
+var _collar_time := 0.0           # > 0: wearing a smashed guitar round the neck
+var _collar: Node2D
 var _welt_time := 0.0
 var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
@@ -329,6 +342,12 @@ func _build_overlays() -> void:
 	_dizzy.visible = false
 	_dizzy.draw.connect(_paint_dizzy)
 	add_child(_dizzy)
+	_collar = Node2D.new()
+	_collar.top_level = true
+	_collar.z_index = 2
+	_collar.visible = false
+	_collar.draw.connect(_paint_collar)
+	add_child(_collar)
 	_aura = Node2D.new()
 	_aura.top_level = true
 	_aura.z_index = -1
@@ -769,6 +788,8 @@ func _apply_balance() -> void:
 		var bend := 0.6 * minf(k * 5.0, 1.0) + 0.06 * sin(k * 70.0) if _sting_front \
 				else -0.4 * (1.0 - k) - 0.05
 		_drive(torso, facing * bend, 16.0, 0.35)
+	if _strum_time > 0.0 and alive:
+		_drive(torso, _strum_sway(), 45.0, 0.85)
 
 
 func _move(move: float, delta: float) -> void:
@@ -998,6 +1019,8 @@ func _apply_pose(delta: float) -> void:
 	_drive(parts["Head"], head_target, 15.0, 0.3 * stiffness)
 	if _sting_time > 0.0 and alive:
 		_apply_sting_pose(base)
+	if _strum_time > 0.0 and alive:
+		_apply_strum_pose(base)
 	if _flail_time > 0.0 and alive and not grounded:
 		_apply_flail_pose(base)
 	if _getup_time > 0.0 and alive:
@@ -1142,6 +1165,27 @@ func _apply_sting_pose(base: float) -> void:
 			_drive(parts["UpperLeg" + side], thigh, 30.0, 0.55)
 			_drive(parts["LowerLeg" + side], thigh + facing * (0.5 + 0.6 * maxf(0.0, s)), 30.0, 0.55)
 		_drive(parts["Head"], base - facing * 0.3, 18.0, 0.4)   # head thrown back
+
+
+## How far the body leans right now while it wobbles from a strum: a decaying sway, like a plucked string.
+func _strum_sway() -> float:
+	var t := STRUM_TIME - _strum_time
+	return _strum_dir * STRUM_SWAY * sin(t * TAU * STRUM_HZ) * exp(-t * 2.2)
+
+
+## Stiff as a board: arms pinned straight down at the sides, legs straight and together, and the head
+## whipping a beat behind the body's sway.
+func _apply_strum_pose(base: float) -> void:
+	for side: String in ["L", "R"]:
+		var spread := 0.08 if side == "L" else -0.08
+		if not (side == "R" and weapon):
+			_drive(parts["UpperArm" + side], base - facing * spread, 40.0, 0.8)
+			_drive(parts["LowerArm" + side], base - facing * spread, 40.0, 0.8)
+		_drive(parts["UpperLeg" + side], base - facing * spread * 0.5, 40.0, 0.8)
+		_drive(parts["LowerLeg" + side], base - facing * spread * 0.5, 40.0, 0.8)
+	var t := STRUM_TIME - _strum_time
+	var lag := _strum_dir * STRUM_SWAY * 0.9 * sin((t - 0.035) * TAU * STRUM_HZ) * exp(-t * 2.2)
+	_drive(parts["Head"], base + lag, 40.0, 0.7)
 
 
 ## Steer a body's angular velocity toward a target global rotation (a velocity-based PD controller).
@@ -1601,6 +1645,93 @@ func _update_nutshot(delta: float) -> void:
 		daze(_nut_time + 0.6)
 
 
+## Strummed by a guitar (after the hit itself has landed): the body goes rigid and wobbles like a plucked
+## string, eyes wide and teeth chattering, with music notes flying off. Then they shake it off.
+func strum(dir_x: float) -> void:
+	if not alive or invulnerable:
+		return
+	drop_weapon()
+	_strum_time = STRUM_TIME
+	_strum_dir = signf(dir_x) if dir_x != 0.0 else -float(facing)
+	_note_timer = 0.0
+	stun_time = maxf(stun_time, STRUM_TIME)
+	_stun_floor = STRUM_STIFFNESS
+	stiffness = STRUM_STIFFNESS
+	_recoil_time = 0.0
+	_set_face("twang", STRUM_TIME)
+	Vfx.notes(get_parent(), face_point(), 3)
+
+
+func _update_strum(delta: float) -> void:
+	_strum_time -= delta
+	if not alive:
+		_strum_time = 0.0
+		return
+	# Frozen in place while it rings (a strum only nudges you).
+	if grounded:
+		for part: RigidBody2D in parts.values():
+			part.linear_velocity.x *= 1.0 - minf(1.0, 10.0 * delta)
+	_note_timer -= delta
+	if _note_timer <= 0.0 and _strum_time > 0.3:
+		_note_timer = 0.22
+		Vfx.notes(get_parent(), face_point() + Vector2(randf_range(-4, 4), -4) * _s, 1)
+	if _strum_time <= 0.0:
+		_getup_time = GETUP_TIME   # shake it off
+
+
+## The guitar got smashed over this fighter's head: they wear the broken body round the neck for a while,
+## strings dangling, and music notes circle instead of stars.
+func guitar_collar() -> void:
+	if not alive:
+		return
+	_strum_time = 0.0
+	_collar_time = COLLAR_TIME
+	_collar.visible = true
+
+
+func _neck_point() -> Vector2:
+	return (parts["Head"] as RigidBody2D).global_position.lerp(torso.global_position, 0.55)
+
+
+## The broken guitar body round the neck: the head has gone through the top, leaving a jagged hole, and the
+## snapped neck hangs off it by its strings.
+func _paint_collar() -> void:
+	var wood := Color("d0782e")
+	var light := Color("f2b552")
+	var ink := OUTLINE
+	var fade := clampf(_collar_time / 0.4, 0.0, 1.0)
+	_collar.modulate.a = fade
+	var body := PackedVector2Array()
+	for i in 13:
+		var a := PI * 0.8 + PI * 1.4 * i / 12.0
+		body.append(Vector2(0, -3.5) + Vector2.from_angle(a) * 5.0)
+	for i in 15:
+		var a := -PI * 0.3 + PI * 1.6 * i / 14.0
+		body.append(Vector2(0, 4) + Vector2.from_angle(a) * 6.5)
+	_collar.draw_colored_polygon(body, wood)
+	_collar.draw_polyline(body + PackedVector2Array([body[0]]), ink, 1.0)
+	_collar.draw_circle(Vector2(0, 3.5), 4.0, light)
+	# The jagged hole the head went through, with splintered edges.
+	var hole := PackedVector2Array()
+	for i in 12:
+		var a := TAU * i / 12.0
+		hole.append(Vector2(0, -2.5) + Vector2.from_angle(a) * (3.4 if i % 2 == 0 else 2.4) * Vector2(1.1, 0.9))
+	_collar.draw_colored_polygon(hole, Color("2a1a12"))
+	_collar.draw_polyline(hole + PackedVector2Array([hole[0]]), ink, 0.8)
+	# The snapped neck dangling by its strings, swinging.
+	var swing := sin(_anim_t * 4.0) * 0.4
+	var from := Vector2(2.5, -6.0)
+	var end := from + Vector2(5.0, 9.0).rotated(swing)
+	_collar.draw_line(from, end, Color("e8e4dc"), 0.4)
+	_collar.draw_line(from + Vector2(-0.8, 0), end + Vector2(-0.8, 0), Color("e8e4dc"), 0.4)
+	var dir := Vector2(0.3, 1.0).rotated(swing).normalized()
+	var neck_end := end + dir * 9.0
+	_collar.draw_line(end, neck_end, ink, 3.2)
+	_collar.draw_line(end, neck_end, Color("5a3a22"), 2.0)
+	_collar.draw_line(neck_end, neck_end + dir * 3.0, ink, 4.2)
+	_collar.draw_line(neck_end, neck_end + dir * 3.0, Color("3f281a"), 3.0)
+
+
 ## Where the butt (or the groin) is, in global coordinates.
 ## The middle of the face, and how far it reaches (hair included), for keeping effects off it.
 func face_point() -> Vector2:
@@ -1653,6 +1784,16 @@ func _update_visuals(delta: float) -> void:
 	_nut_immune -= delta
 	if _nut_time > 0.0:
 		_update_nutshot(delta)
+	if _strum_time > 0.0:
+		_update_strum(delta)
+	if _collar_time > 0.0:
+		_collar_time -= delta
+		_collar.visible = _collar_time > 0.0 and alive
+		if _collar.visible:
+			_collar.global_position = _neck_point().round()
+			_collar.global_rotation = torso.global_rotation
+			_collar.scale = Vector2(facing * _s, _s)
+			_collar.queue_redraw()
 	_update_squash(delta)
 	_update_scorch(delta)
 	if _welt_time > 0.0:
@@ -1817,6 +1958,10 @@ func _paint_dizzy() -> void:
 		var a := t + TAU * i / 3.0
 		var p := Vector2(cos(a) * 8.0, sin(a) * 2.5)
 		var behind := sin(a) < 0.0
+		if _collar_time > 0.0:   # a smashed guitar: notes go round instead of stars
+			Vfx.draw_note(_dizzy, p.round() + Vector2(0, 2), 1 + i % 2,
+					Vfx.NOTE_COLORS[i].darkened(0.25 if behind else 0.0), 0.6 if behind else 0.75)
+			continue
 		Vfx.draw_star(_dizzy, p.round(), 2.2 if behind else 2.8, Color("ffe14d").darkened(0.25 if behind else 0.0), true)
 
 

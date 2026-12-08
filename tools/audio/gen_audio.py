@@ -6,6 +6,7 @@
     python3 tools/audio/gen_audio.py stage    # only the Backyard BBQ sounds
     python3 tools/audio/gen_audio.py nerf     # only the nerf gun sounds
     python3 tools/audio/gen_audio.py groin    # only the hit-in-the-groin sounds
+    python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -897,6 +898,81 @@ def groin_sounds():
     sfx("slide_down", slide_whistle_down(), 0.55)
 
 
+# --- Guitar -----------------------------------------------------------------------
+
+def pluck(freq, d, bright=0.6, decay=0.996):
+    """A plucked steel string (Karplus-Strong): a burst of noise in a delay line that rings and mellows."""
+    n = int(SR * d)
+    period = max(2, int(round(SR / freq)))
+    buf = lp(rng.uniform(-1, 1, period), 1500 + 6000 * bright)
+    out = np.zeros(n)
+    for i in range(n):
+        j = i % period
+        out[i] = buf[j]
+        buf[j] = decay * 0.5 * (buf[j] + buf[(j + 1) % period])
+    return out
+
+
+def strum(notes, d=1.6, gap=0.016, down=True):
+    """A strummed chord: the strings plucked one after another (low to high on a downstroke), through a
+    little wooden body resonance."""
+    out = np.zeros(int(SR * d))
+    order = notes if down else list(reversed(notes))
+    for i, m in enumerate(order):
+        place(out, pluck(midi_hz(m), d - i * gap, 0.55 + 0.05 * i) * (0.9 + 0.1 * i), i * gap)
+    body = bp(out, 90, 260) * 0.8 + bp(out, 380, 900) * 0.3
+    pick = hp(noise(0.03), 3000) * env(0.03, 0.0005, 0.012) * 0.25
+    return reverb(mix(out + body, pick), 0.3, 0.22, 0.6)
+
+
+# Open-position chord shapes (MIDI notes, low E string first).
+CHORDS = {
+    "C": [48, 52, 55, 60, 64],
+    "G": [43, 47, 50, 55, 59, 67],
+    "Am": [45, 52, 57, 60, 64],
+    "F": [41, 48, 53, 57, 60, 65],
+}
+
+
+def guitar_smash():
+    """A guitar broken over someone's head: a wooden crunch, every string twanging out of tune at once,
+    sproinging snapped strings, then a hollow ring dying away."""
+    d = 2.0
+    out = np.zeros(int(SR * d))
+    crack = bp(noise(0.25), 300, 3500) * env(0.25, 0.0005, 0.08)
+    crack = mix(crack, thump(160, 60, 0.3, 0.15) * 0.9)
+    place(out, crack, 0.0)
+    # A dissonant cluster of strings, each bent down as the neck gives way.
+    for i, m in enumerate([40, 46, 51, 56, 61, 65]):
+        f = midi_hz(m) * (1 + 0.04 * rng.uniform(-1, 1))
+        ring = pluck(f, d - 0.01 * i, 0.9, 0.995)
+        bend = np.interp(np.arange(len(ring)) * np.linspace(1.0, 0.94, len(ring)), np.arange(len(ring)), ring)
+        place(out, bend * 0.7, 0.008 * i)
+    # Snapped strings: quick sproings sweeping up.
+    for at, f0 in [(0.05, 700), (0.14, 1100), (0.26, 850)]:
+        sp = sine(glide(f0, f0 * 2.6, 0.18)) * env(0.18, 0.001, 0.1) * 0.35
+        place(out, sp, at)
+    body = bp(out, 90, 300) * 0.6
+    return reverb(soft_clip(out + body, 1.3), 0.4, 0.3, 0.8)
+
+
+def guitar_thud():
+    """A guitar bumping into something: a hollow wooden knock and the strings buzzing, muted."""
+    d = 0.5
+    knock = thump(220, 110, d, 0.12) + bp(noise(d), 200, 1200) * env(d, 0.001, 0.04) * 0.6
+    buzz = lp(pluck(midi_hz(40), d, 0.4, 0.98) + pluck(midi_hz(45), d, 0.4, 0.98), 1200) * 0.6
+    return mix(knock, buzz)
+
+
+def guitar_sounds():
+    global rng
+    rng = np.random.default_rng(44)
+    for i, name in enumerate(["C", "G", "Am", "F"]):
+        sfx(f"chord_{name.lower()}", strum(CHORDS[name], down=i % 2 == 0), 0.8)
+    sfx("guitar_smash", guitar_smash(), 0.85)
+    sfx("guitar_thud", guitar_thud(), 0.6)
+
+
 # --- Music ----------------------------------------------------------------------
 
 def render_song(bpm, bars, chords, lead, kit, bass_style, arp_vol, lead_vol, swing=0.0, lead_wave=0.25):
@@ -1065,6 +1141,7 @@ def main():
     stage_sounds()
     nerf_sounds()
     groin_sounds()
+    guitar_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1077,5 +1154,7 @@ if __name__ == "__main__":
         nerf_sounds()
     elif sys.argv[1:] == ["groin"]:
         groin_sounds()
+    elif sys.argv[1:] == ["guitar"]:
+        guitar_sounds()
     else:
         main()

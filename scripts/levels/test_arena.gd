@@ -18,6 +18,7 @@ const WEAPON_TYPES := [
 	preload("res://scripts/weapons/slipper.gd"),
 	preload("res://scripts/weapons/towel.gd"),
 	preload("res://scripts/weapons/nerf_gun.gd"),
+	preload("res://scripts/weapons/guitar.gd"),
 ]
 const MAX_WEAPONS := 3
 const WEAPON_INTERVAL := Vector2(4.0, 7.0)

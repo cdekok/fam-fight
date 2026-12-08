@@ -74,11 +74,11 @@ func _process(delta: float) -> bool:
 			_frame = 1
 		_hold("p1_down", fmod(_t, 0.2) < 0.05 and _t > 1.7 and _t < 2.5)
 		_hold("p1_attack", _t > 2.7 and _t < 2.75)
-	if _mode in ["fight", "ko", "towel", "towel_butt", "cat", "nerf"]:
+	if _mode in ["fight", "ko", "towel", "towel_butt", "cat", "nerf", "guitar"]:
 		var armed := _mode not in ["fight", "cat"]
 		if armed and _frame == 0 and _t > 0.5 and _scene.get("spawn_weapons"):
 			_scene.spawn_weapons = false
-			var file := "towel" if _mode.begins_with("towel") else ("nerf_gun" if _mode == "nerf" else "frying_pan")
+			var file := "towel" if _mode.begins_with("towel") else ("nerf_gun" if _mode == "nerf" else ("guitar" if _mode == "guitar" else "frying_pan"))
 			if _mode == "nerf":
 				for prop in _scene.level.props:
 					prop.damage(999.0, Vector2.RIGHT)   # a clear line of fire

@@ -186,6 +186,7 @@ ammo or durability. Every weapon can also be **thrown** for damage when empty.
 |---|---|
 | Frying pan ✅ | Overhead swing, big launch, loud *BONK*. Later: reflects bullets |
 | Towel ✅ | A twisted striped beach towel on a floppy rope sim (gripped in the fist, cloth stiffness, flaps when thrown). Wind up, then it unrolls along the aim and the tip cracks. Long reach, short pop. Always snaps the butt (target turned away: "THWAP!", yelping hop with legs pedalling, red welt, steam) or the groin (facing: "OOF!" + stars, doubles over knock-kneed and trembling, clenched grimace); the victim clutches the spot |
+| Guitar ✅ | An acoustic guitar swung overhead by the neck. Each hit strums the next chord of C–G–Am–F (9 dmg, a small push): the target goes stiff as a board, arms pinned, and wobbles like a plucked string for 1.25 s, eyes wide and teeth chattering, with music notes flying off. It cracks with every hit; the third smashes it over their head (16 dmg, big launch, a crash of snapping strings, splinters), and they wear the broken body round their neck for 3.5 s with notes circling instead of stars. Thrown, it strums too; a guard gets a dead-string thud. Sounds: `gen_audio.py guitar` |
 | Baseball bat | Slow, huge knockback. A charged swing hits a "home run" |
 | Garden rake | Long reach. If dropped tine-side up, stepping on it smacks you in the face |
 | Pool noodle | Zero damage, massive knockback. A troll weapon |

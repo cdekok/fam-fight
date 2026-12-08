@@ -6,7 +6,7 @@ extends Node2D
 ## Effects run on game time, so a hit-stop freezes the burst on its brightest frame.
 
 enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH, CLAWS,
-		LIGHTNING, GHOST }
+		LIGHTNING, GHOST, NOTES, SPLINTERS }
 
 const INK := Color("1e1820")
 const GRAVITY := 520.0
@@ -15,6 +15,7 @@ const CONFETTI_COLORS := [Color("f2c94c"), Color("ff5a5f"), Color("4ab8ff"), Col
 ## Comic words for hits, by how hard the hit was.
 const LIGHT_WORDS := ["POW!", "BAM!", "WHAP!"]
 const HEAVY_WORDS := ["WHAM!", "KAPOW!", "SMASH!", "THWACK!"]
+const NOTE_COLORS := [Color("ffe14d"), Color("ff7eb6"), Color("6fd6ff"), Color("8cf27a"), Color("ffffff")]
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -178,6 +179,30 @@ static func afterimage(parent: Node, f: Fighter, col: Color) -> void:
 		fx._polys.append(xform * f._shape_polygon(collision.shape))
 
 
+## Music notes popping out of `at` and floating up, wiggling (a guitar strum).
+static func notes(parent: Node, at: Vector2, count := 3) -> void:
+	var fx := _make(parent, Kind.NOTES, at, Color.WHITE, 1.1)
+	fx.z_index = 24
+	for i in count:
+		fx._particles.append({"p": Vector2(randf_range(-4, 4), randf_range(-3, 3)),
+				"v": Vector2(randf_range(-38, 38), randf_range(-70, -40)), "f": randf() * TAU,
+				"c": NOTE_COLORS.pick_random(), "w": 1 if randf() < 0.5 else 2, "d": randf_range(0.0, 0.25)})
+
+
+## Wooden splinters and a snapped string or two flying off a smashed guitar.
+static func splinters(parent: Node, at: Vector2, col: Color, count: int) -> void:
+	var fx := _make(parent, Kind.SPLINTERS, at, col, 0.9)
+	fx.z_index = 23
+	for i in count:
+		var v := Vector2.from_angle(randf() * TAU) * randf_range(80, 220)
+		v.y -= 120.0
+		fx._particles.append({"p": Vector2.ZERO, "v": v, "r": randf() * TAU, "s": randf_range(-14, 14),
+				"w": randf_range(1.5, 4.0), "c": col.darkened(randf_range(0.0, 0.35)), "f": 0.0})
+	for i in 3:   # curly broken strings
+		fx._particles.append({"p": Vector2.ZERO, "v": Vector2(randf_range(-90, 90), randf_range(-200, -120)),
+				"r": randf() * TAU, "s": randf_range(-8, 8), "w": -1.0, "c": Color("e8e4dc"), "f": 0.0})
+
+
 static func _make(parent: Node, k: Kind, at: Vector2, col: Color, duration: float) -> Vfx:
 	var fx := Vfx.new()
 	fx.kind = k
@@ -213,6 +238,23 @@ func _process(delta: float) -> void:
 				v *= 1.0 - 1.5 * delta
 				part.v = v
 				part.p = (part.p as Vector2) + v * delta
+		Kind.SPLINTERS:
+			for part in _particles:
+				var v: Vector2 = part.v
+				v.y += GRAVITY * delta
+				part.v = v
+				part.p = (part.p as Vector2) + v * delta
+				part.r = float(part.r) + float(part.s) * delta
+		Kind.NOTES:
+			for part in _particles:
+				if _t < float(part.d):
+					continue
+				var v: Vector2 = part.v
+				v *= 1.0 - 1.8 * delta
+				v.y -= 12.0 * delta
+				part.v = v
+				part.f = float(part.f) + delta * 9.0
+				part.p = (part.p as Vector2) + (v + Vector2(cos(float(part.f)) * 22.0, 0.0)) * delta
 		Kind.CONFETTI:
 			for part in _particles:
 				var v: Vector2 = part.v
@@ -294,6 +336,28 @@ func _draw() -> void:
 		Kind.GHOST:
 			for poly in _polys:
 				draw_colored_polygon(poly, Color(color, 0.55 * (1.0 - k)))
+		Kind.NOTES:
+			for part in _particles:
+				if _t < float(part.d):
+					continue
+				var pop := clampf((_t - float(part.d)) / 0.12, 0.0, 1.0)
+				var fade := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+				draw_note(self, (part.p as Vector2).round(), int(part.w), Color(part.c, fade), 0.6 + 0.4 * pop,
+						sin(float(part.f)) * 0.25)
+		Kind.SPLINTERS:
+			var fade := clampf((1.0 - k) / 0.3, 0.0, 1.0)
+			for part in _particles:
+				draw_set_transform(part.p, part.r, Vector2.ONE)
+				if float(part.w) < 0.0:   # a curly snapped string
+					var pts := PackedVector2Array()
+					for i in 8:
+						pts.append(Vector2(i * 1.2 - 4.0, sin(i * 1.6) * 1.5))
+					draw_polyline(pts, Color(part.c, fade), 0.6)
+				else:
+					var w: float = part.w
+					draw_rect(Rect2(-w / 2.0 - 0.5, -1.2, w + 1.0, 2.4), Color(INK, fade))
+					draw_rect(Rect2(-w / 2.0, -0.7, w, 1.4), Color(part.c, fade))
+			draw_set_transform(Vector2.ZERO)
 
 
 func _draw_lightning(k: float) -> void:
@@ -449,6 +513,28 @@ func _draw_snap(k: float) -> void:
 	centre = _clear_of_faces(centre, "OOF!" if front else "THWAP!", maxf(scale_k, 0.6))
 	_word_bubble(centre, "OOF!" if front else "THWAP!", Color("ff5a5f" if front else "ffd23f"), scale_k, fade,
 			-0.12 * signf(direction.x if direction.x != 0.0 else 1.0))
+
+
+## A music note: one (♪) or two joined (♫), inked, at `at` (its head), tilted by `tilt`.
+static func draw_note(ci: CanvasItem, at: Vector2, heads: int, col: Color, size := 1.0, tilt := 0.0) -> void:
+	ci.draw_set_transform(at, tilt, Vector2.ONE * size)
+	var ink := Color(INK, col.a)
+	var xs := [0.0] if heads == 1 else [0.0, 4.5]
+	for x: float in xs:
+		ci.draw_set_transform(at + Vector2(x, 0).rotated(tilt) * size, tilt - 0.35, Vector2(1.35, 1.0) * size)
+		ci.draw_circle(Vector2.ZERO, 2.0, ink)
+		ci.draw_circle(Vector2.ZERO, 1.3, col)
+	ci.draw_set_transform(at, tilt, Vector2.ONE * size)
+	for x: float in xs:
+		ci.draw_line(Vector2(x + 1.6, -0.5), Vector2(x + 1.6, -8.0), ink, 1.6)
+		ci.draw_line(Vector2(x + 1.6, -0.5), Vector2(x + 1.6, -7.5), col, 0.7)
+	if heads == 1:   # the flag
+		ci.draw_polyline(PackedVector2Array([Vector2(1.6, -8), Vector2(4.2, -5.8), Vector2(3.6, -3.6)]), ink, 1.6)
+		ci.draw_polyline(PackedVector2Array([Vector2(1.6, -8), Vector2(4.2, -5.8), Vector2(3.6, -3.6)]), col, 0.7)
+	else:   # the beam
+		ci.draw_line(Vector2(1.6, -8), Vector2(6.1, -8), ink, 2.4)
+		ci.draw_line(Vector2(1.6, -8), Vector2(6.1, -8), col, 1.1)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 static func draw_star(ci: CanvasItem, at: Vector2, r: float, col: Color, outline := false) -> void:

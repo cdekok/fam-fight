@@ -721,6 +721,11 @@ func _update_face() -> void:
 		for eye in _eyes:
 			var a: float = _t * 14.0 * eye.side
 			(eye.pupil as Node3D).position = eye.pupil_at + Vector3(0, sin(a), cos(a)) * 0.45
+	if face == "twang" and not _cat:   # teeth chattering
+		var chatter := fmod(_t, 0.09) < 0.045
+		(_mouth.grit as Node3D).visible = chatter
+		(_mouth.open as Node3D).visible = not chatter
+		(_mouth.teeth as Node3D).visible = not chatter
 	if face == _face:
 		return
 	_face = face
@@ -730,9 +735,10 @@ func _update_face() -> void:
 		_set_brow(brow, face)
 	_set_mouth(face)
 	if _sweat:
-		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince", "nutshot"]
+		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince", "nutshot", "twang"]
 	for ear in _ears:   # the cat pins her ears back
-		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry", "nutshot"]
+		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry", "nutshot",
+				"twang"]
 		(ear.node as Node3D).rotation = Vector3(-0.9 * ear.side, 0, 1.0) if flat else Vector3.ZERO
 
 
@@ -765,7 +771,7 @@ func _set_eye(eye: Dictionary, face: String) -> void:
 		"shout", "angry":
 			white.scale = eye.white_scale * Vector3(1, 0.72, 1)
 			pupil.scale = eye.pupil_scale * Vector3(1, 0.8, 1)
-		"launch", "sting_back":
+		"launch", "sting_back", "twang":
 			white.scale = eye.white_scale * 1.3
 			pupil.scale = eye.pupil_scale * (1.25 if _cat and face == "launch" else 0.45)
 		"nutshot":   # bulging out, tiny pupils crossed toward the nose
@@ -811,7 +817,7 @@ func _set_brow(brow: Dictionary, face: String) -> void:
 			lift = -0.3
 		"hurt", "sting_front", "wince", "ko":
 			tilt = -0.35
-		"launch", "sting_back":
+		"launch", "sting_back", "twang":
 			lift = 0.7
 			tilt = -0.15
 		"nutshot":
@@ -847,7 +853,7 @@ func _set_mouth(face: String) -> void:
 			if face == "angry":
 				open.visible = false
 				grit.visible = true
-		"shout", "angry", "hurt", "launch", "sting_back" when _cat:
+		"shout", "angry", "hurt", "launch", "sting_back", "twang" when _cat:
 			open.visible = true
 			tongue.visible = true
 			hole.scale = Vector3(0.45, 1.4, 1.3)
@@ -859,6 +865,10 @@ func _set_mouth(face: String) -> void:
 			open.visible = true
 			tongue.visible = true
 			hole.scale = Vector3(0.45, 1.9, 1.25)
+		"twang":   # clenched, chattering teeth (see _update_face)
+			open.visible = true
+			teeth.visible = true
+			hole.scale = Vector3(0.45, 0.9, 1.6)
 		"nutshot":   # a tiny, tall "o" (the squeal)
 			open.visible = true
 			hole.scale = Vector3(0.45, 1.25, 0.6) * Vector3(1, k, k)

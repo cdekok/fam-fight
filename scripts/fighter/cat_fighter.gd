@@ -206,6 +206,8 @@ func _apply_balance() -> void:
 		tilt = facing * 0.35 * (1.0 - _sting_k()) if not _sting_front else -facing * 0.2
 		gain = 0.35
 	_drive(torso, tilt, 18.0, gain)
+	if _strum_time > 0.0 and alive:
+		_drive(torso, _strum_sway(), 45.0, 0.85)
 
 
 ## Pose angles as in Fighter: 0 = hanging straight down, positive = toward the facing direction.
@@ -330,6 +332,11 @@ func _apply_pose(delta: float) -> void:
 
 	if _sting_time > 0.0 and alive:
 		_apply_cat_sting(base)
+	if _strum_time > 0.0 and alive:
+		# All four legs locked straight and the tail sticking straight up, bristling.
+		_apply_strum_pose(base)
+		_drive(parts["Tail1"], base, 40.0, 0.8)
+		_drive(parts["Tail2"], base, 40.0, 0.8)
 
 
 ## After a towel snap all four legs scrabble at the air, cartoon style, and the head flies back (butt)

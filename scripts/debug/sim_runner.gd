@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> bool:
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
 	var args := OS.get_cmdline_user_args()
-	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf"]:
+	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf", "guitar"]:
 		if scenario in args:
 			_combat_scenario(scenario)
 			return _t > 5.0
@@ -133,7 +133,7 @@ func _combat_scenario(scenario: String) -> void:
 	_arena.spawn_weapons = false
 	if scenario not in ["kick", "punch"] and not _spawned and _t > 0.5:
 		_spawned = true
-		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel", "nerf": "nerf_gun"}
+		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel", "nerf": "nerf_gun", "guitar": "guitar"}
 		_arena.spawn_weapon(load("res://scripts/weapons/%s.gd" % types[scenario]), Vector2(-105, 85))
 	var walk_until := 1.5 if scenario in ["slipper", "nerf"] else 2.9
 	_hold("p1_pickup", _t > 1.0 and _t < 1.05)
