@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a scene and saves screenshots, to check the art without playing. Run (not headless) with:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- <scene> <out_prefix> [seconds] [mode]
-## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard) for the stage. Saves <out_prefix>.png after `seconds`.
+## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.

@@ -605,7 +605,7 @@ func _physics_process(delta: float) -> void:
 	# Flinching fighters stay on their feet, so brake them like friction would.
 	if alive and grounded and stun_time > 0.0 and _stun_floor > 0.0:
 		var velocity := torso.linear_velocity
-		velocity.x = move_toward(velocity.x, 0.0, stats.ground_accel * 0.6 * delta)
+		velocity.x = move_toward(velocity.x, floor_speed(), stats.ground_accel * 0.6 * delta)
 		torso.linear_velocity = velocity
 
 	# Releasing jump early cuts the jump short.
@@ -821,20 +821,30 @@ func _apply_balance() -> void:
 
 func _move(move: float, delta: float) -> void:
 	var accel := stats.ground_accel if grounded else stats.air_accel
-	var target := move * stats.move_speed
+	var drift := floor_speed()
+	var target := move * stats.move_speed + drift
 	if grounded and move != 0.0:
 		# Stop at arm's length, starting to brake early enough to not slide into them.
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
 		if _someone_within_reach(signf(move), PERSONAL_SPACE + braking):
-			target = 0.0
+			target = drift
 	var velocity := torso.linear_velocity
+	var own := velocity.x - drift
 	_skid_timer -= delta
-	if grounded and move != 0.0 and signf(move) != signf(velocity.x) and absf(velocity.x) > 90.0 \
+	if grounded and move != 0.0 and signf(move) != signf(own) and absf(own) > 90.0 \
 			and _skid_timer <= 0.0:
 		_skid_timer = 0.07
 		Vfx.dust(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), 2, 0.5)
 	velocity.x = move_toward(velocity.x, target, accel * delta)
 	torso.linear_velocity = velocity
+
+
+## How fast the floor you're standing on moves sideways: a conveyor belt (a level body with a "conveyor" meta,
+## in px/s) carries you along with it.
+func floor_speed() -> float:
+	if grounded and is_instance_valid(ground_body) and ground_body.has_meta("conveyor"):
+		return float(ground_body.get_meta("conveyor"))
+	return 0.0
 
 
 ## True if a standing opponent is within arm's length in the given direction.

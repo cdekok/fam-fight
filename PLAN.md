@@ -234,6 +234,7 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 |---|---|---|
 | 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
 | 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you if you're knocked or jump into it — walking past is safe (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
+| 2b | **Restaurant Mizo** ✅ first pass | The family's sushi place (an old white Dutch house), as a dollhouse cut-away. Outside: brick pavers, the facade's window awning, a street lamp with blue road signs, the oval Mizo sign on its iron bracket and the roof gutter, with the canal off the left end. Inside: oak tables, woven pendant lamps that swing when you barge through them, the Mizo logo over the bar. The **sushi belt** on the bar carries anyone standing on it (and ragdolls, weapons, plates) toward the kitchen at 70 px/s. The **flambé wok**: every 7–11 s the chef tosses it (1.4 s of glow, sizzle and licking flames), then a pillar of fire roars up to the hood for 0.7 s: 10 damage, scorched, launched up and back toward the dining room (never over the kitchen wall). It reaches the bottle shelf above too |
 | 3 | **Rooftops** | Sloped roofs you slide on, a chimney, and gusts of wind that push everyone sideways |
 | 4 | **Garage** | Swinging lights, a moving garage door and a car lift platform that rises and falls |
 | 5 | **Kitchen (tiny mode)** | Everyone is tiny on a giant counter: a toaster that launches you, a hot stove and a sink |
@@ -241,8 +242,11 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 **Level framework ✅:** every stage is a `Level` (`scripts/levels/level.gd`): its scenery, platforms (`add_platform`,
 `add_deck`), spawns, kill rect, camera bounds, weapon drop range, gimmicks (in its own `_physics_process`) and how it
 lights the fighters (`light_dir`, `rim_color`, `ambient`, fed to the sprite shader). `Game.LEVELS` lists them; the
-character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Random); `Game.level_id`.
-Stages: `suburb_street.gd`, `backyard_bbq.gd`. Debug: add `--level backyard` to the screenshot / sim commands.
+character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Restaurant Mizo / Random); `Game.level_id`.
+Stages: `suburb_street.gd`, `backyard_bbq.gd`, `restaurant_mizo.gd`. Debug: add `--level backyard` (or `mizo`) to the screenshot / sim commands;
+`sim_runner.gd -- mizo --level mizo` checks the belt and the flambé.
+A floor body with a `"conveyor"` meta (px/s) carries the fighters standing on it (`Fighter.floor_speed()`); give it a matching
+`constant_linear_velocity` so ragdolls and weapons ride it too.
 
 Each level also has **destructible props** (fences, crates) and **physics props** (bins, balls) to make the chaos more emergent.
 
@@ -279,6 +283,7 @@ so it's fine on the Deck), dust, a comic word and a small screen shake.
 - Suburb Street: a crate in the middle of the bridge (the spawns meet there), a trash bin on each bank, and a picket
   fence at each outer edge of the banks (it saves you once).
 - Backyard BBQ: a crate on the lawn, a crate on the patio, and a flower pot by the pool.
+- Restaurant Mizo: a bin on the street, a plant pot each side of the front door, a fish crate in the kitchen.
 
 Debug: `godot --headless --script res://scripts/debug/sim_runner.gd -- props --level suburb` (Kai punches the bridge
 crate to bits, Chris is flung through the bin and the edge fence, then the round reset restores them, logging every

@@ -7,6 +7,8 @@ extends SceneTree
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
+## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
+## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 
 var _arena: Node
 var _t := 0.0
@@ -53,6 +55,9 @@ func _physics_process(delta: float) -> bool:
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
+	if "mizo" in args:
+		_mizo_scenario()
+		return _t > 9.5
 	if "cat" in args:
 		_cat_scenario()
 		return _t > 7.5
@@ -204,6 +209,23 @@ func _props_scenario() -> void:
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f)" % [w.weapon_name, w.global_position.x, w.global_position.y]
 		print(line)
+
+
+func _mizo_scenario() -> void:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	var x1: float = p1.torso.global_position.x
+	var x2: float = p2.torso.global_position.x
+	var on_belt: bool = p1.grounded and p1.ground_body == _arena.level._belt
+	_hold("p1_right", _t > 0.8 and not on_belt and x1 < 60.0)
+	_hold("p1_jump", _t > 0.8 and x1 > -70.0 and x1 < -30.0 and not on_belt)
+	_hold("p2_right", _t > 0.8 and x2 < 368.0)
+	_hold("p2_jump", _t > 0.8 and x2 > 300.0 and x2 < 330.0)
+	if _t >= _next_print:
+		_next_print += 0.25
+		print("t=%.2f P1 x=%.0f y=%.0f belt=%s | P2 pos=(%.0f,%.0f) hp=%.0f | wok=%d" % [_t, x1, p1.torso.global_position.y,
+				on_belt, x2, p2.torso.global_position.y, p2.hp, _arena.level._wok])
 
 
 ## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Kai hops his crate right,

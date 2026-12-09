@@ -755,6 +755,29 @@ class StagePanel extends Control:
 				for i in 9:
 					var p := r.position + Vector2(6 + i * 13, 26 + sin(i * 0.9) * 3)
 					draw_circle(p, 1.5, Color.from_hsv(fmod(i * 0.17, 1.0), 0.5, 1.0))
+			"mizo":
+				draw_rect(r, Color("8fc4ec"))
+				# The orange tiled roof, the white facade on the left and the red dining room cut open on the right.
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, 26), r.position + Vector2(r.size.x - 2, 26),
+						r.position + Vector2(r.size.x - 10, 8), r.position + Vector2(10, 8)]), Color("d4623a"))
+				draw_rect(Rect2(r.position.x + 4, r.position.y + 26, 40, 38), Color("f2f0ea"))
+				draw_rect(Rect2(r.position.x + 44, r.position.y + 26, r.size.x - 48, 38), Color("a8442c"))
+				draw_rect(Rect2(r.position.x + 94, r.position.y + 30, 30, 34), Color("e4e6e8"))
+				draw_rect(Rect2(r.position.x, r.position.y + 64, r.size.x, 8), Color("7a3e2c"))
+				draw_rect(Rect2(r.position.x + 8, r.position.y + 46, 10, 8), Color("e8a060"))
+				draw_rect(Rect2(r.position.x + 7, r.position.y + 44, 12, 2), Color("2a3550"))
+				draw_rect(Rect2(r.position.x + 26, r.position.y + 48, 6, 16), Color("3a4446"))
+				draw_circle(r.position + Vector2(32, 36), 6, Color("1a1a1e"))   # the oval Mizo sign
+				draw_rect(Rect2(r.position.x + 29, r.position.y + 35, 5, 2), Color("ee5a1c"))
+				draw_rect(Rect2(r.position.x + 56, r.position.y + 54, 34, 10), Color("1f8a8a"))   # the sushi bar
+				for i in 5:
+					draw_rect(Rect2(r.position.x + 58 + i * 7, r.position.y + 51, 4, 3), [Color("f08a4a"), Color("d83a4a"), Color("ee5a1c")][i % 3])
+				draw_line(r.position + Vector2(56, 40), r.position + Vector2(68, 30), Color("241a18"), 2.0)   # the logo
+				draw_line(r.position + Vector2(68, 30), r.position + Vector2(74, 42), Color("241a18"), 2.0)
+				draw_line(r.position + Vector2(76, 40), r.position + Vector2(92, 34), Color("241a18"), 1.0)
+				var flame := 0.5 + 0.5 * sin(_t * 4.0)
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(104, 58), r.position + Vector2(109, 36 - 6 * flame),
+						r.position + Vector2(114, 58)]), Color("ff8a3a"))
 			_:
 				draw_rect(r, Color("2a2f5a"))
 				MenuArt.sunburst(self, r.get_center(), 60, 12, _t * 0.8, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08))

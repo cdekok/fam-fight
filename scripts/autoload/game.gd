@@ -25,6 +25,8 @@ const LEVELS := [
 	 "script": preload("res://scripts/levels/suburb_street.gd")},
 	{"id": "backyard", "name": "Backyard BBQ", "blurb": "Trampoline, pool and a hot grill",
 	 "script": preload("res://scripts/levels/backyard_bbq.gd")},
+	{"id": "mizo", "name": "Restaurant Mizo", "blurb": "Sushi belt and a flambé wok",
+	 "script": preload("res://scripts/levels/restaurant_mizo.gd")},
 ]
 
 const TITLE_SCENE := "res://scenes/menus/title_screen.tscn"
