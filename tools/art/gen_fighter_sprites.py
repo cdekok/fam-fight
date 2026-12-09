@@ -1247,8 +1247,8 @@ def snowball_portrait():
 # two-part tail. Each part is a fill-only sprite (no outline) plus an "_ink" sprite: the same silhouette grown
 # by the outline width, all in ink. The game draws every ink under all the fur, so the body, legs and tail read
 # as one furry shape with one outline, instead of outlined sticks (like the code-drawn cat did).
-# Sizes follow CatFighter._silhouette() (game units x DENSITY). The snow tiger (her ultimate) is the same
-# cat with stripes and icy eyes, in its own folder.
+# Sizes follow CatFighter._silhouette() (game units x DENSITY). The snow tiger (her ultimate) has its own parts
+# below, in its own folder.
 
 AMBER = ("#ffe08a", "#f2b43a", "#b8801c")
 BLUE = ("#a8dcff", "#4aa8ff", "#2a6cc0")
@@ -1259,7 +1259,6 @@ WHISKER = raw("#c2bccc")
 FANG = raw("#ffffff")
 CAT_MOUTH = raw("#5a1e24")
 CAT_TONGUE = raw("#ff7a8a")
-STRIPE = ("stripe", 1)
 
 
 def seg(c, a, b, r, v, **kw):
@@ -1307,7 +1306,7 @@ def tufts(c, pts, level=2):
         c.dots([(x, y), (x + 1, y + 1)], (FUR, level), only=[FUR])
 
 
-def cat_torso(tiger):
+def cat_torso():
     c = Canvas(56, 36, SNOWBALL)
     # A flat capsule, a bit fuller at the chest (front, +x) and a round rump at the back.
     seg(c, (-10, 0.5), (10, 0.5), 10, (FUR, 1))
@@ -1322,15 +1321,10 @@ def cat_torso(tiger):
     c.dots([(19, 5), (18, 7)], (FUR, 0), only=[FUR])
     tufts(c, [(-14, 4), (-6, 6), (2, 5), (9, 6)])
     c.dots([(-4, -7), (-3, -7), (4, -8), (5, -8)], (FUR, 0), only=[FUR])
-    if tiger:
-        # Dark wedges down from the back, thinning toward the belly.
-        for x in (-18, -12, -6, 0, 6, 12):
-            c.poly([(x, -11), (x + 3.4, -11), (x + 3.6, -5), (x + 1.6, 1), (x + 0.6, 2), (x + 0.8, -4)], STRIPE,
-                   only=[FUR])
     return c
 
 
-def cat_head_base(tiger, flat):
+def cat_head_base(flat):
     c = Canvas(52, 44, SNOWBALL)
     # The far ear, behind and in shadow.
     far = [(-8, -5), (-14, -12), (-2, -9)] if flat else [(-8, -5), (-6, -17), (0, -9)]
@@ -1342,8 +1336,6 @@ def cat_head_base(tiger, flat):
     c.ellipse(0, 0, 10.6, 10.2, (FUR, 1))
     c.ellipse(8.0, 3.4, 5.0, 4.4, (FUR, 1))
     c.poly([(-9, -1), (-13.5, 2), (-11, 3), (-14, 5.5), (-10.5, 6.5), (-12, 8.5), (-6, 8)], (FUR, 1))
-    if tiger:   # a big fluffy ruff
-        c.poly([(-8, 2), (-16, 3), (-13, 5), (-16.5, 8), (-12, 8.5), (-13, 11), (-5, 9)], (FUR, 1))
     head = {(x, y) for (x, y) in c.coords() if c.get(x, y) == (FUR, 1)}
     c.band(head, SHADOW_DIR, 4, +1)
     c.band(head, SHADOW_DIR, 1, +1)
@@ -1351,17 +1343,10 @@ def cat_head_base(tiger, flat):
     c.dots([(-2, -8), (-1, -8), (0, -8), (-3, -7)], (FUR, 0))
     c.dots([(3, 6), (4, 7), (5, 7)], (FUR, 3), only=[FUR])          # under the chin
     c.dots([(-11, 4), (-12, 6), (-10, 7)], (FUR, 3), only=[FUR])     # cheek fluff strands
-    if tiger:
-        for x in (-4, 0.5, 4.5):   # tapering forehead stripes
-            c.poly([(x - 1.4, -11), (x + 1.4, -11), (x + 0.3, -5.5)], STRIPE, only=[FUR])
-        thick_line(c, [(-10, 1), (-5, 2)], 1.6, STRIPE, only=[FUR])
-        thick_line(c, [(-10, 4.5), (-5, 5)], 1.4, STRIPE, only=[FUR])
-        thick_line(c, [(-13, 6), (-9, 7.5)], 1.2, STRIPE, only=[FUR])
-    else:
-        # The grey patch on top of her head.
-        c.poly([(-4.5, -9.2), (0, -10.8), (4.6, -9.8), (5.8, -8), (2, -5.4), (-3.4, -6.2)], ("patch", 1), only=[FUR])
-        c.dots([(-3, -9), (-2, -10), (-1, -10)], ("patch", 0))
-        c.dots([(3, -7), (2, -6), (4, -8)], ("patch", 2))
+    # The grey patch on top of her head.
+    c.poly([(-4.5, -9.2), (0, -10.8), (4.6, -9.8), (5.8, -8), (2, -5.4), (-3.4, -6.2)], ("patch", 1), only=[FUR])
+    c.dots([(-3, -9), (-2, -10), (-1, -10)], ("patch", 0))
+    c.dots([(3, -7), (2, -6), (4, -8)], ("patch", 2))
     # The near ear, with its pink inside.
     near = [(-2, -8.6), (-11, -15), (5, -9.6)] if flat else [(-0.5, -8.8), (3.4, -19.5), (10.4, -5.6)]
     c.poly(near, (FUR, 1))
@@ -1373,8 +1358,6 @@ def cat_head_base(tiger, flat):
     c.shade(["pink"], shadow=1, light=0)
     ear = {(x, y) for (x, y) in c.coords() if _inside(near, x + 0.5, y + 0.5)}
     c.band({p for p in ear if c.get(*p) and c.get(*p)[0] == FUR}, (-0.4, 0.9), 1, +1)
-    if tiger:
-        c.dots([(round(near[1][0]), round(near[1][1]) + 1), (round(near[1][0]), round(near[1][1]) + 2)], STRIPE)
     # Nose and blush.
     c.dots([(12, 0), (13, 0), (12, 1)], ("pink", 1))
     c.dots([(13, 1)], ("pink", 2))
@@ -1452,8 +1435,8 @@ CAT_FACES = {
 }
 
 
-def cat_faces(tiger, iris):
-    bases = {flat: cat_head_base(tiger, flat) for flat in (False, True)}
+def cat_faces(iris):
+    bases = {flat: cat_head_base(flat) for flat in (False, True)}
     faces = {}
     for name, (eye, mouth, flat) in CAT_FACES.items():
         f = bases[flat].copy()
@@ -1467,19 +1450,16 @@ def cat_faces(tiger, iris):
     return faces
 
 
-def cat_leg(tiger):
+def cat_leg():
     """Front upper leg: a slim capsule, a highlight down the front."""
     c = Canvas(16, 32, SNOWBALL)
     seg(c, (0, -7), (0, 7), 4.2, (FUR, 1))
     fur_shade(c, shadow=2, deep=0)
     c.dots([(1, y) for y in range(-5, 4)], (FUR, 0), only=[FUR])
-    if tiger:
-        for y in (-3, 3):
-            thick_line(c, [(-4.5, y - 1), (1.5, y + 0.6)], 1.8, STRIPE, only=[FUR])
     return c
 
 
-def cat_thigh(tiger):
+def cat_thigh():
     """Hind upper leg: the round haunch at the top, narrowing to the hock."""
     c = Canvas(20, 34, SNOWBALL)
     c.ellipse(0, -4, 6.4, 8.4, (FUR, 1))
@@ -1487,13 +1467,10 @@ def cat_thigh(tiger):
     fur_shade(c, shadow=3, deep=1)
     c.dots([(-4, 1), (-3, 3), (-2, 4), (-1, 5)], (FUR, 3), only=[FUR])   # the curve of the haunch
     c.dots([(2, -8), (3, -7), (2, -6)], (FUR, 0), only=[FUR])
-    if tiger:
-        for y in (-6, -1, 5):
-            thick_line(c, [(-6.5, y - 1), (2, y + 0.8)], 2.0, STRIPE, only=[FUR])
     return c
 
 
-def cat_paw(tiger, length, claws=False):
+def cat_paw(length, claws=False):
     """Lower leg and paw: a slim shin ending in a round paw pointing forward, toes and a pink toe bean."""
     half = round(length + 2.4)
     c = Canvas(24, 2 * half + 12, SNOWBALL)
@@ -1505,9 +1482,6 @@ def cat_paw(tiger, length, claws=False):
     for x in (2, 5):                                                     # toes
         c.dots([(x, foot - 1), (x, foot), (x, foot + 1)], (FUR, 3), only=[FUR])
     c.dots([(-3, foot + 3), (-2, foot + 3), (-1, foot + 3)], ("pink", 1))   # a toe bean peeking out
-    if tiger:
-        for y in (-half + 3, -half + 8):
-            thick_line(c, [(-4, y - 1), (1.5, y + 0.5)], 1.6, STRIPE, only=[FUR])
     if claws:
         for dy in (-2, 0, 2):
             y = foot + dy
@@ -1518,7 +1492,7 @@ def cat_paw(tiger, length, claws=False):
     return c
 
 
-def cat_tail(tiger, tip):
+def cat_tail(tip):
     """A tail segment, base at -y and tip at +y. The tip segment tapers to a round end."""
     c = Canvas(16, 32, SNOWBALL)
     if tip:
@@ -1528,23 +1502,276 @@ def cat_tail(tiger, tip):
         seg(c, (0, -7.8), (0, 7.8), 3.8, (FUR, 1))
     fur_shade(c, shadow=2, deep=0)
     c.dots([(0, y) for y in range(-9, 8, 3)], (FUR, 0), only=[FUR])
-    if tiger:
-        for y in ((-8, -2, 4) if not tip else (-8, -2)):
-            thick_line(c, [(-4, y - 1), (4, y + 1)], 2.0, STRIPE, only=[FUR])
-        if tip:
-            c.rect(-4, 5, 5, 11, STRIPE, only=[FUR])    # a dark tip
     return c
 
 
-def cat_parts(tiger):
+def cat_parts():
     parts = {}
-    eyes = [("", ICE)] if tiger else [("", AMBER), ("_blue", BLUE)]
+    eyes = [("", AMBER), ("_blue", BLUE)]
     for suffix, iris in eyes:
-        for name, canvas in cat_faces(tiger, iris).items():
+        for name, canvas in cat_faces(iris).items():
             parts["head_" + name + suffix] = canvas
-    body = {"torso": cat_torso(tiger), "upper_arm": cat_leg(tiger), "lower_arm": cat_paw(tiger, 7.0),
-            "lower_arm_claws": cat_paw(tiger, 7.0, claws=True), "upper_leg": cat_thigh(tiger),
-            "lower_leg": cat_paw(tiger, 7.5), "tail": cat_tail(tiger, False), "tail_tip": cat_tail(tiger, True)}
+    body = {"torso": cat_torso(), "upper_arm": cat_leg(), "lower_arm": cat_paw(7.0),
+            "lower_arm_claws": cat_paw(7.0, claws=True), "upper_leg": cat_thigh(),
+            "lower_leg": cat_paw(7.5), "tail": cat_tail(False), "tail_tip": cat_tail(True)}
+    for name, canvas in body.items():
+        parts[name] = canvas
+        parts[name + "_ink"] = ink_of(canvas)
+    return parts
+
+
+# -- The snow tiger (Snowball's ultimate) ---------------------------------------------------
+# Her big cousin: the same rig as the cat, but a predator. Icy blue-white fur, bold forked navy stripes, a broad
+# head with a heavy brow and a spiky frost ruff, glowing ice eyes with slit pupils, fangs, a frosty rim light
+# along the back and ice-blue claws.
+
+TIGER = {
+    "fur": ["#ffffff", "#eef4fb", "#d3e0ee", "#adbfd6", "#8597b4"],
+    "stripe": ["#3c4766", "#232a40", "#141826"],
+    "pink": ["#d9e6f5", "#a9bcd6", "#7d90b0"],     # inside the ears, toe beans
+    "ice": ["#f0fdff", "#9fe8ff", "#45b6ee"],
+}
+T_NOSE = raw("#2a3046")
+T_NOSE_HI = raw("#5c6a8c")
+T_GLOW = raw("#e8fbff")
+T_CLAW = ("ice", 1)
+DARK = ("stripe", 1)
+DEEP = ("stripe", 2)
+
+
+def frost_rim(c, region=None):
+    """An icy rim light along the top edge of the fur."""
+    region = region or c.region([FUR])
+    for x, y in region:
+        if (x, y - 1) not in region and c.get(x, y)[0] == FUR:
+            c.set(x, y, ("ice", 0))
+
+
+def wedge(c, base, tip, w, v=DARK, **kw):
+    """A stripe tapering from width `w` at `base` to a point at `tip`."""
+    (bx, by), (tx, ty) = base, tip
+    dx, dy = tx - bx, ty - by
+    n = math.hypot(dx, dy) or 1.0
+    px, py = -dy / n * w / 2, dx / n * w / 2
+    c.poly([(bx + px, by + py), (tx, ty), (bx - px, by - py)], v, **kw)
+
+
+def tiger_torso():
+    c = Canvas(60, 44, TIGER)
+    # Broad shoulders with a hump at the front, a lean waist, a strong rump; shaggy frost fur under the belly.
+    seg(c, (-10, 0.5), (10, 0.5), 10, (FUR, 1))
+    c.ellipse(11, 0.5, 12, 11, (FUR, 1))
+    c.ellipse(8, -4.5, 9, 7.5, (FUR, 1))
+    c.ellipse(-11, 0.5, 10.6, 10.6, (FUR, 1))
+    c.poly([(-15, 8), (-12, 13), (-9, 9.5), (-5, 13.5), (-2, 10), (2, 14), (5, 10.5), (9, 14.5), (12, 10.5),
+            (16, 13), (18, 8), (0, 9)], (FUR, 1))
+    region = fur_shade(c, shadow=4, deep=2)
+    c.band(region, (0, 1), 3, +1)
+    c.band(region, (0, -1), 2, -1)
+    # A white belly and chest ruff, catching the light.
+    for x, y in region:
+        if y >= 7 and c.get(x, y)[1] > 1:
+            c.set(x, y, (FUR, 2))
+    c.dots([(20, 4), (21, 5), (19, 6), (20, 7), (18, 8), (19, 9)], (FUR, 3), only=[FUR])
+    tufts(c, [(-14, 5), (-7, 7), (1, 6), (8, 7)], level=3)
+    # Bold stripes from the spine, most of them forking into two prongs on the flank.
+    for x, length, fork in ((-19, 11, False), (-12.5, 17, True), (-5, 15, False), (2, 18, True),
+                            (9.5, 14, True), (16, 9, False)):
+        top = -13
+        wedge(c, (x, top), (x + 3.5, top + length), 5.6, only=[FUR])
+        if fork:
+            wedge(c, (x + 2.0, top + length * 0.4), (x - 2.6, top + length * 0.8), 3.4, only=[FUR])
+    # The spine is darker where the stripes meet.
+    for x, y in region:
+        if (x, y - 2) not in region and c.get(x, y)[0] == "stripe":
+            c.set(x, y, DEEP)
+    frost_rim(c, region)
+    return c
+
+
+def tiger_head_base(flat):
+    c = Canvas(56, 48, TIGER)
+    # The far ear: short, rounded, dark-backed.
+    far = [(-7, -6), (-14, -12.5), (-3, -10)] if flat else [(-7, -6), (-5.5, -15.5), (0, -9)]
+    c.poly(far, (FUR, 3))
+    thick_line(c, [far[0], far[1], far[2]], 2.0, DARK)
+    # Head, a broad muzzle, a square jaw and a heavy brow, as one shape.
+    c.ellipse(0, 0, 11.0, 10.4, (FUR, 1))
+    c.ellipse(8.6, 3.6, 5.8, 4.8, (FUR, 1))
+    c.ellipse(5.0, -4.6, 7.0, 5.0, (FUR, 1))
+    c.poly([(1, 5), (12.5, 5), (11.5, 9.6), (3.5, 10.4)], (FUR, 1))
+    # A big spiky frost ruff sweeping back from the cheeks.
+    c.poly([(-6, -5), (-13.5, -2.5), (-11.5, 0), (-16.5, 3.5), (-12.5, 5), (-15.5, 9.5), (-9.5, 9),
+            (-8, 12.5), (-3.5, 9.8), (1, 8)], (FUR, 1))
+    head = {(x, y) for (x, y) in c.coords() if c.get(x, y) == (FUR, 1)}
+    c.band(head, SHADOW_DIR, 4, +1)
+    c.band(head, SHADOW_DIR, 1, +1)
+    c.band(head, (0.55, -0.85), 2, -1)
+    # A white muzzle and chin.
+    c.ellipse(9.2, 4.6, 4.4, 3.6, (FUR, 0), only=[FUR])
+    c.ellipse(7.0, 8.4, 4.0, 2.0, (FUR, 1), only=[FUR])
+    # Ruff fur strands.
+    for a, b in (((-14, 4), (-10, 5)), ((-13, 9), (-9, 8.5))):
+        c.line(*a, *b, (FUR, 3), only=[FUR])
+    # Stripes: tapering bars on the forehead, a dark streak back from the eye, wedges across cheek and ruff.
+    for x, top, bottom in ((-6.5, -10, -4.5), (-2.8, -11, -5.5), (1.0, -10.5, -6.5)):
+        wedge(c, (x, top), (x + 0.6, bottom), 3.0, only=[FUR])
+    wedge(c, (4.5, -9.4), (6.6, -7.4), 2.0, only=[FUR])
+    wedge(c, (-6, 0), (4, -1.2), 2.6, only=[FUR])                 # the eye streak
+    wedge(c, (-13, 2.4), (-2, 3.4), 3.6, only=[FUR])
+    wedge(c, (-14, 7.0), (-4, 6.6), 3.2, only=[FUR])
+    wedge(c, (-8, 11.0), (-3, 9.4), 2.0, only=[FUR])
+    wedge(c, (-3, 9.2), (3, 7.2), 1.8, only=[FUR])                 # under the jaw
+    # A glowing frost mark between the brows.
+    c.dots([(3, -8), (2, -7), (3, -7), (4, -7), (3, -6)], ("ice", 1))
+    c.dots([(3, -7)], ("ice", 0))
+    # Whisker spots on the muzzle.
+    c.dots([(9, 3), (11, 3), (10, 5), (12, 5)], ("fur", 3), only=[FUR])
+    # The near ear: rounded, dark rim, pale inside with white tufts.
+    near = [(-3, -8.6), (-11.5, -14), (3, -10)] if flat else [(-1.5, -8.8), (1.8, -18), (8.2, -7.2)]
+    tip = near[1]
+    c.poly(near, (FUR, 1))
+    thick_line(c, [near[0], tip], 2.4, DARK)                        # the dark back of the ear
+    thick_line(c, [tip, (tip[0] * 0.7 + near[2][0] * 0.3, tip[1] * 0.7 + near[2][1] * 0.3)], 2.0, DARK)
+    m = ((near[0][0] + near[2][0]) / 2, (near[0][1] + near[2][1]) / 2)
+    inner = [(near[0][0] * 0.7 + near[2][0] * 0.3, near[0][1] * 0.7 + near[2][1] * 0.3 - 0.4),
+             (tip[0] * 0.72 + m[0] * 0.28, tip[1] * 0.72 + m[1] * 0.28),
+             (near[2][0] * 0.7 + near[0][0] * 0.3, near[2][1] * 0.7 + near[0][1] * 0.3 - 0.4)]
+    c.poly(inner, ("pink", 1))
+    c.shade(["pink"], shadow=1, light=0)
+    c.line(round(m[0]), round(m[1]) - 1, round(inner[1][0]), round(inner[1][1]) + 1, (FUR, 0))
+    # A broad dark nose.
+    c.poly([(11.5, -1.2), (15.2, -1.2), (14.6, 1.4), (13, 2.2)], T_NOSE)
+    c.dots([(12, -1), (13, -1)], T_NOSE_HI)
+    frost_rim(c)
+    return c
+
+
+def tiger_eye(c, look):
+    hi, mid, lo = raw(ICE[0]), raw(ICE[1]), raw(ICE[2])
+    if look == "open":      # a hard, glowing stare under a heavy brow
+        c.poly([(2.4, -3.8), (9.0, -2.4), (8.4, 0.8), (3.4, 0.6)], CAT_INK)
+        c.poly([(3.4, -2.8), (8.0, -1.8), (7.6, 0.0), (4.0, -0.2)], mid)
+        c.dots([(4, -2), (5, -2)], lo)
+        c.dots([(4, -1), (7, -1)], hi)
+        c.dots([(6, -2), (6, -1)], PUPIL)                              # a slit pupil
+        c.dots([(3, -2)], T_GLOW)
+        c.line(1, -5, 9, -3, CAT_INK)                                  # the brow
+        c.dots([(10, -2)], T_GLOW)                                     # a glint off the corner
+    elif look == "narrow":  # shouting: a slit of light
+        c.rect(3, -2, 9, 1, CAT_INK)
+        c.rect(4, -1, 8, 0, mid)
+        c.dots([(4, -1)], T_GLOW)
+        c.dots([(6, -1)], PUPIL)
+        c.line(1, -5, 9, -2, CAT_INK)
+        c.line(1, -4, 8, -2, CAT_INK)
+    else:
+        cat_eye(c, ICE, look)
+
+
+def tiger_mouth(c, look):
+    if look == "w":         # a hard line, one fang hanging over the lip
+        c.dots([(13, 2), (13, 3)], CAT_LINE)
+        c.dots([(8, 5), (9, 5), (10, 6), (11, 6), (12, 5), (13, 4), (14, 4)], CAT_LINE)
+        c.dots([(11, 7), (11, 8)], FANG)
+        c.dots([(12, 7), (12, 8), (11, 9), (10, 8), (10, 7)], CAT_INK)
+    elif look == "hiss":    # a roar: wide open, long upper fangs
+        c.poly([(6.5, 4), (15.4, 3.0), (14.0, 11.2), (8.0, 10.4)], CAT_MOUTH)
+        c.dots([(13, 2)], CAT_LINE)
+        c.dots([(12, 4), (13, 4), (12, 5), (13, 5), (12, 6), (12, 7)], FANG)
+        c.dots([(8, 4), (8, 5), (8, 6)], FANG)
+        c.dots([(9, 9), (9, 10), (13, 9), (13, 10)], FANG)
+        c.dots([(10, 10), (11, 10), (11, 9)], CAT_TONGUE)
+    else:
+        cat_mouth(c, look)
+
+
+def tiger_faces():
+    bases = {flat: tiger_head_base(flat) for flat in (False, True)}
+    faces = {}
+    for name, (eye, mouth, flat) in CAT_FACES.items():
+        f = bases[flat].copy()
+        tiger_eye(f, eye)
+        tiger_mouth(f, mouth)
+        f.outline()
+        for a, b in (((14, 3), (24, 0)), ((14, 5), (24, 6)), ((13, 6), (22, 9))):
+            f.line(*a, *b, WHISKER)
+        faces[name] = f
+    return faces
+
+
+def tiger_leg():
+    """Front upper leg: thick and muscled, chevron stripes."""
+    c = Canvas(18, 32, TIGER)
+    seg(c, (0, -7), (0, 7), 4.8, (FUR, 1))
+    c.ellipse(0.4, -4, 5.4, 5.0, (FUR, 1))
+    fur_shade(c, shadow=2, deep=1)
+    c.dots([(2, y) for y in range(-6, 4)], (FUR, 0), only=[FUR])
+    for y in (-5, 0.5, 6):
+        wedge(c, (-6, y - 1), (3, y + 1.2), 3.8, only=[FUR])
+    return c
+
+
+def tiger_thigh():
+    """Hind upper leg: a big haunch."""
+    c = Canvas(22, 36, TIGER)
+    c.ellipse(0, -4, 7.2, 9.0, (FUR, 1))
+    seg(c, (0, -4), (0.5, 9.5), 4.4, (FUR, 1))
+    fur_shade(c, shadow=3, deep=1)
+    c.dots([(-5, 1), (-4, 3), (-3, 4), (-2, 5)], (FUR, 3), only=[FUR])
+    for y, w in ((-8, 4.0), (-2.5, 4.4), (3, 3.8), (8, 3.0)):
+        wedge(c, (-8, y - 1.2), (3.5, y + 1.4), w, only=[FUR])
+    frost_rim(c)
+    return c
+
+
+def tiger_paw(length, claws=False):
+    """Lower leg and a big paw with dark toe beans; ice-blue claws when they are out."""
+    half = round(length + 2.4)
+    c = Canvas(28, 2 * half + 14, TIGER)
+    foot = half - 3
+    seg(c, (0, -half), (0, foot), 4.2, (FUR, 1))
+    c.ellipse(2.2, foot + 0.6, 6.2, 4.0, (FUR, 1))
+    fur_shade(c, shadow=2, deep=0)
+    c.dots([(1, y) for y in range(-half + 2, foot - 3)], (FUR, 0), only=[FUR])
+    for x in (2, 5):
+        c.dots([(x, foot - 1), (x, foot), (x, foot + 1)], (FUR, 3), only=[FUR])
+    c.dots([(-3, foot + 4), (-2, foot + 4), (-1, foot + 4), (0, foot + 4)], ("pink", 2))
+    for y in (-half + 3, -half + 8):
+        wedge(c, (-5, y - 1), (3, y + 0.8), 3.4, only=[FUR])
+    if claws:
+        for dy in (-2, 0, 2):
+            y = foot + dy
+            c.dots([(8, y - 1), (9, y - 1), (10, y), (11, y + 1), (12, y + 2), (11, y + 2), (10, y + 1), (9, y + 1),
+                    (8, y + 1)], CAT_INK)
+            c.dots([(8, y), (9, y), (10, y + 1)], T_CLAW)
+            c.dots([(11, y + 2)], T_GLOW)
+    return c
+
+
+def tiger_tail(tip):
+    """A thick ringed tail; the tip segment ends in a dark tuft."""
+    c = Canvas(18, 34, TIGER)
+    if tip:
+        seg(c, (0, -7.8), (0, 4), 4.0, (FUR, 1))
+        c.ellipse(0, 6.4, 3.6, 4.2, (FUR, 1))
+    else:
+        seg(c, (0, -7.8), (0, 7.8), 4.2, (FUR, 1))
+    fur_shade(c, shadow=2, deep=0)
+    c.dots([(1, y) for y in range(-9, 8, 3)], (FUR, 0), only=[FUR])
+    for y in ((-7, -1, 5) if not tip else (-7, -1)):
+        c.poly([(-5, y - 2), (5, y), (5, y + 2.6), (-5, y + 0.6)], DARK, only=[FUR])
+    if tip:
+        c.rect(-5, 4, 6, 12, DARK, only=[FUR])
+        c.dots([(1, 5), (1, 7), (0, 9)], ("stripe", 0), only=["stripe"])
+    return c
+
+
+def tiger_parts():
+    parts = {"head_" + name: canvas for name, canvas in tiger_faces().items()}
+    body = {"torso": tiger_torso(), "upper_arm": tiger_leg(), "lower_arm": tiger_paw(7.0),
+            "lower_arm_claws": tiger_paw(7.0, claws=True), "upper_leg": tiger_thigh(),
+            "lower_leg": tiger_paw(7.5), "tail": tiger_tail(False), "tail_tip": tiger_tail(True)}
     for name, canvas in body.items():
         parts[name] = canvas
         parts[name + "_ink"] = ink_of(canvas)
@@ -1584,13 +1811,13 @@ def philas():
 
 
 def snowball():
-    parts = cat_parts(tiger=False)
+    parts = cat_parts()
     parts["portrait"] = snowball_portrait()
     return parts
 
 
 def snowball_tiger():
-    return cat_parts(tiger=True)
+    return tiger_parts()
 
 
 def grandma():

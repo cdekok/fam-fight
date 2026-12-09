@@ -19,12 +19,20 @@ uniform float emit = 0.0;       // 1: glows, ignores the light (light-up shoes, 
 uniform float stripes = 0.0;    // > 0: tiger stripes across `stripe_axis` (in the mesh's own space), this dense
 uniform vec3 stripe_axis = vec3(1.0, 0.0, 0.0);
 uniform vec4 stripe_color : source_color = vec4(0.3, 0.3, 0.35, 1.0);
+// 0: bands across stripe_axis (legs, tail), in the mesh's own space unless part_basis is set. 1: the body, tapering stripes down from the spine. 2: the head,
+// bars down the forehead and stripes back across the cheeks. 1 and 2 work in the part's own space (part_basis
+// and part_offset place the mesh in it: x forward, y up, z toward the camera), so they run on across meshes.
+uniform int stripe_mode = 0;
+uniform float stripe_cut = 0.5;   // mode 0: higher is thinner bands
+uniform mat3 part_basis = mat3(1.0);
+uniform vec3 part_offset = vec3(0.0);
 uniform float flash = 0.0;
 uniform float grey = 0.0;
 uniform float scorch = 0.0;
 instance uniform float sick = 0.0;   // per mesh: the face turning green after a hit in the groin
 
 varying vec3 obj;
+varying vec3 part;
 
 // A hard step with its edge smoothed over one screen pixel, so the cel bands don't stair-step.
 float aastep(float edge, float x) {
@@ -34,13 +42,31 @@ float aastep(float edge, float x) {
 
 void vertex() {
 	obj = VERTEX;
+	part = part_basis * VERTEX + part_offset;
 }
 
 void fragment() {
 	vec3 base = albedo.rgb;
-	if (stripes > 0.0) {
-		float s = dot(obj, stripe_axis) * stripes + sin(dot(obj, vec3(0.9, 1.7, 1.3)) * 1.3) * 0.9;
-		base = mix(base, stripe_color.rgb, aastep(0.5, sin(s)));
+	if (stripes > 0.0 && stripe_mode == 0) {
+		float s = dot(part, stripe_axis) * stripes + sin(dot(part, vec3(0.9, 1.7, 1.3)) * 1.3) * 0.9;
+		base = mix(base, stripe_color.rgb, aastep(stripe_cut, sin(s)));
+	} else if (stripes > 0.0 && stripe_mode == 1) {
+		// Thick at the spine, thinning to a point down the flank; uneven spacing and lengths, a slight sweep back.
+		vec3 p = part;
+		float s = p.x * stripes + sin(p.y * 0.7 + p.x * 0.3) * 0.8 + sin(p.x * 0.41) * 0.7;
+		float t = mix(1.02, 0.05, smoothstep(-3.0, 5.2, p.y)) + 0.2 * sin(p.x * 1.7 + 1.0);
+		base = mix(base, stripe_color.rgb, aastep(t, sin(s)));
+	} else if (stripes > 0.0 && stripe_mode == 2) {
+		vec3 p = part;
+		// Bars hanging down the forehead, tapering toward the brow.
+		float fs = p.z * stripes * 1.5 + 1.57;
+		float ft = mix(1.05, -0.3, smoothstep(1.5, 5.0, p.y));
+		float fore = aastep(ft, sin(fs)) * step(1.6, p.y);
+		// Stripes sweeping back across the cheeks and the ruff, thick at the back, pointed toward the eyes.
+		float cs = p.y * stripes * 1.6 - p.x * 0.45;
+		float ct = mix(-0.4, 1.05, smoothstep(-5.0, 2.0, p.x));
+		float cheek = aastep(ct, sin(cs)) * step(p.y, 1.2) * step(1.2, abs(p.z));
+		base = mix(base, stripe_color.rgb, max(fore, cheek));
 	}
 	vec3 n = normalize(NORMAL);
 	vec3 l = normalize((VIEW_MATRIX * vec4(light_world, 0.0)).xyz);

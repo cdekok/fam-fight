@@ -460,7 +460,7 @@ code-drawn look back). Snowball is pixelled too, from `concept_sneewbal_kitten.j
 sprite plus a `<part>_ink.png` (the silhouette grown by the outline), and `cat_fighter.gd` puts every ink on one layer
 under all the fur, so she reads as one furry shape with one outline. Her heads come twice, `head_<face>.png` (amber
 eye, facing right) and `head_<face>_blue.png` (facing left); the front paws swap to `lower_arm_claws.png` while
-scratching. The snow tiger has its own set in `snowball_tiger/`. The `_paint_cat_*` vector art is still the fallback. The side-view head and the
+scratching. The snow tiger has its own set in `snowball_tiger/` (`tiger_parts()`: icy fur, bold forked stripes, a spiky ruff, glowing eyes, fangs, ice claws). In the 3D look (`Puppet3D._build_tiger()`) its stripes taper like a real tiger's: `toon.gdshader`'s `stripe_mode` lays them out in the part's own space, so they run on across the body's meshes. Check it with `puppet_sheet.gd -- out faces --tiger --close 3`. The `_paint_cat_*` vector art is still the fallback. The side-view head and the
 expressions are shared (`skull()`, `make_faces()`); each fighter adds their own hair, brows, eye colour and lips. `scripts/fighter/fighter_sprite.gdshader` anti-aliases the texel edges, so the freely rotating
 limbs and the zooming camera stay crisp without jaggies or shimmer. It also does the hit flash and the KO grey.
 After changing the generator: `python3 tools/art/gen_fighter_sprites.py`, then `godot --headless --path . --import`.

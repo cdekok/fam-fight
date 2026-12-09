@@ -12,7 +12,9 @@ const BODY_SCALE := 1.7
 ## The tiger's stats (everything else stays Snowball's).
 const TIGER := {"move_speed": 215.0, "ground_accel": 2000.0, "air_accel": 1000.0, "jump_speed": 450.0,
 		"max_jumps": 2, "punch_damage": 10.0, "punch_knockback": 430.0, "weight": 1.4}
-const STRIPES := Color("2a2833")
+const FUR := Color("eef4fb")        # icy white
+const STRIPES := Color("1e2438")    # deep navy
+const INNER_EAR := Color("a9bcd6")
 const TIGER_SPRITES := "res://assets/sprites/fighters/snowball_tiger"
 const ICE := Color("8fd8ff")
 const WARN_TIME := 2.0     # the timer flashes for the last seconds
@@ -42,19 +44,7 @@ func _on_begin() -> void:
 	_snowball_stats = fighter.stats
 	_snowball_hp = fighter.hp
 	_snowball_scale = fighter.stats.body_scale
-	var tiger: FighterStats = fighter.stats.duplicate()
-	for key: String in TIGER:
-		tiger.set(key, TIGER[key])
-	tiger.max_hp = TIGER_HP
-	tiger.body_scale = BODY_SCALE
-	tiger.fur_pattern = "tiger"
-	if tiger.sprite_dir != "":
-		tiger.sprite_dir = TIGER_SPRITES
-	tiger.hair_color = STRIPES
-	tiger.eye_color = ICE
-	tiger.shoe_accent = ICE      # her other eye
-	tiger.vfx_color = ICE
-	fighter.stats = tiger
+	fighter.stats = tiger_stats(fighter.stats)
 	fighter.hp = TIGER_HP
 	fighter.rebuild_body(BODY_SCALE)
 	fighter.health_changed.emit(fighter)
@@ -75,6 +65,25 @@ func _active(delta: float, _move: float, _vertical: float) -> bool:
 		_frost_t = 0.08
 		Vfx.sparks(arena(), fighter._feet(), Color("e8f6ff"), 2, 60.0, Vector2.UP)
 	return _broken or t >= DURATION
+
+
+## Snowball's stats turned into the tiger's (also used by the model sheet, scripts/debug/puppet_sheet.gd).
+static func tiger_stats(snowball: FighterStats) -> FighterStats:
+	var tiger: FighterStats = snowball.duplicate()
+	for key: String in TIGER:
+		tiger.set(key, TIGER[key])
+	tiger.max_hp = TIGER_HP
+	tiger.body_scale = BODY_SCALE
+	tiger.fur_pattern = "tiger"
+	if tiger.sprite_dir != "":
+		tiger.sprite_dir = TIGER_SPRITES
+	tiger.skin_color = FUR
+	tiger.hair_color = STRIPES
+	tiger.top_accent = INNER_EAR
+	tiger.eye_color = ICE
+	tiger.shoe_accent = ICE      # her other eye
+	tiger.vfx_color = ICE
+	return tiger
 
 
 ## The tiger HP is gone: the tiger breaks instead of Snowball being knocked out.

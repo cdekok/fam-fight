@@ -100,7 +100,9 @@ func _ready() -> void:
 	_camera.far = 400.0
 	_camera.position = Vector3(0, 0, 200)
 	_viewport.add_child(_camera)
-	if _cat:
+	if _cat and fighter.stats.fur_pattern == "tiger":
+		_build_tiger()
+	elif _cat:
 		_build_cat()
 	else:
 		_build_human()
@@ -202,7 +204,8 @@ func _update_tints() -> void:
 # --- Materials and shapes -----------------------------------------------------------
 
 ## A toon material in `col` (cached per look). Options: back (the far-side shade), gloss, emit, stripes
-## (density) with stripe_axis, outline (default true) and ink (the outline's width, in texels-ish; default 2).
+## (density) with stripe_axis, or with stripe_mode and part (the mesh's transform in its part), outline (default
+## true) and ink (the outline's width, in texels-ish; default 2).
 func _mat(col: Color, opts := {}) -> ShaderMaterial:
 	var key := str(col) + str(opts)
 	if _mat_cache.has(key):
@@ -223,6 +226,12 @@ func _mat(col: Color, opts := {}) -> ShaderMaterial:
 		m.set_shader_parameter("stripes", opts["stripes"])
 		m.set_shader_parameter("stripe_axis", opts.get("stripe_axis", Vector3.RIGHT))
 		m.set_shader_parameter("stripe_color", fighter.stats.hair_color)
+		if opts.has("part"):   # stripes laid out in the part's space (see toon.gdshader's stripe_mode)
+			var at: Transform3D = opts["part"]
+			m.set_shader_parameter("stripe_mode", opts.get("stripe_mode", 0))
+			m.set_shader_parameter("stripe_cut", opts.get("stripe_cut", 0.5))
+			m.set_shader_parameter("part_basis", at.basis)
+			m.set_shader_parameter("part_offset", at.origin)
 	if opts.get("outline", true):
 		m.set_shader_parameter("ink_edge", opts.get("ink", 2.0))
 		m.set_shader_parameter("ink_scale", INK_UNITS * _density)
@@ -734,7 +743,6 @@ func _fur(back := false, stripe_axis := Vector3.ZERO, density := 0.9) -> ShaderM
 
 func _build_cat() -> void:
 	var st := fighter.stats
-	var tiger := st.fur_pattern == "tiger"
 	# The body: lying flat along x, fuller at the chest and the rump.
 	var body := _part("Torso")
 	var fur := _fur(false, Vector3.RIGHT, 0.95)
@@ -753,8 +761,7 @@ func _build_cat() -> void:
 	_ball(head, Vector3(6.5, -0.6, 0), Vector3(0.6, 0.55, 0.8), _mat(st.top_accent.darkened(0.1)))   # nose
 	for z in [-3.3, 3.3]:
 		_ball(head, Vector3(-3.4, -2.4, z), Vector3(2.6, 2.0, 2.1), _fur())         # cheek fluff
-	if not tiger:
-		_ball(head, Vector3(-0.4, 4.5, 0), Vector3(2.6, 1.1, 2.4), _mat(st.hair_color))   # the grey patch
+	_ball(head, Vector3(-0.4, 4.5, 0), Vector3(2.6, 1.1, 2.4), _mat(st.hair_color))   # the grey patch
 	var pink := _mat(st.top_accent, {"outline": false})
 	for side in [-1.0, 1.0]:
 		var ear := Node3D.new()
@@ -792,6 +799,106 @@ func _build_cat() -> void:
 		_pill(_part("Tail%d" % (i + 1)), Vector3.ZERO, 1.8 - 0.15 * i, 10.0, _fur(false, Vector3.UP, 1.6))
 
 
+# --- The snow tiger (Snowball's ultimate) -----------------------------------------------------------
+# Same rig as the cat, but a predator: a long muscled body with a shoulder hump and shaggy belly fur, a broad
+# head with a heavy brow, a white muzzle and a spiky cheek ruff, short round dark-tipped ears, glowing ice eyes
+# under a scowl, fangs over the lip, a frost mark on the forehead and ice claws. Stripes taper like a real
+# tiger's (toon.gdshader stripe_mode 1 and 2).
+
+## A fur mesh striped in its part's space: re-materials `mi` once it is placed. Mode 0 bands run along y.
+func _tiger_fur(mi: MeshInstance3D, mode: int, density: float, back := false) -> MeshInstance3D:
+	mi.material_override = _mat(fighter.stats.skin_color, {"stripes": density, "stripe_mode": mode, "part": mi.transform,
+			"stripe_axis": Vector3.UP, "stripe_cut": 0.25 if mode == 0 else 0.5, "back": back})
+	return mi
+
+
+func _build_tiger() -> void:
+	var st := fighter.stats
+	var fur := _mat(st.skin_color)
+	var white := _mat(Color("fbfdff"))
+	var dark := _mat(st.hair_color)
+	var ice := _mat(st.eye_color, {"emit": 0.85, "ink": 1.0})
+
+	var body := _part("Torso")
+	_tiger_fur(_pill(body, Vector3(0.4, 0, 0), 5.0, 19.5, fur, Vector3(0, 0, PI / 2), 0.95), 1, 1.15)
+	_tiger_fur(_ball(body, Vector3(6.2, 0.7, 0), Vector3(4.8, 5.1, 4.6), fur), 1, 1.15)    # shoulders
+	_hips = _tiger_fur(_ball(body, Vector3(-6.0, 0.6, 0), Vector3(5.4, 5.2, 4.8), fur), 1, 1.15)
+	_hips_scale = _hips.scale
+	_ball(body, Vector3(8.6, -2.6, 0), Vector3(2.5, 3.0, 3.4), white)               # chest ruff
+	for x in [-6.0, -2.5, 1.0, 4.5]:                                                  # shaggy belly fur
+		for z in [-2.6, 2.6]:
+			_spike(body, Vector3(x, -3.6, z), Vector3(-0.25, -1.0, 0.35 * signf(z)), 1.3, 2.6, white)
+	_build_welt(body, Vector3(-9.8, 0.8, 0), 0.9)
+
+	var head := _part("Head")
+	var skull := Vector3.ZERO
+	var radii := Vector3(5.4, 5.0, 5.6)
+	_tiger_fur(_ball(head, skull, radii, fur), 2, 1.0)
+	_tiger_fur(_ball(head, Vector3(1.6, 2.5, 0), Vector3(3.6, 1.9, 4.6), fur), 2, 1.0)   # the heavy brow
+	var snout := Vector3(4.3, -1.9, 0)
+	var snout_r := Vector3(3.0, 2.4, 3.1)
+	_ball(head, snout, snout_r, fur)
+	for z in [-1.3, 1.3]:
+		_ball(head, Vector3(5.5, -2.2, z), Vector3(1.7, 1.4, 1.5), white)             # muzzle pads
+	_ball(head, Vector3(3.4, -3.9, 0), Vector3(2.2, 1.3, 2.2), white)                # chin
+	_ball(head, Vector3(7.0, -0.8, 0), Vector3(0.85, 0.75, 1.3), _mat(Color("2a3046"), {"gloss": 0.5}))   # nose
+	for side in [-1.0, 1.0]:   # the cheek ruff: a fluffy base and spikes sweeping back and down
+		var cheek := Vector3(-3.0, -2.0, 3.6 * side)
+		_tiger_fur(_ball(head, cheek, Vector3(3.0, 2.7, 2.4), fur), 2, 1.0)
+		for dir: Vector3 in [Vector3(-1.0, 0.1, 0.4), Vector3(-0.8, -0.6, 0.4), Vector3(-0.2, -1.0, 0.4)]:
+			_spike(head, cheek + Vector3(-1.2, -0.4, 0.6 * side), Vector3(dir.x, dir.y, dir.z * side), 1.5, 3.4, fur)
+	var inner := _mat(st.top_accent, {"outline": false})
+	for side in [-1.0, 1.0]:   # short, round ears with dark tips
+		var ear := Node3D.new()
+		ear.position = Vector3(-0.6, 3.6, 3.1 * side)
+		head.add_child(ear)
+		_ball(ear, Vector3(0, 1.2, 0), Vector3(1.9, 1.8, 0.9), fur, Vector3(0, 0, 0.3))
+		_ball(ear, Vector3(-0.4, 2.2, 0), Vector3(1.6, 0.9, 1.0), dark, Vector3(0, 0, 0.3))
+		_ball(ear, Vector3(0.75, 0.9, 0.3 * side), Vector3(0.75, 0.95, 0.55), inner, Vector3(0, 0, 0.3))
+		_ears.append({"node": ear, "side": side})
+	var whisker := _mat(Color("f4f8ff"), {"outline": false})
+	for side in [-1.0, 1.0]:
+		for tilt in [0.18, 0.0, -0.18]:
+			var dir := Vector3(0.7, tilt, 0.7 * side).normalized()
+			_add(head, _mesh("cylinder", 0.07, 3.8), whisker, Vector3(5.6, -2.0 + tilt * 4.0, 2.2 * side) + dir * 1.9,
+					Basis(Quaternion(Vector3.UP, dir)))
+	_build_eyes(head, skull, radii, 30.0, 12.0, true)
+	for eye in _eyes:   # narrower eyes, hooded by a permanent scowl
+		eye.white_scale *= Vector3(1.0, 0.8, 0.95)
+		eye.pupil_scale *= Vector3(1.0, 0.85, 0.8)
+		var b := _ball(eye.node, Vector3(0.45, 1.3, 0), Vector3(0.5, 0.6, 2.0), dark)
+		_brows.append({"mesh": b, "side": eye.side, "tilt": 0.35, "y": 1.3})
+	# A glowing frost mark on the brow: a little diamond.
+	var mark := _on_surface(head, Vector3(1.6, 2.5, 0), Vector3(3.6, 1.9, 4.6), 0.0, 50.0)
+	_spike(mark, Vector3.ZERO, Vector3.UP, 0.55, 1.3, ice)
+	_spike(mark, Vector3.ZERO, Vector3.DOWN, 0.55, 0.9, ice)
+	_build_mouth(head, snout, snout_r, -35.0, true)
+	for z in [-0.9, 0.9]:   # fangs hanging over the lip
+		_spike(head, Vector3(5.6, -3.2, z), Vector3(0.15, -1.0, 0), 0.38, 1.5, white)
+	_sweat = _ball(head, Vector3(-2.0, 5.0, 3.0), Vector3(0.7, 1.0, 0.5), _mat(SWEAT, {"emit": 0.4}))
+	_sweat.visible = false
+
+	var claw := _mat(st.eye_color, {"emit": 0.6, "ink": 1.0})
+	for side: String in ["L", "R"]:
+		var back := side == "L"
+		var fur_side := _mat(st.skin_color, {"back": back})
+		_tiger_fur(_pill(_part("UpperArm" + side), Vector3(0, 0.2, 0), 2.5, 9.5, fur_side), 0, 1.3, back)
+		var paw := _part("LowerArm" + side)
+		_tiger_fur(_pill(paw, Vector3(0, 0.6, 0), 2.2, 8.2, fur_side), 0, 1.3, back)
+		_ball(paw, Vector3(1.1, -3.9, 0), Vector3(2.9, 1.7, 2.5), _mat(st.skin_color, {"back": back}))
+		for z in [-1.2, 0.0, 1.2]:
+			_claws.append(_spike(paw, Vector3(3.4, -4.1, z), Vector3(1.0, -0.5, 0), 0.45, 2.6, claw))
+		_tiger_fur(_ball(_part("UpperLeg" + side), Vector3(0, 0.3, 0), Vector3(3.9, 6.0, 3.5), fur_side), 0, 1.1, back)
+		var hind := _part("LowerLeg" + side)
+		_tiger_fur(_pill(hind, Vector3(0, 0.6, 0), 2.2, 8.7, fur_side), 0, 1.3, back)
+		_ball(hind, Vector3(1.1, -4.2, 0), Vector3(2.9, 1.7, 2.5), _mat(st.skin_color, {"back": back}))
+	for i in 2:
+		var tail := _part("Tail%d" % (i + 1))
+		_tiger_fur(_pill(tail, Vector3.ZERO, 2.1 - 0.2 * i, 10.5, fur), 0, 1.4)
+		if i == 1:   # a dark tuft at the tip
+			_ball(tail, Vector3(0, -4.6, 0), Vector3(2.0, 2.4, 2.0), dark)
+
+
 ## Her eyes are odd: amber is her right eye, blue her left. The one nearer the camera is the one the 2D art shows.
 func _color_cat_eyes() -> void:
 	if not _cat:
@@ -800,7 +907,8 @@ func _color_cat_eyes() -> void:
 	for eye in _eyes:
 		var near: bool = eye.side > 0.0
 		var amber := near == (fighter.facing > 0)
-		(eye.white as MeshInstance3D).material_override = _mat(st.eye_color if amber else st.shoe_accent)
+		var glow := {"emit": 0.7} if st.fur_pattern == "tiger" else {}
+		(eye.white as MeshInstance3D).material_override = _mat(st.eye_color if amber else st.shoe_accent, glow)
 
 
 # --- Faces ------------------------------------------------------------------------
@@ -899,11 +1007,11 @@ func _set_eye(eye: Dictionary, face: String) -> void:
 func _set_brow(brow: Dictionary, face: String) -> void:
 	var mesh: MeshInstance3D = brow.mesh
 	var s: float = brow.side
-	var tilt := 0.0      # + : the inner end (toward the nose) goes down
+	var tilt: float = brow.get("tilt", 0.0)   # + : the inner end (toward the nose) goes down
 	var lift := 0.0
 	match face:
 		"shout", "angry":
-			tilt = 0.45
+			tilt = maxf(tilt, 0.45)
 			lift = -0.3
 		"hurt", "sting_front", "wince", "ko":
 			tilt = -0.35
@@ -913,7 +1021,7 @@ func _set_brow(brow: Dictionary, face: String) -> void:
 		"nutshot":
 			lift = 1.2
 			tilt = -0.5
-	mesh.position = Vector3(0.3, 2.1 + lift, 0)
+	mesh.position = Vector3(0.3, brow.get("y", 2.1) + lift, 0)
 	# The brow lies along the eye's z; its inner end is toward -z on the near eye and +z on the far one.
 	mesh.rotation = Vector3(-tilt * s, 0, 0)
 
