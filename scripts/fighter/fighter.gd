@@ -193,6 +193,7 @@ var _dizzy: Node2D
 var _step_index := 0
 var _skid_timer := 0.0
 var _voice_cooldown := 0.0
+var _passing_platforms := false   # standing: the body ignores one-way platforms (see _pass_platforms)
 var _s := 1.0                     # stats.body_scale: every body measurement is multiplied by it
 var _hs := 1.0                    # stats.head_scale
 var _ride_height := RIDE_HEIGHT
@@ -264,6 +265,7 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 	parts = {}
 	_hitboxes = {}
 	_rids = []
+	_passing_platforms = false
 	_trails = {}
 	_visuals = []
 	_total_mass = 0.0
@@ -773,6 +775,13 @@ func _check_ground() -> void:
 	var query := PhysicsRayQueryParameters2D.create(
 			from, from + Vector2(0, _ride_height + GROUND_SNAP), WORLD_LAYER, _rids)
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	# Walking along the floor past a one-way platform at hip height (a table), the torso bobs across its top:
+	# don't hop up onto it, look past it to the floor. Jump to get onto it (in the air it still catches you).
+	if hit and _was_grounded and hit.collider != ground_body and hit.position.y - from.y < _ride_height * 0.5:
+		var level: Level = get_parent().get("level") if get_parent() else null
+		if level and hit.collider in level.one_way_platforms:
+			query.exclude = _rids + [hit.collider.get_rid()]
+			hit = get_world_2d().direct_space_state.intersect_ray(query)
 	_ground_dist = (hit.position.y - from.y) if hit else -1.0
 	ground_body = hit.collider if hit else null
 	grounded = _ground_dist >= 0.0 and _jump_lock <= 0.0 and stiffness > 0.3
@@ -928,6 +937,24 @@ func _legs_touch_floor(touch: bool) -> void:
 				leg.set_collision_mask_value(1, touch)   # layer 1 = WORLD_LAYER
 
 
+## Standing up, the body also passes through one-way platforms (a table at hip height, a low sign): the spring
+## and the ground ray hold it up, and a torso or a hand brushing a platform's edge would otherwise snag on it and
+## pin the fighter there. In the air, ducking, lying down and as a ragdoll they collide again, to land on them.
+func _pass_platforms(on: bool) -> void:
+	if on == _passing_platforms:
+		return
+	_passing_platforms = on
+	var level: Level = get_parent().get("level") if get_parent() else null
+	if level == null:
+		return
+	for part: RigidBody2D in parts.values():
+		for platform in level.one_way_platforms:
+			if on:
+				part.add_collision_exception_with(platform)
+			else:
+				part.remove_collision_exception_with(platform)
+
+
 ## How much of the walk cycle shows: 0 standing still, 1 (a bit more when quick) at walking speed.
 func _gait_amount() -> float:
 	if not grounded:
@@ -940,7 +967,9 @@ func _gait_amount() -> float:
 func _apply_pose(delta: float) -> void:
 	var speed := absf(torso.linear_velocity.x)
 	var amount := _gait_amount()
-	_legs_touch_floor(not (grounded and alive and stiffness > 0.6 and posture == Posture.STAND))
+	var upright := grounded and alive and stiffness > 0.6 and posture == Posture.STAND
+	_legs_touch_floor(not upright)
+	_pass_platforms(upright)
 	if grounded and speed > 15.0:
 		# Advance the cycle by the ground covered, so the planted foot stays put instead of skating:
 		# one step (PI of phase) moves the body one stride, which is about 2 * leg * sin(hip swing).

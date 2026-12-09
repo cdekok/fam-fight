@@ -24,6 +24,8 @@ var ambient := Color.WHITE
 var arena: Node
 ## The smashable props (crates, bins, fences, pots); they come back every round.
 var props: Array[Destructible] = []
+## The one-way platforms. Standing fighters pass through them sideways (Fighter._pass_platforms).
+var one_way_platforms: Array[StaticBody2D] = []
 
 
 ## Override: build the scenery, the platforms and the gimmicks.
@@ -59,6 +61,8 @@ func add_platform(rect: Rect2, painter: Callable, z := -4, one_way := false) -> 
 	art.draw.connect(func() -> void: painter.call(art, Rect2(-rect.size / 2.0, rect.size)))
 	body.add_child(art)
 	add_child(body)
+	if one_way:
+		one_way_platforms.append(body)
 	return body
 
 

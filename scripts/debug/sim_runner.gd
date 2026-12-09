@@ -2,6 +2,9 @@ extends SceneTree
 ## Headless physics smoke test. Run with:
 ##   godot --headless --script res://scripts/debug/sim_runner.gd
 ## It loads the arena, scripts some inputs for P1 and prints fighter state.
+## Tables: `-- mizo_walk --level mizo walker=chris`: P1 walks right under/past table A, P2 walks left past table B and
+## back; neither should get stuck (the log prints x and whether they're grounded on a table). Then P2 jumps
+## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan): P1 fires their special
@@ -32,6 +35,11 @@ func _initialize() -> void:
 	if "cat" in OS.get_cmdline_user_args():
 		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
 				1: load("res://data/fighters/chris.tres")}
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("walker="):
+			var id: String = arg.trim_prefix("walker=")
+			root.get_node("Game").picks = {0: load("res://data/fighters/%s.tres" % id),
+					1: load("res://data/fighters/%s.tres" % id)}
 	_arena = load("res://scenes/levels/test_arena.tscn").instantiate()
 	root.add_child.call_deferred(_arena)
 
@@ -55,6 +63,9 @@ func _physics_process(delta: float) -> bool:
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
+	if "mizo_walk" in args:
+		_mizo_walk_scenario()
+		return _t > 8.0
 	if "mizo" in args:
 		_mizo_scenario()
 		return _t > 9.5
@@ -226,6 +237,48 @@ func _mizo_scenario() -> void:
 		_next_print += 0.25
 		print("t=%.2f P1 x=%.0f y=%.0f belt=%s | P2 pos=(%.0f,%.0f) hp=%.0f | wok=%d" % [_t, x1, p1.torso.global_position.y,
 				on_belt, x2, p2.torso.global_position.y, p2.hp, _arena.level._wok])
+
+
+## Both fighters walk past a table and back; the log flags when one stops moving while holding a direction.
+func _mizo_walk_scenario() -> void:
+	_arena.spawn_weapons = false
+	var lvl = _arena.level
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	var x1: float = p1.torso.global_position.x
+	var x2: float = p2.torso.global_position.x
+	# P1: right from the door past table A to the bar, then back. P2: left past table B to the bar, then back.
+	_hold("p1_right", _t > 0.8 and _t < 4.4 and x1 < -40.0)
+	_hold("p1_left", _t >= 4.4 and x1 > -220.0)
+	_hold("p2_right", _t >= 4.4 and _t < 6.0 and x2 < 300.0)
+	# Then P2 jumps back onto table B: it should still catch them (they end up standing on it, y about 55).
+	_hold("p2_left", (_t > 0.8 and _t < 4.4 and x2 > 185.0) or (_t >= 6.0 and x2 > 245.0))
+	_hold("p2_jump", _t >= 6.0 and _t < 6.25)
+	if _t >= _next_print:
+		_next_print += 0.2
+		var tag := func(f) -> String:
+			var g = f.ground_body
+			if not f.grounded:
+				return "air"
+			return "floor" if g and g.position.y > 120.0 else "TABLE/other"
+		print("t=%.1f P1 x=%.0f y=%.0f %s | P2 x=%.0f y=%.0f %s" % [_t, x1, p1.torso.global_position.y, tag.call(p1),
+				x2, p2.torso.global_position.y, tag.call(p2)])
+		if "touch" in OS.get_cmdline_user_args():
+			for f in [p1, p2]:
+				var hits := []
+				for part_name in f.parts:
+					var part: RigidBody2D = f.parts[part_name]
+					var cs: CollisionShape2D = part.get_child(0)
+					var q := PhysicsShapeQueryParameters2D.new()
+					q.shape = cs.shape
+					q.transform = cs.global_transform
+					q.collision_mask = 1
+					q.margin = 1.0
+					for h in part.get_world_2d().direct_space_state.intersect_shape(q):
+						if h.collider.position.y < 105.0:
+							hits.append("%s@%.0f(%.0f,%.0f)" % [part_name, h.collider.position.y, part.global_position.x, part.global_position.y])
+				if not hits.is_empty():
+					print("   ", f.fighter_id(), " touches: ", hits)
 
 
 ## P1 fires their ultimate at 1.5 s. Chris steers right while hovering, Kai hops his crate right,
