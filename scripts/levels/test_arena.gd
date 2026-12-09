@@ -254,7 +254,7 @@ func _update_weapons(delta: float) -> void:
 	_weapon_timer -= delta
 	if _weapon_timer <= 0.0:
 		_weapon_timer = randf_range(WEAPON_INTERVAL.x, WEAPON_INTERVAL.y)
-		if weapons.size() < MAX_WEAPONS:
+		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < MAX_WEAPONS:
 			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 
 

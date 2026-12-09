@@ -1,0 +1,518 @@
+class_name PadlandClassroom
+extends Level
+## Inside 't Padland, as a dollhouse cut-away. On the left the hallway: coat hooks with jackets and bags, the hat
+## shelf over them, a row of lockers and the fire extinguisher. Through the open doorway the classroom: pale
+## walls, windows onto the trees, the letter line over the digibord, kids' drawings, three groups of desks with
+## little chairs, the teacher's desk and the tall cupboard by the window.
+##   Loose TL lamps: the long ceiling lamps you can stand on. Every so often one flickers and buzzes, then a chain
+##   snaps and it swings down on the other one like a big bat: it whacks anyone in its path and dumps whoever was
+##   standing on it. A moment later the caretaker hoists it back up.
+##   Props: a fire extinguisher in the hall and another by the teacher's desk (smash one and it blasts foam the
+##   way you hit it), the lost-property box (always has a weapon in it), and school bags under the desks.
+## Past either end of the building is a ring-out.
+
+const FLOOR := Rect2(-500, 110, 1000, 70)
+const ROOM := Rect2(-496, -92, 992, 202)         # inside the building
+const HALL_WALL_X := -250.0                      # the wall between the hallway and the classroom (with a doorway)
+const HAT_SHELF := Rect2(-488, 42, 120, 5)       # over the coat hooks: one jump from the floor
+const LOCKERS := Rect2(-344, 48, 70, 62)         # solid: hop onto them
+const DESKS: Array[Rect2] = [Rect2(-208, 82, 74, 5), Rect2(-72, 82, 74, 5), Rect2(64, 82, 74, 5)]
+const TEACHER_DESK := Rect2(254, 78, 80, 32)
+const CUPBOARD := Rect2(404, 22, 76, 88)         # one jump from the teacher's desk
+const LAMPS: Array[Rect2] = [Rect2(-190, 16, 84, 4), Rect2(-16, 16, 84, 4), Rect2(158, 16, 84, 4)]
+const DIGIBORD := Rect2(96, -58, 120, 56)
+
+const LAMP_WARN := 1.3
+const LAMP_HANG := 2.4
+const LAMP_REEL := 0.7
+const LAMP_DAMAGE := 9.0
+const LAMP_KNOCK := 430.0
+const SWING_GRAVITY := 980.0
+const SWING_DAMPING := 1.6
+
+const SKY_TOP := Color("2f7fd8")
+const SKY_LOW := Color("bfe0f6")
+const WALL := Color("f2ecdc")
+const HALL := Color("e8dcc0")
+const FLOOR_COL := Color("b08a5a")
+const NAVY := Color("1f2a48")
+const BRICK := Color("a4553c")
+const INK := Color("241a18")
+const KID_COLORS := [Color("e04040"), Color("3f7fe0"), Color("3fbf5f"), Color("e8c23a"), Color("ff9ad0"), Color("8a5ac8")]
+
+enum LampState { UP, WARN, DROP, REEL }
+
+var _lamp_bodies: Array[StaticBody2D] = []
+var _lamp_state: Array[int] = []
+var _lamp_timer: Array[float] = []
+var _lamp_phi: Array[float] = []      # 0 = level, PI/2 = hanging straight down from the hinge
+var _lamp_dphi: Array[float] = []
+var _lamp_side: Array[float] = []     # +1: the hinge is the left end (the free end swings down on the right)
+var _lamp_hit: Array[Dictionary] = []
+var _next_drop := 9.0
+var _lamps_art: Node2D
+var _glow: Node2D
+var _t := 0.0
+
+
+func build() -> void:
+	spawns = [Vector2(-420, 60), Vector2(200, 40), Vector2(-120, 40), Vector2(330, 30)]
+	drop_range = Vector2(-460, 460)
+	light_dir = Vector2(0.4, -0.9)
+	rim_color = Color(0.95, 0.98, 1.0)
+	rim_strength = 0.3
+	ambient = Color(1.0, 0.98, 0.94)
+	_build_backdrop()
+	add_art(_draw_building, -8)
+	add_art(_draw_furniture_back, -6)
+	add_platform(FLOOR, _paint_floor)
+	add_platform(HAT_SHELF, _paint_hat_shelf, -4, true)
+	add_platform(LOCKERS, _paint_lockers, -4)
+	for desk in DESKS:
+		add_platform(desk, _paint_desk, -3, true)
+	add_platform(TEACHER_DESK, _paint_teacher_desk, -3)
+	add_platform(CUPBOARD, _paint_cupboard, -4)
+	var nothing := func(_ci: CanvasItem, _r: Rect2) -> void: pass
+	for i in LAMPS.size():
+		_lamp_bodies.append(add_platform(LAMPS[i], nothing, -3, true))
+		_lamp_state.append(LampState.UP)
+		_lamp_timer.append(0.0)
+		_lamp_phi.append(0.0)
+		_lamp_dphi.append(0.0)
+		_lamp_side.append(1.0)
+		_lamp_hit.append({})
+	_lamps_art = add_art(_paint_lamps, -3)
+	add_destructible(Destructible.Kind.EXTINGUISHER, Vector2(-268, FLOOR.position.y))
+	add_destructible(Destructible.Kind.LOST_BOX, Vector2(-410, FLOOR.position.y))
+	add_destructible(Destructible.Kind.SCHOOLBAG, Vector2(-122, FLOOR.position.y))
+	add_destructible(Destructible.Kind.SCHOOLBAG, Vector2(150, FLOOR.position.y))
+	add_destructible(Destructible.Kind.EXTINGUISHER, Vector2(366, FLOOR.position.y))
+	add_destructible(Destructible.Kind.BIN, Vector2(232, FLOOR.position.y))
+	_glow = add_art(_paint_glow, 14)
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow.material = add
+
+
+func reset_round() -> void:
+	super.reset_round()
+	for i in LAMPS.size():
+		_set_lamp_up(i)
+	_next_drop = randf_range(7.0, 10.0)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_lamps_art.queue_redraw()
+	_glow.queue_redraw()
+
+
+func _physics_process(delta: float) -> void:
+	_next_drop -= delta
+	if _next_drop <= 0.0:
+		_next_drop = randf_range(8.0, 12.0)
+		var idle := []
+		for i in LAMPS.size():
+			if _lamp_state[i] == LampState.UP:
+				idle.append(i)
+		if not idle.is_empty():
+			_start_warn(idle.pick_random())
+	for i in LAMPS.size():
+		_update_lamp(i, delta)
+
+
+# --- Loose TL lamps -----------------------------------------------------------------
+
+func _start_warn(i: int) -> void:
+	_lamp_state[i] = LampState.WARN
+	_lamp_timer[i] = LAMP_WARN
+	_lamp_side[i] = 1.0 if randf() < 0.5 else -1.0
+	var c := LAMPS[i].get_center()
+	Audio.play_at("zap", c, -10.0, 0.6)
+	Vfx.comic_word(self, c + Vector2(0, -16), "BZZZT!", Color("e8f4ff"), false)
+
+
+func _update_lamp(i: int, delta: float) -> void:
+	_lamp_timer[i] -= delta
+	match _lamp_state[i]:
+		LampState.WARN:
+			if randf() < delta * 6.0:
+				Audio.play_at("zap", LAMPS[i].get_center(), -16.0, randf_range(0.6, 1.2))
+			if _lamp_timer[i] <= 0.0:
+				_snap(i)
+		LampState.DROP:
+			# A rod swinging on one end: phi'' = 3g / 2L * cos(phi), damped.
+			var length := LAMPS[i].size.x
+			_lamp_dphi[i] += (1.5 * SWING_GRAVITY / length * cos(_lamp_phi[i]) - SWING_DAMPING * _lamp_dphi[i]) * delta
+			_lamp_phi[i] = clampf(_lamp_phi[i] + _lamp_dphi[i] * delta, 0.0, PI * 0.9)
+			if absf(_lamp_dphi[i]) > 2.5:
+				_lamp_sweep(i)
+			if _lamp_timer[i] <= 0.0:
+				_lamp_state[i] = LampState.REEL
+				_lamp_timer[i] = LAMP_REEL
+				Audio.play_at("fuse_tick", _hinge(i), -8.0, 0.6)
+		LampState.REEL:
+			_lamp_phi[i] = lerpf(_lamp_phi[i], 0.0, 1.0 - exp(-8.0 * delta))
+			_lamp_dphi[i] = 0.0
+			if _lamp_timer[i] <= 0.0:
+				_set_lamp_up(i)
+				Audio.play_at("clunk", LAMPS[i].get_center(), -10.0)
+
+
+func _snap(i: int) -> void:
+	_lamp_state[i] = LampState.DROP
+	_lamp_timer[i] = LAMP_HANG
+	_lamp_phi[i] = 0.0
+	_lamp_dphi[i] = 0.0
+	_lamp_hit[i].clear()
+	_set_lamp_solid(i, false)
+	var snapped := _free_end(i)
+	Audio.play_at("crack", snapped, -2.0, 1.3)
+	Audio.play_at("whoosh", snapped, -4.0, 0.8)
+	Vfx.sparks(self, snapped + Vector2(0, -6), Color("ffe08a"), 12, 220.0, Vector2.DOWN)
+	Vfx.comic_word(self, snapped + Vector2(0, -20), "KRAK!", Color("ffe08a"), true)
+
+
+func _set_lamp_up(i: int) -> void:
+	_lamp_state[i] = LampState.UP
+	_lamp_phi[i] = 0.0
+	_lamp_dphi[i] = 0.0
+	_set_lamp_solid(i, true)
+
+
+func _set_lamp_solid(i: int, solid: bool) -> void:
+	for child in _lamp_bodies[i].get_children():
+		if child is CollisionShape2D:
+			(child as CollisionShape2D).set_deferred("disabled", not solid)
+
+
+## The end that stays on its chain.
+func _hinge(i: int) -> Vector2:
+	var r := LAMPS[i]
+	return Vector2(r.position.x if _lamp_side[i] > 0.0 else r.end.x, r.get_center().y)
+
+
+func _free_end(i: int) -> Vector2:
+	return _hinge(i) + Vector2(_lamp_side[i] * cos(_lamp_phi[i]), sin(_lamp_phi[i])) * LAMPS[i].size.x
+
+
+## Anyone near the swinging tube gets batted along the way it's moving.
+func _lamp_sweep(i: int) -> void:
+	var a := _hinge(i)
+	var b := _free_end(i)
+	var tangent := Vector2(-_lamp_side[i] * sin(_lamp_phi[i]), cos(_lamp_phi[i])) * signf(_lamp_dphi[i])
+	for f: Fighter in fighters():
+		if not is_instance_valid(f) or f.torso == null or not f.alive or _lamp_hit[i].has(f):
+			continue
+		for part: RigidBody2D in f.parts.values():
+			var p := part.global_position
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) > 9.0 * f._s:
+				continue
+			# Only the swinging half really hurts; near the hinge it's a nudge.
+			var reach := clampf(a.distance_to(p) / LAMPS[i].size.x, 0.3, 1.0)
+			_lamp_hit[i][f] = true
+			var knock := (tangent * LAMP_KNOCK + Vector2(0, -180)) * reach
+			f.take_hit(LAMP_DAMAGE * reach, knock, part, true, null)
+			Vfx.sparks(self, p, Color("e8f4ff"), 10, 220.0, tangent)
+			Vfx.comic_word(self, p + Vector2(0, -18), "TOING!", Color("e8f4ff"), true)
+			Audio.play_at("bonk", p, 0.0, 0.7)
+			impact(1.6, p, Color("e8f4ff"))
+			break
+
+
+# --- Backdrop -------------------------------------------------------------------
+
+func _build_backdrop() -> void:
+	var sky := Parallax2D.new()
+	sky.scroll_scale = Vector2.ZERO
+	sky.z_index = -30
+	add_child(sky)
+	var canvas := Node2D.new()
+	canvas.draw.connect(func() -> void:
+		canvas.draw_rect(Rect2(-1600, -1200, 3200, 1000), SKY_TOP)
+		SuburbArt.bands(canvas, Rect2(-1600, -200, 3200, 260), SKY_TOP, SKY_LOW, 8)
+		canvas.draw_rect(Rect2(-1600, 60, 3200, 1200), SKY_LOW)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 44
+		for i in 10:
+			SuburbArt.cloud(canvas, Vector2(rng.randf_range(-900, 900), rng.randf_range(-380, -140)).floor(), rng.randf_range(1.0, 1.8)))
+	sky.add_child(canvas)
+	var trees := Parallax2D.new()
+	trees.scroll_scale = Vector2(0.6, 0.6)
+	trees.z_index = -29
+	add_child(trees)
+	var tree_canvas := Node2D.new()
+	tree_canvas.draw.connect(func() -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6
+		for i in 18:
+			var tx := -1000.0 + i * 115.0 + rng.randf_range(-30, 30)
+			SuburbArt.box(tree_canvas, Rect2(tx - 3, 0, 6, 140), Color("5a4a3a"))
+			SuburbArt.canopy(tree_canvas, Vector2(tx, -40), rng.randf_range(40, 60), Color("4f8a3c"), rng))
+	trees.add_child(tree_canvas)
+
+
+# --- The building -----------------------------------------------------------------
+
+func _draw_building(ci: CanvasItem) -> void:
+	var r := ROOM
+	# The flat roof with the navy fascia, like outside.
+	ci.draw_rect(Rect2(r.position.x - 8, r.position.y - 22, r.size.x + 16, 22), Color("6a6e74"))
+	ci.draw_rect(Rect2(r.position.x - 8, r.position.y - 22, r.size.x + 16, 3), Color("8a8e94"))
+	var fascia := Rect2(r.position.x - 10, r.position.y - 16, r.size.x + 20, 14)
+	ci.draw_rect(fascia, NAVY)
+	var y := fascia.position.y + 3
+	while y < fascia.end.y:
+		ci.draw_rect(Rect2(fascia.position.x, y, fascia.size.x, 1), Color("3a4a72"))
+		y += 4.0
+	SuburbArt.frame(ci, fascia, SuburbArt.OUTLINE)
+	# The hallway: warm beige walls, coat hooks with jackets and bags hanging.
+	var hall := Rect2(r.position.x, r.position.y, HALL_WALL_X - r.position.x, r.size.y)
+	ci.draw_rect(hall, HALL)
+	ci.draw_rect(Rect2(hall.position.x, 70, hall.size.x, 40), HALL.darkened(0.08))   # the scuffed lower half
+	ci.draw_rect(Rect2(hall.position.x, 69, hall.size.x, 2), Color("b89a6a"))
+	for k in 6:
+		var hx := HAT_SHELF.position.x + 10 + k * 19
+		ci.draw_rect(Rect2(hx, HAT_SHELF.end.y + 3, 2, 4), Color("8a929c"))
+		var col: Color = KID_COLORS[k % KID_COLORS.size()]
+		if k % 3 == 2:   # a backpack
+			SuburbArt.box(ci, Rect2(hx - 5, HAT_SHELF.end.y + 7, 12, 14), col)
+		else:            # a little coat
+			SuburbArt.poly(ci, PackedVector2Array([Vector2(hx - 4, HAT_SHELF.end.y + 7), Vector2(hx + 6, HAT_SHELF.end.y + 7),
+					Vector2(hx + 9, HAT_SHELF.end.y + 32), Vector2(hx - 7, HAT_SHELF.end.y + 32)]), col)
+	# A notice board with a lunch rota and a big "WELKOM" banner across the hall.
+	SuburbArt.box(ci, Rect2(-470, -50, 80, 50), Color("c8a46a"))
+	for k in 5:
+		ci.draw_rect(Rect2(-464 + k * 15, -44 + (k % 2) * 8, 12, 14), [Color("f4f1e6"), Color("fff4a0"), Color("c8e8ff")][k % 3])
+	SuburbArt.box(ci, Rect2(-380, -70, 112, 16), Color("f4f1e6"))
+	SuburbArt.sign_text(ci, Rect2(-380, -70, 112, 16), PackedStringArray(["WELKOM!"]), Color("e04040"), 10)
+	# The classroom.
+	var room := Rect2(HALL_WALL_X + 6, r.position.y, r.end.x - HALL_WALL_X - 6, r.size.y)
+	ci.draw_rect(room, WALL)
+	ci.draw_rect(Rect2(room.position.x, 96, room.size.x, 14), Color("8aa0b4"))   # the skirting tiles
+	# Big windows onto the schoolyard trees (the sky shows through).
+	for wx in [-226.0, -60.0, 300.0]:
+		var win := Rect2(wx, -66, 90 if wx < 0.0 else 70, 60)
+		# The view: sky, then the schoolyard trees.
+		SuburbArt.bands(ci, win, SKY_TOP.lightened(0.15), SKY_LOW, 4)
+		ci.draw_rect(Rect2(win.position.x, win.position.y + win.size.y * 0.55, win.size.x, win.size.y * 0.45), Color("4f8a3c"))
+		var bump := win.position.x + 4.0
+		while bump < win.end.x - 6.0:
+			ci.draw_rect(Rect2(bump, win.position.y + win.size.y * 0.42 + fmod(bump * 7.0, 6.0), 10, 8), Color("5f9e3e"))
+			bump += 12.0
+		SuburbArt.frame(ci, win.grow(2), Color("f4f6f8"))
+		SuburbArt.frame(ci, win.grow(3), SuburbArt.OUTLINE)
+		ci.draw_rect(Rect2(win.position.x, win.get_center().y, win.size.x, 2), Color("f4f6f8"))
+		ci.draw_rect(Rect2(win.get_center().x, win.position.y, 2, win.size.y), Color("f4f6f8"))
+		ci.draw_rect(Rect2(win.position.x - 3, win.end.y + 2, win.size.x + 6, 3), Color("d8dee4"))   # the sill
+		for k in 3:   # a few plants on the sill
+			var px: float = win.position.x + 10 + k * (win.size.x - 20) / 2.0
+			SuburbArt.box(ci, Rect2(px - 3, win.end.y - 4, 6, 6), Color("c8643c"))
+			ci.draw_circle(Vector2(px, win.end.y - 7), 4, Color("5f9e3e"))
+	# The letter line along the top: a card per letter.
+	var letters := "aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz"
+	var lx := room.position.x + 6
+	var li := 0
+	for word in letters.split(" "):
+		SuburbArt.box(ci, Rect2(lx, -88, 12, 12), Color("f4f1e6"))
+		SuburbArt.sign_text(ci, Rect2(lx, -88, 12, 12), PackedStringArray([word[0].to_upper() + word[0]]), KID_COLORS[li % KID_COLORS.size()], 6)
+		lx += 14.0
+		li += 1
+		if lx > room.end.x - 14:
+			break
+	# The digibord, showing a sum, with the whiteboards folded out each side.
+	SuburbArt.box(ci, DIGIBORD.grow_individual(30, 2, 30, 2), Color("f4f6f8"))
+	ci.draw_rect(Rect2(DIGIBORD.position.x - 29, DIGIBORD.position.y - 1, 1, DIGIBORD.size.y + 2), Color("b8bcc0"))
+	ci.draw_rect(Rect2(DIGIBORD.end.x + 28, DIGIBORD.position.y - 1, 1, DIGIBORD.size.y + 2), Color("b8bcc0"))
+	SuburbArt.box(ci, DIGIBORD, Color("1a1e26"))
+	ci.draw_rect(DIGIBORD.grow(-3), Color("2f6ad8"))
+	SuburbArt.sign_text(ci, Rect2(DIGIBORD.position.x, DIGIBORD.position.y + 6, DIGIBORD.size.x, 22),
+			PackedStringArray(["7 + 5 = ?"]), Color.WHITE, 14)
+	for k in 3:
+		SuburbArt.box(ci, Rect2(DIGIBORD.position.x + 18 + k * 30, DIGIBORD.position.y + 32, 24, 16), [Color("e04040"), Color("3fbf5f"), Color("e8c23a")][k])
+	SuburbArt.sign_text(ci, Rect2(DIGIBORD.position.x + 18, DIGIBORD.position.y + 32, 84, 16), PackedStringArray(["11    12    13"]), Color.WHITE, 8)
+	ci.draw_rect(Rect2(DIGIBORD.position.x - 20, DIGIBORD.end.y + 4, DIGIBORD.size.x + 40, 3), Color("b8bcc0"))   # the marker tray
+	# Kids' drawings taped up between the windows: houses, suns and a cat.
+	var spots := [Vector2(-128, 6), Vector2(-104, 10), Vector2(-80, 6), Vector2(236, 4), Vector2(256, 8), Vector2(276, 4)]
+	for k in spots.size():
+		var dp: Vector2 = spots[k]
+		var paper := Rect2(dp, Vector2(16, 20))
+		SuburbArt.box(ci, paper, Color("f4f1e6"))
+		ci.draw_circle(paper.position + Vector2(11, 6), 3, Color("f2c94c"))
+		ci.draw_rect(Rect2(paper.position.x + 3, paper.position.y + 11, 8, 6), KID_COLORS[k % KID_COLORS.size()])
+		ci.draw_colored_polygon(PackedVector2Array([paper.position + Vector2(2, 11), paper.position + Vector2(7, 7),
+				paper.position + Vector2(12, 11)]), Color("c0392b"))
+		ci.draw_rect(Rect2(paper.position.x + 6, paper.position.y - 1, 4, 2), Color(1, 1, 1, 0.6))   # tape
+	# A clock over the door.
+	ci.draw_circle(Vector2(HALL_WALL_X + 40, -62), 9, SuburbArt.OUTLINE)
+	ci.draw_circle(Vector2(HALL_WALL_X + 40, -62), 8, Color.WHITE)
+	var minutes := fmod(Time.get_ticks_msec() / 1000.0, 60.0) / 60.0
+	ci.draw_line(Vector2(HALL_WALL_X + 40, -62), Vector2(HALL_WALL_X + 40, -62) + Vector2.from_angle(-PI / 2 + TAU * minutes) * 6, INK, 1.0)
+	ci.draw_line(Vector2(HALL_WALL_X + 40, -62), Vector2(HALL_WALL_X + 44, -62), INK, 1.5)
+	# The wall between hall and classroom, cut away, with the open doorway.
+	var wall := Rect2(HALL_WALL_X - 4, r.position.y, 10, 40 - r.position.y)
+	ci.draw_rect(wall, Color("c8bca8"))
+	SuburbArt.frame(ci, wall, SuburbArt.OUTLINE)
+	SuburbArt.box(ci, Rect2(HALL_WALL_X - 6, 38, 14, 4), Color("8a6a4a"))   # the door frame's top
+	SuburbArt.box(ci, Rect2(HALL_WALL_X - 6, 38, 3, FLOOR.position.y - 38), Color("8a6a4a"))
+	# The door itself, swung open against the hall wall.
+	SuburbArt.box(ci, Rect2(HALL_WALL_X - 30, 42, 22, FLOOR.position.y - 42), Color("d8312c"))
+	ci.draw_rect(Rect2(HALL_WALL_X - 26, 50, 14, 18), Color("8ac8e8"))
+	# The outer walls, cut away to show the brick.
+	for x in [r.position.x - 6.0, r.end.x - 2.0]:
+		var side := Rect2(x, r.position.y, 8, r.size.y)
+		ci.draw_rect(side, BRICK)
+		for yy in range(-90, 110, 4):
+			ci.draw_rect(Rect2(side.position.x, yy, side.size.x, 1), BRICK.darkened(0.25))
+		SuburbArt.frame(ci, side, SuburbArt.OUTLINE)
+
+
+## Little blue chairs at the desks (behind them).
+func _draw_furniture_back(ci: CanvasItem) -> void:
+	for desk in DESKS:
+		for side in [-1.0, 1.0]:
+			var cx: float = desk.get_center().x + side * 20.0
+			SuburbArt.box(ci, Rect2(cx - 6, 94, 12, 3), Color("3f7fe0"))
+			SuburbArt.box(ci, Rect2(cx + side * 5 - 1, 78, 3, 18), Color("3f7fe0"))
+			ci.draw_line(Vector2(cx - 5, 97), Vector2(cx - 5, 110), Color("8a929c"), 1.0)
+			ci.draw_line(Vector2(cx + 5, 97), Vector2(cx + 5, 110), Color("8a929c"), 1.0)
+	# The teacher's swivel chair.
+	var tx := TEACHER_DESK.end.x - 18
+	SuburbArt.box(ci, Rect2(tx - 8, 84, 16, 4), Color("2a2a30"))
+	SuburbArt.box(ci, Rect2(tx + 4, 62, 5, 24), Color("2a2a30"))
+	ci.draw_line(Vector2(tx, 88), Vector2(tx, 106), Color("6a727c"), 2.0)
+	ci.draw_line(Vector2(tx - 7, 108), Vector2(tx + 7, 108), Color("6a727c"), 2.0)
+
+
+# --- Platforms ----------------------------------------------------------------------
+
+## Grey-blue lino in the hall, warm wood-look floor in the classroom.
+func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
+	ci.draw_rect(r, Color("5a4a3a"))
+	var cut := HALL_WALL_X - r.get_center().x
+	var hall := Rect2(r.position.x, r.position.y, cut - r.position.x, 7)
+	ci.draw_rect(hall, Color("8a96a4"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 60:
+		var p := Vector2(rng.randf_range(hall.position.x, hall.end.x - 2), hall.position.y + rng.randi_range(1, 5)).floor()
+		ci.draw_rect(Rect2(p, Vector2(2, 1)), Color("a4b0bc"))
+	var room := Rect2(cut, r.position.y, r.end.x - cut, 7)
+	ci.draw_rect(room, FLOOR_COL)
+	var x := room.position.x
+	var row := 0
+	while x < room.end.x:
+		ci.draw_rect(Rect2(x, room.position.y + 1, 1, 6), FLOOR_COL.darkened(0.25))
+		ci.draw_rect(Rect2(x + 2, room.position.y + 2 + row % 3, 10, 1), FLOOR_COL.lightened(0.1))
+		x += 16.0
+		row += 1
+	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1), Color(1, 1, 1, 0.35))
+	ci.draw_rect(Rect2(r.position.x, r.position.y + 7, r.size.x, 1), SuburbArt.OUTLINE)
+	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
+
+
+func _paint_hat_shelf(ci: CanvasItem, r: Rect2) -> void:
+	SuburbArt.box(ci, r, Color("c8a46a"))
+	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("e0c48a"))
+	# A hat and a bike helmet left on it.
+	ci.draw_circle(Vector2(r.position.x + 30, r.position.y - 2), 4, Color("e04040"))
+	ci.draw_circle(Vector2(r.position.x + 30, r.position.y - 6), 1.5, Color("f4f1e6"))
+	ci.draw_arc(Vector2(r.position.x + 80, r.position.y), 5, PI, TAU, 8, Color("3fbf5f"), 3.0)
+
+
+func _paint_lockers(ci: CanvasItem, r: Rect2) -> void:
+	var cols := [Color("3f7fe0"), Color("e8c23a"), Color("3fbf5f"), Color("e04040")]
+	var w := r.size.x / 4.0
+	for k in 4:
+		var door := Rect2(r.position.x + k * w, r.position.y, w, r.size.y)
+		SuburbArt.box(ci, door, cols[k])
+		for v in 3:   # vents
+			ci.draw_rect(Rect2(door.position.x + 4, door.position.y + 6 + v * 3, w - 8, 1), cols[k].darkened(0.35))
+		ci.draw_rect(Rect2(door.end.x - 5, door.get_center().y, 2, 6), Color("d8dee4"))
+		ci.draw_rect(Rect2(door.position.x + 4, door.position.y + 18, w - 8, 5), Color("f4f1e6"))   # name tag
+	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2), Color("d8dee4"))
+
+
+func _paint_desk(ci: CanvasItem, r: Rect2) -> void:
+	SuburbArt.box(ci, r, Color("e8dcc0"))
+	ci.draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), Color("8a929c"))
+	var legs := FLOOR.position.y - DESKS[0].end.y
+	for x in [r.position.x + 3.0, r.end.x - 6.0]:
+		SuburbArt.box(ci, Rect2(x, r.end.y, 3, legs), Color("8a929c"))
+	# Exercise books, a pencil case and a glue stick.
+	ci.draw_rect(Rect2(r.position.x + 10, r.position.y - 2, 12, 2), Color("3f7fe0"))
+	ci.draw_rect(Rect2(r.position.x + 30, r.position.y - 3, 10, 3), Color("e04040"))
+	ci.draw_rect(Rect2(r.end.x - 20, r.position.y - 2, 12, 2), Color("f4f1e6"))
+	ci.draw_rect(Rect2(r.end.x - 26, r.position.y - 4, 2, 4), Color("e8c23a"))
+
+
+func _paint_teacher_desk(ci: CanvasItem, r: Rect2) -> void:
+	SuburbArt.box(ci, r, Color("c8a46a"))
+	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 3), Color("e0c48a"))
+	SuburbArt.frame(ci, Rect2(r.position.x + 4, r.position.y + 6, 30, r.size.y - 9), Color("8a6a4a"))
+	for k in 3:
+		ci.draw_rect(Rect2(r.position.x + 15, r.position.y + 10 + k * 7, 8, 1), Color("8a6a4a"))
+	# A laptop, a coffee mug and a stack of marking.
+	SuburbArt.box(ci, Rect2(r.position.x + 40, r.position.y - 12, 18, 12), Color("2a2a30"))
+	ci.draw_rect(Rect2(r.position.x + 42, r.position.y - 10, 14, 8), Color("8ac8e8"))
+	ci.draw_rect(Rect2(r.position.x + 36, r.position.y - 1, 26, 1), Color("4a4e56"))
+	SuburbArt.box(ci, Rect2(r.end.x - 14, r.position.y - 7, 6, 7), Color("f4f1e6"))
+	ci.draw_rect(Rect2(r.position.x + 8, r.position.y - 5, 14, 5), Color("f4f1e6"))
+	ci.draw_rect(Rect2(r.position.x + 8, r.position.y - 3, 14, 1), Color("b8bcc0"))
+
+
+func _paint_cupboard(ci: CanvasItem, r: Rect2) -> void:
+	SuburbArt.box(ci, r, Color("e8dcc0"))
+	ci.draw_rect(Rect2(r.get_center().x, r.position.y + 2, 1, r.size.y - 4), Color("8a929c"))
+	for x in [r.get_center().x - 4, r.get_center().x + 3]:
+		ci.draw_rect(Rect2(x, r.get_center().y - 4, 1, 8), Color("4a4e56"))
+	# Boxes of craft stuff and a globe on top.
+	SuburbArt.box(ci, Rect2(r.position.x + 6, r.position.y - 10, 18, 10), Color("e8c23a"))
+	SuburbArt.box(ci, Rect2(r.position.x + 26, r.position.y - 8, 14, 8), Color("3fbf5f"))
+	ci.draw_circle(Vector2(r.end.x - 16, r.position.y - 10), 7, Color("3f7fe0"))
+	ci.draw_circle(Vector2(r.end.x - 18, r.position.y - 12), 3, Color("5f9e3e"))
+	ci.draw_line(Vector2(r.end.x - 16, r.position.y - 3), Vector2(r.end.x - 16, r.position.y), INK, 1.0)
+
+
+## The TL lamps: long white housings with diffuser panels, hanging on two chains each.
+func _paint_lamps(ci: CanvasItem) -> void:
+	var ceiling := ROOM.position.y
+	for i in LAMPS.size():
+		var r := LAMPS[i]
+		var a := _hinge(i)
+		var b := _free_end(i)
+		var lit := _lamp_lit(i)
+		# The chains: the hinge chain always, the far one only while the lamp is up.
+		ci.draw_line(Vector2(a.x, ceiling), a, Color("6a727c"), 1.0)
+		if _lamp_state[i] in [LampState.UP, LampState.WARN]:
+			ci.draw_line(Vector2(b.x, ceiling), b, Color("6a727c"), 1.0)
+		elif _lamp_state[i] == LampState.DROP:
+			var stub_x := a.x + _lamp_side[i] * r.size.x
+			ci.draw_line(Vector2(stub_x, ceiling), Vector2(stub_x, ceiling + 22), Color("6a727c"), 1.0)   # the snapped stub
+		var dir := (b - a).normalized()
+		var n := dir.orthogonal()
+		var flip := 1.0 if n.y > 0.0 else -1.0
+		var housing := PackedVector2Array([a - n * 2.0 * flip, b - n * 2.0 * flip, b + n * 3.0 * flip, a + n * 3.0 * flip])
+		SuburbArt.poly(ci, housing, Color("e8ecf0"))
+		ci.draw_line(a + n * 2.0 * flip + dir * 3.0, b + n * 2.0 * flip - dir * 3.0,
+				Color("fffbe8") if lit else Color("8a929c"), 2.0)
+
+
+func _lamp_lit(i: int) -> bool:
+	match _lamp_state[i]:
+		LampState.WARN:
+			return int(_t * 18.0 + i * 3) % 3 != 0
+		LampState.DROP, LampState.REEL:
+			return int(_t * 10.0) % 4 == 0
+	return true
+
+
+## Cool light pools under the lamps and a faint glow from the digibord.
+func _paint_glow(ci: CanvasItem) -> void:
+	for i in LAMPS.size():
+		if not _lamp_lit(i):
+			continue
+		var c := (_hinge(i) + _free_end(i)) / 2.0
+		ci.draw_circle(c + Vector2(0, 24), 54, Color(0.85, 0.92, 1.0, 0.012))
+		ci.draw_circle(c + Vector2(0, 8), 26, Color(0.9, 0.95, 1.0, 0.02))
+	ci.draw_rect(DIGIBORD.grow(10), Color(0.3, 0.5, 1.0, 0.05))

@@ -1,7 +1,8 @@
 extends Node
 ## Creates per-player input actions at startup: p1_left, p1_jump, p2_attack, ...
 ## P1 = WASD keys + gamepad 0 (the Steam Deck's built-in controls), P2 = arrow keys + gamepad 1,
-## P3/P4 = gamepads 2/3.
+## P3/P4 = gamepads 2/3. "Gamepad N" means the Nth pad to connect, not Godot's device id: those ids can
+## have gaps (reconnects, Bluetooth on macOS), so each pad is given the first free player slot.
 
 const ACTIONS := ["left", "right", "up", "down", "jump", "attack", "kick", "block", "pickup", "special"]
 
@@ -27,6 +28,9 @@ const PAD_AXES := {
 
 const MAX_PLAYERS := 4
 
+## The joypad device id driving each player slot, or -1 when that slot has no pad.
+var _slot_device: Array[int] = [-1, -1, -1, -1]
+
 
 func _ready() -> void:
 	for p in MAX_PLAYERS:
@@ -42,14 +46,49 @@ func _ready() -> void:
 			if PAD_BUTTONS.has(action):
 				var button := InputEventJoypadButton.new()
 				button.button_index = PAD_BUTTONS[action]
-				button.device = p
+				button.device = -2   # no device yet; set by _apply_pad()
 				InputMap.action_add_event(action_name, button)
 			if PAD_AXES.has(action):
 				var motion := InputEventJoypadMotion.new()
 				motion.axis = PAD_AXES[action][0]
 				motion.axis_value = PAD_AXES[action][1]
-				motion.device = p
+				motion.device = -2
 				InputMap.action_add_event(action_name, motion)
+	var pads := Input.get_connected_joypads()
+	pads.sort()
+	for device in pads:
+		_on_joy_connection_changed(device, true)
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if connected:
+		if _slot_device.has(device):
+			return
+		var slot := _slot_device.find(-1)
+		if slot == -1:
+			return   # more pads than players
+		_slot_device[slot] = device
+		_apply_pad(slot)
+	else:
+		var slot := _slot_device.find(device)
+		if slot != -1:
+			_slot_device[slot] = -1
+			_apply_pad(slot)
+
+
+## Points the player's gamepad events at the device in their slot (-2 matches nothing).
+func _apply_pad(slot: int) -> void:
+	var device := _slot_device[slot] if _slot_device[slot] != -1 else -2
+	for action: String in ACTIONS:
+		for event in InputMap.action_get_events(action_for(slot, action)):
+			if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+				event.device = device
+
+
+## Whether this player slot has a gamepad of its own.
+func has_pad(player_index: int) -> bool:
+	return _slot_device[player_index] != -1
 
 
 static func action_for(player_index: int, action: String) -> String:

@@ -235,6 +235,9 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 | 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
 | 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you if you're knocked or jump into it — walking past is safe (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
 | 2b | **Restaurant Mizo** ✅ first pass | The family's sushi place (an old white Dutch house), as a dollhouse cut-away. Outside: brick pavers, the facade's window awning, a street lamp with blue road signs, the oval Mizo sign on its iron bracket and the roof gutter, with the canal off the left end. Inside: oak tables, woven pendant lamps that swing when you barge through them, the Mizo logo over the bar. The **sushi belt** on the bar carries anyone standing on it (and ragdolls, weapons, plates) toward the kitchen at 70 px/s. The **flambé wok**: every 7–11 s the chef tosses it (1.4 s of glow, sizzle and licking flames), then a pillar of fire roars up to the hood for 0.7 s: 10 damage, scorched, launched up and back toward the dining room (never over the kitchen wall). It reaches the bottle shelf above too |
+| 2c | **'t Padland** ✅ first pass | The kids' primary school in Venhuizen, outside (from the photos): the low red-brown brick school with its navy cladding band, white window strip and tall navy entrance gable (puzzle-piece stickers on the door, red bike racks, blue downpipes, the round teal sign), the grey tiled schoolyard and the sand playground with the brick ruins (a wall with an arch, the cone-topped kiln tower inside its round wall), the blue somersault bars and the climbing frame (red/yellow decks, rope net, slide, fireman's pole). **Recess football**: every 14–20 s the bell rings ("PAUZE!", an arrow blinks at the side it comes from) and 1.4 s later a football bounces across the whole yard in ~45 px hops: 8 damage and a knock-over to anyone it touches (and 18 to props). Platforms: the low roof, the gable roof, the door canopy, the bars, the arch, the frame's three decks, the kiln ring and the cone's tip |
+| 2d | **Padland Classroom** ✅ first pass | Inside, as a cut-away: the hallway (coat hooks, the hat shelf, coloured lockers) and the classroom (three desk groups, the teacher's desk, the tall cupboard, the digibord, the letter line). **Loose TL lamps**: the three ceiling lamps are platforms. Every 8–12 s one flickers and buzzes ("BZZZT!", 1.3 s), then a chain snaps ("KRAK!") and it swings down on the other like a bat (a damped rod pendulum), dumping whoever stood on it and batting anyone in its arc (up to 9 damage, less near the hinge). 2.4 s later it's hoisted back up |
+| 2e | **IJsbaan Venhuizen** ✅ first pass | The ice club's rink at Christmas (from the photo): a frozen field under a grey sky, snowy banks, white flags, floodlights, bare trees, the church spire over the village and the greenhouses, little skaters gliding at the far end, orange cones, benches with bags and sledges, and snow falling. Christmas: a big tree in the middle of the rink (its star is the top platform) with presents under it, fairy lights everywhere, the clubhouse (wreath, "IJSCLUB VENHUIZEN") and the koek-en-zopie stand. **Slippery ice**: the rink floor has a `"traction"` meta (0.15, `Fighter.traction()`): you speed up and slow down slowly and glide up to 1.2× your run speed, flinches slide you a long way, and turning hard faster than 110 px/s can put you on your bum (`Fighter.slip()`, a short pratfall, no damage). Ragdolls slide too (friction 0.02). **Snowballs**: three snow piles (both banks and the snow ridge) always keep a snowball ready (a new one 1.4 s after one is taken). Attack throws it: 4 damage and a push, no knockdown (`SnowballWeapon`); on the ice a few in a row slide someone off the rink. Dropped ones melt after 7 s. Platforms: the clubhouse roof, the stand's canopy, the snow ridge, two banners, two floodlight heads and the star |
 | 3 | **Rooftops** | Sloped roofs you slide on, a chimney, and gusts of wind that push everyone sideways |
 | 4 | **Garage** | Swinging lights, a moving garage door and a car lift platform that rises and falls |
 | 5 | **Kitchen (tiny mode)** | Everyone is tiny on a giant counter: a toaster that launches you, a hot stove and a sink |
@@ -242,9 +245,12 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 **Level framework ✅:** every stage is a `Level` (`scripts/levels/level.gd`): its scenery, platforms (`add_platform`,
 `add_deck`), spawns, kill rect, camera bounds, weapon drop range, gimmicks (in its own `_physics_process`) and how it
 lights the fighters (`light_dir`, `rim_color`, `ambient`, fed to the sprite shader). `Game.LEVELS` lists them; the
-character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Restaurant Mizo / Random); `Game.level_id`.
-Stages: `suburb_street.gd`, `backyard_bbq.gd`, `restaurant_mizo.gd`. Debug: add `--level backyard` (or `mizo`) to the screenshot / sim commands;
+character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Restaurant Mizo / 't Padland / Padland Classroom / IJsbaan Venhuizen / Random); `Game.level_id`.
+Stages: `suburb_street.gd`, `backyard_bbq.gd`, `restaurant_mizo.gd`, `padland_schoolyard.gd`, `padland_classroom.gd`, `ijsbaan_venhuizen.gd`. Debug: add `--level backyard` (or `mizo`) to the screenshot / sim commands;
 `sim_runner.gd -- mizo --level mizo` checks the belt and the flambé.
+`sim_runner.gd -- school --level padland` (or `klas`) checks the recess football / a falling TL lamp and an extinguisher and brick burst.
+`sim_runner.gd -- ijs --level ijsbaan` checks gliding on the ice and a snowball hit sliding the target.
+A floor body with a `"traction"` meta (0..1) is slippery: it scales the ground acceleration (`Fighter.traction()`).
 A floor body with a `"conveyor"` meta (px/s) carries the fighters standing on it (`Fighter.floor_speed()`); give it a matching
 `constant_linear_velocity` so ragdolls and weapons ride it too.
 
@@ -284,6 +290,24 @@ so it's fine on the Deck), dust, a comic word and a small screen shake.
   fence at each outer edge of the banks (it saves you once).
 - Backyard BBQ: a crate on the lawn, a crate on the patio, and a flower pot by the pool.
 - Restaurant Mizo: a bin on the street, a plant pot each side of the front door, a fish crate in the kitchen.
+- 't Padland: a bin and a school bag by the bikes, two crumbling brick piles on the sand, a lost-property box by the climbing frame.
+- Padland Classroom: an extinguisher in the hall and one by the teacher's desk, the lost-property box, two school bags, a bin.
+- IJsbaan Venhuizen: a snowman on each bank, a bin by the clubhouse, two presents under the Christmas tree.
+
+**Winter props:** a **snowman** (20×34, 16 HP, "PLOF!") falls apart into 3 snowballs (a `SPECS` `"snowballs"` count);
+a **Christmas present** (18×16, 10 HP, "CADEAU!") always has a weapon inside.
+
+**School props** (they either pay out weapons or hurt whoever's close; a burst never hurts the fighter who smashed it,
+gives them the meter, and also blasts nearby props through `Level.blast`):
+
+| Kind | Size | HP | Extra |
+|---|---|---|---|
+| **School bag** | 16×18 | 10 | 75 % chance of a weapon; pencils and books spill out |
+| **Lost-property box** ("GEVONDEN VOORWERPEN") | 26×20 | 14 | Always drops a weapon; gloves and socks fly out |
+| **Fire extinguisher** | 10×24 | 12 | Bursts into a cone of foam the way it was hit: up to 12 damage and a launch within 84 px in front (a guard halves it) |
+| **Brick ruins** | 30×22 | 45 | Crumble: up to 10 damage and a launch to everyone within 56 px |
+
+A prop's `SPECS` entry can carry a `"burst"` (`radius`, `damage`, `knock`, `cone`, `fx` colour) for this.
 
 Debug: `godot --headless --script res://scripts/debug/sim_runner.gd -- props --level suburb` (Kai punches the bridge
 crate to bits, Chris is flung through the bin and the edge fence, then the round reset restores them, logging every

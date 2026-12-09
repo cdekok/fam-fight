@@ -39,6 +39,9 @@ const FINISHER_KNOCKBACK := 0.6
 const FINISHER_LIFT := 90.0
 
 const PICKUP_RANGE := 30.0
+const ICE_GLIDE := 1.2          # on ice you build up to a bit more than your running speed ...
+const SLIP_SPEED := 110.0       # ... and turning hard faster than this ...
+const SLIP_CHANCE := 0.04       # ... has this chance per skid puff (every 0.07 s) to land you on your bum
 const PERSONAL_SPACE := 22.0   # stop walking into someone this close (about one arm's length)
 
 const OUTLINE := Color("1e1820")
@@ -192,6 +195,7 @@ var _dizzy_time := 0.0            # > 0: stars circle the head after a knockdown
 var _dizzy: Node2D
 var _step_index := 0
 var _skid_timer := 0.0
+var _slip_cooldown := 0.0               # > 0: just slipped on the ice, no second pratfall yet
 var _voice_cooldown := 0.0
 var _passing_platforms := false   # standing: the body ignores one-way platforms (see _pass_platforms)
 var _s := 1.0                     # stats.body_scale: every body measurement is multiplied by it
@@ -607,7 +611,7 @@ func _physics_process(delta: float) -> void:
 	# Flinching fighters stay on their feet, so brake them like friction would.
 	if alive and grounded and stun_time > 0.0 and _stun_floor > 0.0:
 		var velocity := torso.linear_velocity
-		velocity.x = move_toward(velocity.x, floor_speed(), stats.ground_accel * 0.6 * delta)
+		velocity.x = move_toward(velocity.x, floor_speed(), stats.ground_accel * 0.6 * traction() * delta)
 		torso.linear_velocity = velocity
 
 	# Releasing jump early cuts the jump short.
@@ -754,6 +758,7 @@ func _update_timers(delta: float) -> void:
 	_recoil_time -= delta
 	_flail_time -= delta
 	_getup_time -= delta
+	_slip_cooldown -= delta
 	if _knocked_down and stun_time <= 0.0:
 		_knocked_down = false
 		_flail_time = 0.0
@@ -829,9 +834,10 @@ func _apply_balance() -> void:
 
 
 func _move(move: float, delta: float) -> void:
-	var accel := stats.ground_accel if grounded else stats.air_accel
+	var grip := traction()
+	var accel := stats.ground_accel * grip if grounded else stats.air_accel
 	var drift := floor_speed()
-	var target := move * stats.move_speed + drift
+	var target := move * stats.move_speed * (ICE_GLIDE if grip < 1.0 else 1.0) + drift
 	if grounded and move != 0.0:
 		# Stop at arm's length, starting to brake early enough to not slide into them.
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
@@ -843,7 +849,15 @@ func _move(move: float, delta: float) -> void:
 	if grounded and move != 0.0 and signf(move) != signf(own) and absf(own) > 90.0 \
 			and _skid_timer <= 0.0:
 		_skid_timer = 0.07
-		Vfx.dust(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), 2, 0.5)
+		if grip < 1.0:
+			Vfx.sparks(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), Color("e8f6ff"), 2, 90.0,
+					Vector2(signf(velocity.x), -0.5))
+			# Turning hard at speed on the ice: sometimes the feet go and you land on your bum.
+			if absf(own) > SLIP_SPEED and _slip_cooldown <= 0.0 and randf() < SLIP_CHANCE:
+				slip(signf(own))
+				return
+		else:
+			Vfx.dust(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), 2, 0.5)
 	velocity.x = move_toward(velocity.x, target, accel * delta)
 	torso.linear_velocity = velocity
 
@@ -854,6 +868,40 @@ func floor_speed() -> float:
 	if grounded and is_instance_valid(ground_body) and ground_body.has_meta("conveyor"):
 		return float(ground_body.get_meta("conveyor"))
 	return 0.0
+
+
+## How much grip the floor gives: 1 normally, less on ice (a level body with a "traction" meta). On ice you
+## speed up and slow down slowly, so you glide on after letting go, and being hit slides you a long way.
+func traction() -> float:
+	if grounded and is_instance_valid(ground_body) and ground_body.has_meta("traction"):
+		return float(ground_body.get_meta("traction"))
+	return 1.0
+
+
+## Feet out from under you on the ice: a short pratfall (no damage), sliding on the way you were going.
+func slip(dir: float) -> void:
+	if not alive or invulnerable:
+		return
+	_slip_cooldown = 3.0
+	drop_weapon()
+	stun_time = maxf(stun_time, 0.7)
+	_stun_floor = 0.0
+	stiffness = 0.0
+	_knocked_down = true
+	_getup_time = 0.0
+	# The legs shoot forward and the torso tips back.
+	for leg in ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR"]:
+		if parts.has(leg):
+			parts[leg].apply_central_impulse(Vector2(dir * 140.0, -90.0) * parts[leg].mass)
+	torso.apply_central_impulse(Vector2(-dir * 40.0, -60.0) * torso.mass)
+	torso.angular_velocity += -dir * 8.0
+	_set_face("hurt", 0.6)
+	Vfx.comic_word(get_parent(), torso.global_position + Vector2(0, -26), ["WHOA!", "OEPS!", "FLOEP!"].pick_random(),
+			Color("bfe6ff"), false)
+	Audio.play_at("slide_down", _feet(), -4.0)
+	if _voice_cooldown <= 0.0:
+		_voice_cooldown = 0.35
+		Audio.voice(fighter_id(), torso.global_position)
 
 
 ## True if a standing opponent is within arm's length in the given direction.

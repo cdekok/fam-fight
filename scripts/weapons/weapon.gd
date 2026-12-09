@@ -16,6 +16,8 @@ const HOLD_POSE := Vector3(0.6, 1.4, 25.0)   # upper arm, forearm, drive gain
 @export var throw_lift := 100.0
 @export var throw_speed := 520.0
 @export var throw_spin := 14.0
+## False for level ammo (the rink's snowballs): it doesn't count toward the arena's limit on sky drops.
+@export var counts_as_drop := true
 @export_group("Sounds and effects")
 ## Sound names from the Audio autoload.
 @export var swing_sound := "whoosh"

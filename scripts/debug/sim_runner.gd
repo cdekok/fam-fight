@@ -10,6 +10,10 @@ extends SceneTree
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
+## 't Padland: `-- school --level padland` (the recess football) and `-- school --level klas` (a falling TL lamp);
+## both also smash an extinguisher / brick pile next to a fighter.
+## IJsbaan Venhuizen: `-- ijs --level ijsbaan`: both walk off their roofs onto the ice and let go (they should glide on),
+## then P2 throws three snowballs at P1 (each a flinch and a push, sliding P1 along the ice) and P1 turns hard.
 ## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 
@@ -69,6 +73,12 @@ func _physics_process(delta: float) -> bool:
 	if "mizo" in args:
 		_mizo_scenario()
 		return _t > 9.5
+	if "ijs" in args:
+		_ijs_scenario()
+		return _t > 8.0
+	if "school" in args:
+		_school_scenario()
+		return _t > 8.0
 	if "cat" in args:
 		_cat_scenario()
 		return _t > 7.5
@@ -219,6 +229,91 @@ func _props_scenario() -> void:
 					" BROKEN" if prop.broken else ""]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f)" % [w.weapon_name, w.global_position.x, w.global_position.y]
+		print(line)
+
+
+## 't Padland (--level padland): the recess football is kicked in at 0.5 s and should bowl both fighters over.
+## The classroom (--level klas): the middle TL lamp drops onto P2 standing under it. Both levels: at 5 s every
+## extinguisher and brick pile next to a fighter is smashed by the other one (the burst should hurt them).
+var _school_setup := false
+var _school_burst := false
+
+
+func _school_scenario() -> void:
+	_arena.spawn_weapons = false
+	var level = _arena.level
+	var yard: bool = "_ball" in level
+	var klas: bool = "_lamp_state" in level
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	if not _school_setup:
+		_school_setup = true
+		if yard:
+			level._ball_timer = 0.5
+		if klas:
+			level._next_drop = 999.0
+	if klas and _t > 1.0 and level._lamp_state[1] == 0 and _t < 2.0:
+		level._lamp_side[1] = -1.0
+		level._start_warn(1)
+		level._lamp_side[1] = -1.0
+	# Walk P2 under the lamp's swing (the free end comes down left of the right-hand hinge).
+	if klas:
+		_hold("p2_left", p2.torso.global_position.x > 20.0 and _t < 2.0)
+	if _t > 5.0 and _t < 5.3:
+		return
+	if _t > 5.3 and not _school_burst:
+		_school_burst = true
+		for prop in level.props:
+			if prop.kind in [6, 7]:   # EXTINGUISHER, BRICKS
+				var victim = p2 if prop.kind == 7 else p1
+				var breaker = p1 if victim == p2 else p2
+				var shift: Vector2 = prop.global_position + Vector2(20, -24) - victim.torso.global_position
+				for part in victim.parts.values():
+					part.global_position += shift
+					part.linear_velocity = Vector2.ZERO
+				print("burst %s next to P%d, hp before %.0f" % [["EXTINGUISHER", "BRICKS"][prop.kind - 6], 1 if victim == p1 else 2, victim.hp])
+				prop.damage(999.0, Vector2(1, 0), breaker)
+				break
+	if _t >= _next_print:
+		_next_print += 0.25
+		var extra := ""
+		if yard:
+			extra = "ball=%d at (%.0f,%.0f)" % [level._ball, level._ball_pos.x, level._ball_pos.y]
+		if klas:
+			extra = "lamp1=%d phi=%.2f end=(%.0f,%.0f)" % [level._lamp_state[1], level._lamp_phi[1], level._free_end(1).x, level._free_end(1).y]
+		print("t=%.2f P1 (%.0f,%.0f) hp=%.0f | P2 (%.0f,%.0f) hp=%.0f | %s" % [_t, p1.torso.global_position.x,
+				p1.torso.global_position.y, p1.hp, p2.torso.global_position.x, p2.torso.global_position.y, p2.hp, extra])
+
+
+var _ijs_throws := 0
+
+
+func _ijs_scenario() -> void:
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	_hold("p1_right", _t > 0.5 and _t < 1.9)
+	_hold("p2_left", _t > 0.5 and _t < 2.1)
+	_hold("p1_left", _t > 6.0 and _t < 6.8)
+	# P2 gets a snowball handed to them and throws it, three times.
+	for k in 3:
+		var at := 3.6 + k * 0.7
+		if _ijs_throws == k and _t > at - 0.3:
+			_ijs_throws += 1
+			var ball = load("res://scripts/weapons/snowball_weapon.gd").new()
+			_arena.add_child(ball)
+			p2.weapon = ball
+			ball.pick_up(p2)
+			p2.facing = -1
+		_hold("p2_attack", _t > at and _t < at + 0.05)
+	if _t >= _next_print:
+		_next_print += 0.25
+		var line := "t=%.2f" % _t
+		for f in [p1, p2]:
+			line += " | P%d x=%.0f y=%.0f vx=%.0f grd=%s grip=%.2f hp=%.0f stun=%.2f" % [f.player_index + 1,
+					f.torso.global_position.x, f.torso.global_position.y, f.torso.linear_velocity.x, f.grounded,
+					f.traction(), f.hp, f.stun_time]
+		for w in _arena.get_tree().get_nodes_in_group("weapons"):
+			line += "  | %s (%.0f,%.0f)" % [w.weapon_name, w.global_position.x, w.global_position.y]
 		print(line)
 
 

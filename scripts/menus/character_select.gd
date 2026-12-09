@@ -248,10 +248,18 @@ func _process(delta: float) -> void:
 	# While the settings are open (and on the frame they close) the players' presses belong to them.
 	if _settings or Engine.get_process_frames() == _settings_closed_frame:
 		return
-	# Any player can change the stage, joined or not.
+	# Any player can change the stage, joined or not: Pickup (R , Y) or RB goes forward, LB goes back.
 	for p in MAX_PLAYERS:
-		if _available(p) and Input.is_action_just_pressed(InputManager.action_for(p, "pickup")):
-			_cycle_stage(1)
+		if not _available(p):
+			continue
+		var step := 0
+		if Input.is_action_just_pressed(InputManager.action_for(p, "special")):
+			step = -1
+		elif Input.is_action_just_pressed(InputManager.action_for(p, "pickup")) \
+				or Input.is_action_just_pressed(InputManager.action_for(p, "block")):
+			step = 1
+		if step != 0:
+			_cycle_stage(step)
 			break
 	var changed := false
 	for p in MAX_PLAYERS:
@@ -312,7 +320,7 @@ func _handle_player(p: int) -> bool:
 
 ## P1 and P2 always have a keyboard half; P3 and P4 need their own gamepad.
 func _available(p: int) -> bool:
-	return p < 2 or Input.get_connected_joypads().has(p)
+	return p < 2 or InputManager.has_pad(p)
 
 
 # --- State ------------------------------------------------------------------
@@ -716,7 +724,7 @@ class StagePanel extends Control:
 		_text(font, Vector2(tx, 30), "< " + name_text + " >", 11, Color.WHITE)
 		draw_string(ThemeDB.fallback_font, Vector2(tx, 44), blurb, HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 6, 8,
 				Color("a8d8ff"))
-		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y] / click: change stage", 8, MenuArt.GOLD)
+		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y] [LB] [RB] / click: stage", 8, MenuArt.GOLD)
 		var help := ["Punch [F] [.] [X]: join, then lock in", "Left / Right: choose   Kick: back out",
 				"[Enter] [Space] [Start]: fight now!", "[Esc] [Tab] [Select]: menu"]
 		for i in help.size():
@@ -778,6 +786,73 @@ class StagePanel extends Control:
 				var flame := 0.5 + 0.5 * sin(_t * 4.0)
 				draw_colored_polygon(PackedVector2Array([r.position + Vector2(104, 58), r.position + Vector2(109, 36 - 6 * flame),
 						r.position + Vector2(114, 58)]), Color("ff8a3a"))
+			"padland":
+				SuburbArt.bands(self, Rect2(r.position, Vector2(r.size.x, 44)), Color("2f7fd8"), Color("bfe0f6"), 4)
+				draw_circle(r.position + Vector2(70, 14), 7, Color.WHITE)
+				draw_circle(r.position + Vector2(80, 12), 8, Color.WHITE)
+				draw_rect(Rect2(r.position.x, r.position.y + 62, 50, 10), Color("b4b6b8"))   # tiles, then sand
+				draw_rect(Rect2(r.position.x + 50, r.position.y + 62, r.size.x - 50, 10), Color("d8c8a4"))
+				draw_rect(Rect2(r.position.x, r.position.y + 34, 40, 28), Color("a4553c"))   # the school
+				draw_rect(Rect2(r.position.x, r.position.y + 32, 40, 5), Color("1f2a48"))
+				draw_rect(Rect2(r.position.x + 5, r.position.y + 42, 28, 12), Color("e8ecf0"))
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(40, 62), r.position + Vector2(40, 22),
+						r.position + Vector2(48, 18), r.position + Vector2(62, 26), r.position + Vector2(62, 62)]), Color("1f2a48"))
+				draw_rect(Rect2(r.position.x + 46, r.position.y + 48, 8, 14), Color("1a1e26"))
+				draw_rect(Rect2(r.position.x + 47, r.position.y + 50, 2, 2), Color("e04040"))
+				draw_rect(Rect2(r.position.x + 51, r.position.y + 53, 2, 2), Color("f2c94c"))
+				# The climbing frame and the kiln tower.
+				draw_rect(Rect2(r.position.x + 74, r.position.y + 50, 14, 3), Color("d83a34"))
+				draw_rect(Rect2(r.position.x + 74, r.position.y + 50, 2, 12), Color("3a3e44"))
+				draw_rect(Rect2(r.position.x + 86, r.position.y + 40, 2, 22), Color("3a3e44"))
+				draw_rect(Rect2(r.position.x + 84, r.position.y + 38, 10, 3), Color("f2c23a"))
+				draw_rect(Rect2(r.position.x + 104, r.position.y + 52, 22, 10), Color("8a6a5a"))
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(108, 52), r.position + Vector2(115, 26),
+						r.position + Vector2(122, 52)]), Color("a4553c"))
+				var ball_x := r.position.x + fmod(_t * 40.0, r.size.x)
+				draw_circle(Vector2(ball_x, r.position.y + 58 - absf(sin(_t * 6.0)) * 10.0), 2.5, Color.WHITE)
+			"klas":
+				draw_rect(r, Color("f2ecdc"))
+				draw_rect(Rect2(r.position.x, r.position.y, 34, r.size.y), Color("e8dcc0"))   # the hallway
+				draw_rect(Rect2(r.position.x + 34, r.position.y, 3, r.size.y - 22), Color("c8bca8"))
+				for k in 4:
+					draw_rect(Rect2(r.position.x + 4 + k * 7, r.position.y + 36, 6, 28), [Color("3f7fe0"), Color("e8c23a"), Color("3fbf5f"), Color("e04040")][k])
+				draw_rect(Rect2(r.position.x + 70, r.position.y + 10, 34, 18), Color("2f6ad8"))   # the digibord
+				draw_rect(Rect2(r.position.x + 46, r.position.y + 10, 18, 16), Color("8fc4ec"))   # a window
+				for k in 3:
+					draw_rect(Rect2(r.position.x + 44 + k * 26, r.position.y + 54, 20, 2), Color("e8dcc0"))
+					draw_rect(Rect2(r.position.x + 44 + k * 26, r.position.y + 56, 1, 8), Color("8a929c"))
+				draw_rect(Rect2(r.position.x, r.position.y + 64, r.size.x, 8), Color("b08a5a"))
+				draw_rect(Rect2(r.position.x + 22, r.position.y + 56, 4, 8), Color("d8312c"))   # an extinguisher
+				# A TL lamp swinging down on one chain.
+				var swing := 0.6 + 0.5 * sin(_t * 3.0)
+				var hinge := r.position + Vector2(56, 36)
+				draw_line(r.position + Vector2(56, 0), hinge, Color("6a727c"), 1.0)
+				draw_line(hinge, hinge + Vector2(cos(swing), sin(swing)) * 26.0, Color("e8ecf0"), 3.0)
+			"ijsbaan":
+				SuburbArt.bands(self, Rect2(r.position, Vector2(r.size.x, 46)), Color("9aa6b4"), Color("dfe3e8"), 4)
+				draw_rect(Rect2(r.position.x, r.position.y + 46, r.size.x, 26), Color("e8edf2"))
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(10, 44), r.position + Vector2(14, 12),
+						r.position + Vector2(18, 44)]), Color("3a3e4a"))   # the church spire
+				draw_rect(Rect2(r.position.x, r.position.y + 50, 22, 22), Color("f4f7fb"))   # the banks and the ice
+				draw_rect(Rect2(r.position.x + r.size.x - 22, r.position.y + 50, 22, 22), Color("f4f7fb"))
+				draw_rect(Rect2(r.position.x + 22, r.position.y + 54, r.size.x - 44, 18), Color("b8cad6"))
+				for k in 5:
+					draw_rect(Rect2(r.position.x + 28 + k * 17, r.position.y + 57 + (k % 2) * 4, 10, 1), Color(1, 1, 1, 0.7))
+				var tree_x := r.get_center().x
+				for k in 3:
+					var y := r.position.y + 52 - k * 11
+					draw_colored_polygon(PackedVector2Array([Vector2(tree_x - 14 + k * 3, y), Vector2(tree_x, y - 16),
+							Vector2(tree_x + 14 - k * 3, y)]), Color("2f6a3a"))
+				Vfx.draw_star(self, Vector2(tree_x, r.position.y + 18), 4.0, Color("f8d24a"))
+				for k in 7:
+					draw_circle(Vector2(tree_x - 9 + k * 3, r.position.y + 48 - (k % 3) * 10),
+							1.0, [Color("ff4a4a"), Color("ffd34a"), Color("4aa8ff")][(k + int(_t * 3.0)) % 3])
+				# A snowball flying across, and the snow.
+				var bx := r.position.x + fmod(_t * 50.0, r.size.x)
+				draw_circle(Vector2(bx, r.position.y + 44 - sin(fmod(_t * 50.0, r.size.x) / r.size.x * PI) * 16.0), 2.5, Color.WHITE)
+				for k in 14:
+					var fy := r.position.y + fmod(k * 13.0 + _t * 14.0, r.size.y)
+					draw_rect(Rect2(r.position.x + fmod(k * 37.0, r.size.x), fy, 1, 1), Color.WHITE)
 			_:
 				draw_rect(r, Color("2a2f5a"))
 				MenuArt.sunburst(self, r.get_center(), 60, 12, _t * 0.8, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08))
