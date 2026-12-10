@@ -10,6 +10,8 @@ signal health_changed(fighter: Fighter)
 signal hit_landed(strength: float, at: Vector2, color: Color)
 signal meter_changed(fighter: Fighter)
 signal ultimate_started(fighter: Fighter, title: String)
+## A hit got through the guard (`part` is the body part it struck), after the damage is taken.
+signal took_hit(fighter: Fighter, damage: float, knockback: Vector2, part: RigidBody2D, heavy: bool)
 
 const WORLD_LAYER := 1
 const FIGHTER_LAYER := 2
@@ -1621,6 +1623,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	if damage > 0.0:
 		Vfx.sparks(get_parent(), face_point(), Color("d8f2ff"), 6 if heavy else 3, 140.0 + kb.length() * 0.2,
 				kb.normalized())
+	took_hit.emit(self, damage, kb, part, heavy)
 	_set_face("launch" if launched else ("hurt" if heavy else "wince"), 0.5 if heavy else 0.3)
 	if _voice_cooldown <= 0.0 and (heavy or randf() < 0.35):
 		_voice_cooldown = 0.35

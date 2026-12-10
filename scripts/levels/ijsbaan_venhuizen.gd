@@ -13,6 +13,7 @@ extends Level
 ##   Snowballs: the snow piles on the banks and on the ridge keep making snowballs (pick one up, attack throws
 ##   it). A snowball only pushes you back, but on the ice a push is a long slide... The snowmen burst into
 ##   snowballs when smashed.
+##   Christmas hats: everybody wears one; a heavy hit, a hit on the head or a KO knocks it off (ChristmasHats).
 ## Past either bank is a ring-out (the ditch).
 
 const LEFT_BANK := Rect2(-500, 110, 180, 70)
@@ -52,6 +53,7 @@ var _pile_timers: Array[float] = [0.0, 0.0, 0.0]
 var _lights_art: Array[Node2D] = []
 var _far_art: Node2D
 var _snow_art: Node2D
+var _hats: ChristmasHats
 
 
 func build() -> void:
@@ -89,10 +91,13 @@ func build() -> void:
 	add_destructible(Destructible.Kind.PRESENT, Vector2(-34, RIDGE.position.y))
 	add_destructible(Destructible.Kind.PRESENT, Vector2(-6, RIDGE.position.y))
 	_snow_art = add_art(_draw_snowfall, 7)
+	_hats = ChristmasHats.new(self)
+	add_child(_hats)
 
 
 func reset_round() -> void:
 	super.reset_round()
+	_hats.reset_round()
 	_pile_balls = [null, null, null]
 	for i in _pile_timers.size():
 		_pile_timers[i] = 0.3 + i * 0.2
