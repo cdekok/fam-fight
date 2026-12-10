@@ -107,15 +107,101 @@ static func sign_text(ci: CanvasItem, r: Rect2, lines: PackedStringArray, col: C
 
 # --- Scenery ----------------------------------------------------------------
 
-static func cloud(ci: CanvasItem, at: Vector2, s: float) -> void:
-	var puffs := [Vector2(-16, 0), Vector2(-6, -6), Vector2(6, -8), Vector2(16, -2), Vector2(0, 0)]
-	var radii := [7.0, 9.0, 10.0, 7.0, 9.0]
-	var shade := Color("d6e6f2")
+## A puffy cumulus: a shaded underside, a white body and sunlit tops (light from the upper left).
+## `shade` is the underside's colour (pick it from the sky), `lit` the colour of the sunny tops.
+static func cloud(ci: CanvasItem, at: Vector2, s: float, shade := Color("cfe0ee"), lit := Color("ffffff"),
+		body := Color("f4f8fb")) -> void:
+	var puffs := [Vector2(-16, 0), Vector2(-6, -6), Vector2(6, -8), Vector2(16, -2), Vector2(0, 0), Vector2(-24, 3),
+			Vector2(24, 3)]
+	var radii := [7.0, 9.0, 10.0, 7.0, 9.0, 4.5, 4.5]
+	# Each cloud gets its own lumps, picked from where it is.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x * 13.0 + at.y * 7.0)
 	for i in puffs.size():
-		ci.draw_circle(at + puffs[i] * s + Vector2(0, 2), radii[i] * s, shade)
+		puffs[i] += Vector2(rng.randf_range(-3, 3), rng.randf_range(-2.5, 2.0))
+		radii[i] *= rng.randf_range(0.8, 1.2)
+	if rng.randf() < 0.5:   # a tall tower on top
+		var tx := rng.randf_range(-10, 10)
+		puffs.append(Vector2(tx, -13))
+		radii.append(rng.randf_range(6.5, 8.5))
 	for i in puffs.size():
-		ci.draw_circle(at + puffs[i] * s, radii[i] * s, Color.WHITE)
-	ci.draw_rect(Rect2(at.x - 23 * s, at.y + 2 * s, 46 * s, 5 * s), shade)   # flat bottom
+		ci.draw_circle(at + puffs[i] * s + Vector2(0, 2.5 * s), radii[i] * s, shade)
+	for i in puffs.size():
+		ci.draw_circle(at + puffs[i] * s + Vector2(0, 0.5 * s), radii[i] * s * 0.94, body)
+	for i in puffs.size():   # the sunlit caps, offset toward the light
+		ci.draw_circle(at + puffs[i] * s + Vector2(-1.4, -1.8) * s, radii[i] * s * 0.66, lit)
+	ci.draw_rect(Rect2(at.x - 27 * s, at.y + 3 * s, 54 * s, 4 * s), shade)   # flat bottom
+	ci.draw_rect(Rect2(at.x - 22 * s, at.y + 6.5 * s, 44 * s, 1.5 * s), shade.darkened(0.06))
+
+
+## A smooth vertical gradient over `r` through `stops`, an array of [t (0..1), Color] pairs.
+static func gradient(ci: CanvasItem, r: Rect2, stops: Array) -> void:
+	for i in stops.size() - 1:
+		var y0: float = r.position.y + r.size.y * float(stops[i][0])
+		var y1: float = r.position.y + r.size.y * float(stops[i + 1][0])
+		var c0: Color = stops[i][1]
+		var c1: Color = stops[i + 1][1]
+		ci.draw_polygon(PackedVector2Array([Vector2(r.position.x, y0), Vector2(r.end.x, y0), Vector2(r.end.x, y1),
+				Vector2(r.position.x, y1)]), PackedColorArray([c0, c0, c1, c1]))
+
+
+## A whole sky for a backdrop layer: `top` far overhead, fading through `mid` to `low` at the horizon
+## (world y ≈ `horizon`), flat below. Drawn wide enough for any zoom.
+static func sky(ci: CanvasItem, top: Color, mid: Color, low: Color, horizon := 60.0) -> void:
+	ci.draw_rect(Rect2(-1600, -1400, 3200, 900), top)
+	gradient(ci, Rect2(-1600, -500, 3200, horizon + 500), [[0.0, top], [0.55, mid], [1.0, low]])
+	ci.draw_rect(Rect2(-1600, horizon - 1, 3200, 1400), low)
+
+
+## A soft round glow (a sun, a lamp, a window at night): `rings` circles fading out to `radius`.
+static func glow(ci: CanvasItem, at: Vector2, radius: float, col: Color, rings := 8) -> void:
+	for i in rings:
+		var t := float(i) / rings
+		ci.draw_circle(at, radius * (1.0 - t), Color(col, col.a * (0.25 + t * t) / rings * 2.0))
+
+
+## The ground cut away under a floor, like a slice of earth in a diorama: `top` is the surface material's
+## colour band (grass, sand, tiles...) already drawn above `r`; this fills `r` with soil strata that get
+## darker with depth, pebbles, roots and the odd buried thing.
+static func soil(ci: CanvasItem, r: Rect2, seed_value := 0, dirt := Color("7a5a3e"), roots := true) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var deep := dirt.darkened(0.55)
+	gradient(ci, r, [[0.0, dirt], [0.35, dirt.darkened(0.18)], [1.0, deep]])
+	# Wavy strata lines.
+	for band in 4:
+		var by := r.position.y + 10.0 + band * (r.size.y - 10.0) / 4.0
+		var col := dirt.darkened(0.3 + band * 0.08)
+		var x := r.position.x
+		while x < r.end.x:
+			var w := rng.randf_range(8, 22)
+			var yy := roundf(by + sin(x * 0.03 + band) * 3.0)
+			ci.draw_rect(Rect2(x, yy, minf(w, r.end.x - x), 1), col)
+			x += w + rng.randf_range(2, 10)
+	# Pebbles: lighter rounded stones with a dark underside.
+	for i in int(r.size.x * r.size.y / 260.0):
+		var p := Vector2(rng.randf_range(r.position.x + 3, r.end.x - 6), rng.randf_range(r.position.y + 6, r.end.y - 4)).floor()
+		var w := rng.randi_range(2, 5)
+		var depth := (p.y - r.position.y) / r.size.y
+		var stone := Color("a89a88").lerp(Color("5a5048"), depth).lerp(dirt, 0.25)
+		ci.draw_rect(Rect2(p + Vector2(0, 1), Vector2(w, 2)), stone.darkened(0.35))
+		ci.draw_rect(Rect2(p, Vector2(w, 2)), stone)
+		ci.draw_rect(Rect2(p, Vector2(maxf(1, w - 2), 1)), stone.lightened(0.2))
+	# Roots hanging down from the surface.
+	if roots:
+		for i in int(r.size.x / 70.0):
+			var x := rng.randf_range(r.position.x + 6, r.end.x - 6)
+			var y := r.position.y + 2.0
+			var length := rng.randf_range(10, minf(34.0, r.size.y * 0.6))
+			var col := Color("4a3424")
+			while y < r.position.y + length:
+				ci.draw_rect(Rect2(roundf(x), roundf(y), 1, 2), col)
+				x += rng.randf_range(-1.0, 1.0)
+				y += 2.0
+				if rng.randf() < 0.2:
+					ci.draw_rect(Rect2(roundf(x) + (1 if rng.randf() < 0.5 else -2), roundf(y), 2, 1), col)
+	# A darker lip right under the surface, so the top reads as a shelf.
+	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2), dirt.darkened(0.35))
 
 
 static func tree(ci: CanvasItem, x: float, base_y: float, size: float, leaf := LEAF, seed_value := 0) -> void:

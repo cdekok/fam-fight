@@ -75,10 +75,12 @@ func _paint_bank(ci: CanvasItem, r: Rect2, right: bool) -> void:
 	var outer_x := r.end.x if right else r.position.x
 	var dir := 1.0 if right else -1.0    # pointing outward
 	# Earth and grass under the sidewalk.
-	ci.draw_rect(r, Color("6aae5a"))
-	for i in 60:
-		var p := Vector2(rng.randf_range(r.position.x, r.end.x - 2), rng.randf_range(r.position.y + 10, r.end.y)).floor()
-		ci.draw_rect(Rect2(p, Vector2(2, 1)), Color("5a9a4c"))
+	# Earth under the sidewalk, with a band of turf just under the slabs.
+	SuburbArt.soil(ci, Rect2(r.position.x, r.position.y + 6, r.size.x, r.size.y - 6), 40 + int(right), Color("7a5a3e"))
+	SuburbArt.gradient(ci, Rect2(r.position.x, r.position.y + 6, r.size.x, 8), [[0.0, Color("6aae5a")], [1.0, Color("4a7a3a")]])
+	for i in int(r.size.x / 3.0):   # grass roots reaching into the earth
+		var gx := r.position.x + i * 3.0 + rng.randf_range(0, 2)
+		ci.draw_rect(Rect2(floorf(gx), r.position.y + 14, 1, rng.randi_range(1, 3)), Color("4a6a32"))
 	# The concrete abutment the bridge rests on.
 	var wall := Rect2(inner_x - (0.0 if right else 22.0), r.position.y + 6, 22, r.size.y - 6)
 	ci.draw_rect(wall, Color("b4afa5"))

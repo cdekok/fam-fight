@@ -214,13 +214,13 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> v
 
 
 func _draw_sky(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, -1200, 3200, 1000), SKY_TOP)
-	SuburbArt.bands(ci, Rect2(-1600, -200, 3200, 110), SKY_TOP, SKY_MID, 6)
-	SuburbArt.bands(ci, Rect2(-1600, -90, 3200, 110), SKY_MID, SKY_LOW, 6)
-	SuburbArt.bands(ci, Rect2(-1600, 20, 3200, 40), SKY_LOW, SKY_GLOW, 4)
-	ci.draw_rect(Rect2(-1600, 60, 3200, 1200), SKY_GLOW)
-	# The setting sun, sliced by thin bands of haze.
+	ci.draw_rect(Rect2(-1600, -1400, 3200, 1200), SKY_TOP)
+	SuburbArt.gradient(ci, Rect2(-1600, -200, 3200, 260), [[0.0, SKY_TOP], [0.25, SKY_TOP.lerp(SKY_MID, 0.5)],
+			[0.45, SKY_MID], [0.8, SKY_LOW], [1.0, SKY_GLOW]])
+	ci.draw_rect(Rect2(-1600, 59, 3200, 1200), SKY_GLOW)
+	# The setting sun, sliced by thin bands of haze, with a big warm bloom around it.
 	var sun := Vector2(150, 30)
+	SuburbArt.glow(ci, sun, 320, Color(1.0, 0.75, 0.45, 0.45), 14)
 	for k in 4:
 		ci.draw_circle(sun, 70.0 - k * 14.0, Color(1.0, 0.85, 0.55, 0.12))
 	ci.draw_circle(sun, 30, Color("ffe7a0"))
@@ -260,14 +260,36 @@ func _draw_far(ci: CanvasItem) -> void:
 		var x := -900.0 + i * 30.0 + rng.randf_range(-8, 8)
 		var r := rng.randf_range(14, 30)
 		ci.draw_circle(Vector2(x, base - r * 0.5), r, DUSK.lightened(0.08))
+	# Tall poplars and a few big trees between the houses, in silhouette with a warm rim from the sun.
+	for i in 14:
+		var tx := rng.randf_range(-880, 880)
+		var th := rng.randf_range(50, 90)
+		ci.draw_rect(Rect2(roundf(tx) - 1, base - th * 0.4, 3, th * 0.4 + 10), DUSK.darkened(0.2))
+		var pts := PackedVector2Array()
+		for k in 12:
+			var a := TAU * k / 12.0
+			pts.append(Vector2(tx, base - th * 0.6) + Vector2(cos(a) * th * 0.18, sin(a) * th * 0.45))
+		ci.draw_colored_polygon(pts, DUSK.darkened(0.1))
+		var rim := 1.0 if tx < 150.0 else -1.0   # lit on the side facing the sun
+		ci.draw_line(Vector2(tx + rim * th * 0.17, base - th * 0.75), Vector2(tx + rim * th * 0.15, base - th * 0.45),
+				Color(1.0, 0.6, 0.4, 0.5), 1.0)
 	var x := -880.0
 	while x < 880.0:
 		var w := rng.randf_range(60, 90)
 		var h := rng.randf_range(26, 40)
 		var top := base - h
-		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 4, top), Vector2(x + w / 2.0, top - w * 0.35),
-				Vector2(x + w + 4, top)]), DUSK.darkened(0.15), Color(0, 0, 0, 0))
-		ci.draw_rect(Rect2(x, top, w, h + 80), DUSK)
+		var peak := Vector2(x + w / 2.0, top - w * 0.35)
+		if rng.randf() < 0.35:   # a TV aerial
+			ci.draw_line(peak, peak + Vector2(0, -12), DUSK.darkened(0.3), 1.0)
+			ci.draw_line(peak + Vector2(-5, -10), peak + Vector2(5, -10), DUSK.darkened(0.3), 1.0)
+			ci.draw_line(peak + Vector2(-3, -7), peak + Vector2(3, -7), DUSK.darkened(0.3), 1.0)
+		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 4, top), peak, Vector2(x + w + 4, top)]), DUSK.darkened(0.15),
+				Color(0, 0, 0, 0))
+		# The roof slope facing the sun catches the last light.
+		var lit_side := 1.0 if peak.x < 150.0 else -1.0
+		ci.draw_line(peak, Vector2(peak.x + lit_side * (w / 2.0 + 4), top), Color(1.0, 0.62, 0.42, 0.7), 1.0)
+		SuburbArt.gradient(ci, Rect2(x, top, w, h + 80), [[0.0, DUSK.lightened(0.04)], [0.5, DUSK.darkened(0.12)], [1.0, DUSK.darkened(0.2)]])
+		ci.draw_rect(Rect2(x, top, w, 2), DUSK.darkened(0.35))   # eaves shadow
 		for k in 3:
 			if rng.randf() < 0.55:
 				var wr := Rect2(roundf(x + 8 + k * (w - 20) / 2.0), roundf(top + 8), 7, 8)
@@ -473,10 +495,17 @@ func _paint_ground(ci: CanvasItem, r: Rect2, lawn: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3 if lawn else 5
 	# Under the surface: soil (lawn) or a stone base, with a stone wall face at the outer edge.
-	ci.draw_rect(r, Color("6a4a32") if lawn else Color("8a7c6a"))
-	for i in 30:
-		var p := Vector2(rng.randf_range(r.position.x, r.end.x - 4), rng.randf_range(r.position.y + 8, r.end.y - 2)).floor()
-		ci.draw_rect(Rect2(p, Vector2(rng.randi_range(2, 4), 2)), Color("5a3c26") if lawn else Color("766a5a"))
+	var under := Rect2(r.position.x, r.position.y + 6, r.size.x, r.size.y - 6)
+	if lawn:
+		SuburbArt.soil(ci, under, 31, Color("6e4c34"))
+	else:
+		# The patio's bed: a layer of sand, then rubble, then the earth.
+		SuburbArt.soil(ci, under, 32, Color("6e5a46"), false)
+		ci.draw_rect(Rect2(under.position.x, under.position.y, under.size.x, 5), Color("c8b48c"))
+		ci.draw_rect(Rect2(under.position.x, under.position.y + 5, under.size.x, 1), Color("9a8a6a"))
+		for i in int(under.size.x / 5.0):
+			var p := Vector2(under.position.x + i * 5 + rng.randf_range(0, 3), under.position.y + 6 + rng.randf_range(0, 6)).floor()
+			ci.draw_rect(Rect2(p, Vector2(rng.randi_range(2, 4), 2)), Color("9a9088").lightened(rng.randf_range(-0.1, 0.15)))
 	var wall_w := 14.0
 	var outer_x := r.position.x if lawn else r.end.x - wall_w
 	var wall := Rect2(outer_x, r.position.y + 4, wall_w, r.size.y - 4)

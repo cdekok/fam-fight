@@ -228,16 +228,24 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> v
 
 
 func _draw_sky(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, -1200, 3200, 1000), SKY_TOP)
-	SuburbArt.bands(ci, Rect2(-1600, -200, 3200, 260), SKY_TOP, SKY_LOW, 8)
-	ci.draw_rect(Rect2(-1600, 60, 3200, 1200), SKY_LOW)
+	SuburbArt.sky(ci, SKY_TOP.darkened(0.1), Color("62a8e4"), SKY_LOW, 80.0)
+	SuburbArt.glow(ci, Vector2(-420, -160), 170, Color(1.0, 0.97, 0.85, 0.5), 10)
+	# High streaks of cirrus.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 10:
+		var p := Vector2(rng.randf_range(-900, 900), rng.randf_range(-420, -260)).floor()
+		var w := rng.randf_range(60, 140)
+		ci.draw_rect(Rect2(p, Vector2(w, 2)), Color(1, 1, 1, 0.28))
+		ci.draw_rect(Rect2(p + Vector2(w * 0.2, 3), Vector2(w * 0.6, 1)), Color(1, 1, 1, 0.2))
 
 
 func _draw_clouds(ci: CanvasItem) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
-	for i in 12:
-		SuburbArt.cloud(ci, Vector2(rng.randf_range(-900, 900), rng.randf_range(-380, -120)).floor(), rng.randf_range(0.8, 1.6))
+	for i in 18:
+		SuburbArt.cloud(ci, Vector2(rng.randf_range(-800, 800), rng.randf_range(-300, -40)).floor(), rng.randf_range(0.8, 1.6),
+				Color("b8d4ec"))
 
 
 ## A Dutch village street behind: gabled brick houses, bare winter trees and a church spire.
@@ -562,14 +570,22 @@ func _chair(ci: CanvasItem, x: float, facing: float) -> void:
 func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6
-	ci.draw_rect(r, Color("7a3e2c"))
+	# The old brick foundation: each brick its own shade, darker and damper toward the bottom, with moss.
+	SuburbArt.gradient(ci, r, [[0.0, Color("6a3424")], [1.0, Color("3a1c14")]])
 	var y := r.position.y + 6
 	var row := 0
 	while y < r.end.y:
-		ci.draw_rect(Rect2(r.position.x, y, r.size.x, 1), Color("5a2a1e"))
-		var x := r.position.x + (0.0 if row % 2 else 6.0)
+		var depth := (y - r.position.y) / r.size.y
+		var x := r.position.x + (0.0 if row % 2 else 6.0) - 12.0
 		while x < r.end.x:
-			ci.draw_rect(Rect2(x, y + 1, 1, 5), Color("5a2a1e"))
+			var brick := Color("8a4632").lerp(Color("4a241a"), depth * 0.8)
+			brick = brick.lightened(rng.randf_range(-0.12, 0.1))
+			var br := Rect2(x + 1, y + 1, 11, 5).intersection(r)
+			if br.has_area():
+				ci.draw_rect(br, brick)
+				ci.draw_rect(Rect2(br.position, Vector2(br.size.x, 1)), brick.lightened(0.12))
+				if rng.randf() < 0.12 * depth * 3.0:   # moss in the damp joints
+					ci.draw_rect(Rect2(br.position.x + rng.randi_range(0, 6), br.end.y - 1, rng.randi_range(2, 5), 1), Color("4a6a32"))
 			x += 12.0
 		y += 6.0
 		row += 1

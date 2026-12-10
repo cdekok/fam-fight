@@ -228,16 +228,20 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> v
 
 
 func _draw_sky(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, -1200, 3200, 1000), SKY_TOP)
-	SuburbArt.bands(ci, Rect2(-1600, -200, 3200, 260), SKY_TOP, SKY_LOW, 8)
-	ci.draw_rect(Rect2(-1600, 60, 3200, 1200), SKY_LOW)
+	SuburbArt.sky(ci, SKY_TOP.darkened(0.08), Color("6fb0ea"), SKY_LOW, 80.0)
+	SuburbArt.glow(ci, Vector2(-380, -300), 160, Color(1.0, 0.98, 0.85, 0.5), 10)   # the sun, off to the upper left
+	ci.draw_circle(Vector2(-380, -300), 16, Color("fffbe8"))
 
 
 func _draw_clouds(ci: CanvasItem) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 33
+	for i in 8:   # a thin far bank low down, hazed into the sky
+		SuburbArt.cloud(ci, Vector2(-1000 + i * 260 + rng.randf_range(-40, 40), rng.randf_range(-30, 0)).floor(),
+				rng.randf_range(1.4, 2.0), Color("b8d6ee"), Color("e6f2fb"), Color("d4e8f6"))
 	for i in 14:   # the big puffy cumulus from the photo
-		SuburbArt.cloud(ci, Vector2(rng.randf_range(-900, 900), rng.randf_range(-360, -100)).floor(), rng.randf_range(1.0, 2.0))
+		SuburbArt.cloud(ci, Vector2(rng.randf_range(-900, 900), rng.randf_range(-360, -100)).floor(), rng.randf_range(1.0, 2.0),
+				Color("bcd6ec"))
 
 
 ## Venhuizen behind the school: low brick houses with dark tiled roofs.
@@ -250,11 +254,29 @@ func _draw_village(ci: CanvasItem) -> void:
 		var w := rng.randf_range(50, 80)
 		var h := rng.randf_range(36, 54)
 		var top := base - h
-		ci.draw_rect(Rect2(x, top, w, h + 100), [Color("8a5a48"), Color("9a6a52"), Color("a8a49a")][rng.randi() % 3])
-		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 2, top), Vector2(x + w / 2.0, top - w * 0.45),
-				Vector2(x + w + 2, top)]), Color("3a4258") if rng.randf() < 0.6 else Color("a8503a"))
+		var wall: Color = [Color("8a5a48"), Color("9a6a52"), Color("a8a49a")][rng.randi() % 3]
+		ci.draw_rect(Rect2(x, top, w, h + 100), wall)
+		for by in range(int(top) + 3, int(base) + 40, 4):   # brick courses
+			ci.draw_rect(Rect2(x, by, w, 1), wall.darkened(0.08))
+		ci.draw_rect(Rect2(x + w - 6, top, 6, h + 100), wall.darkened(0.12))   # the shaded side
+		var roof := Color("3a4258") if rng.randf() < 0.6 else Color("a8503a")
+		var peak := Vector2(x + w / 2.0, top - w * 0.45)
+		if rng.randf() < 0.5:   # a chimney
+			SuburbArt.box(ci, Rect2(roundf(x + w * 0.68), roundf(top - w * 0.36), 7, 16), Color("7e3e2c"))
+		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 2, top), peak, Vector2(x + w + 2, top)]), roof)
+		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 1, top - 1), peak + Vector2(0, 1), Vector2(peak.x, top - 1)]),
+				roof.lightened(0.15), Color(0, 0, 0, 0))   # the sunlit slope
+		for k in int(w / 8.0):   # tile rows
+			var ty := top - 3.0 - k * 4.0
+			var half := (ty - peak.y) / (top - peak.y) * (w / 2.0 + 2.0)
+			if half > 2.0:
+				ci.draw_rect(Rect2(roundf(peak.x - half), roundf(ty), roundf(half * 2.0), 1), roof.darkened(0.15))
+		ci.draw_rect(Rect2(x - 2, top, w + 4, 2), roof.darkened(0.4))   # eaves shadow
 		SuburbArt.window(ci, Rect2(roundf(x + 10), roundf(top + 12), 12, 14))
 		SuburbArt.window(ci, Rect2(roundf(x + w - 22), roundf(top + 12), 12, 14))
+		if rng.randf() < 0.6:   # a dormer or a round attic window
+			ci.draw_circle(peak + Vector2(0, w * 0.22), 3, Color("e8e4d8"))
+			ci.draw_circle(peak + Vector2(0, w * 0.22), 2, SuburbArt.GLASS)
 		x += w + rng.randf_range(10, 40)
 
 
@@ -267,8 +289,22 @@ func _draw_far_trees(ci: CanvasItem) -> void:
 		var s := rng.randf_range(34, 52)
 		SuburbArt.box(ci, Rect2(tx - 3, 30, 6, 90), Color("5a4a3a"))
 		SuburbArt.canopy(ci, Vector2(tx, 10 - s * 0.3), s, Color("4f8a3c"), rng)
+	# The playing field behind the school, mown in stripes, running down out of sight behind the yard.
+	SuburbArt.gradient(ci, Rect2(-1100, 108, 2200, 500), [[0.0, Color("6aa84e")], [0.3, Color("5e9a44")], [1.0, Color("4a8436")]])
+	for k in 22:
+		ci.draw_rect(Rect2(-1100 + k * 100, 108, 50, 500), Color(1, 1, 1, 0.05))
 	for i in 30:
 		SuburbArt.bush(ci, Vector2(-900 + i * 62, 112), 70, Color("3f7a32"))
+	# The green mesh fence around the school grounds.
+	var fy := 150.0
+	ci.draw_rect(Rect2(-1100, fy - 26, 2200, 26), Color(0.16, 0.36, 0.24, 0.35))
+	var px := -1100.0
+	while px < 1100.0:
+		ci.draw_rect(Rect2(px, fy - 28, 2, 28), Color("2d5a3a"))
+		px += 40.0
+	for yy in range(int(fy) - 26, int(fy), 5):
+		ci.draw_rect(Rect2(-1100, yy, 2200, 1), Color(0.18, 0.4, 0.26, 0.55))
+	ci.draw_rect(Rect2(-1100, fy - 28, 2200, 2), Color("2d5a3a"))
 
 
 # --- The school -------------------------------------------------------------------
@@ -487,7 +523,11 @@ func _bike(ci: CanvasItem, at: Vector2, frame_col: Color) -> void:
 
 ## Grey square schoolyard tiles on the left, sand on the right with a grassy edge, earth below.
 func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
-	ci.draw_rect(r, Color("6a5a48"))
+	SuburbArt.soil(ci, Rect2(r.position.x, r.position.y + 8, r.size.x, r.size.y - 8), 17, Color("7a5e44"))
+	# The tiles sit on a bed of sand under the schoolyard.
+	var bed_cut := SAND_X - r.get_center().x
+	ci.draw_rect(Rect2(r.position.x, r.position.y + 9, bed_cut - r.position.x, 4), Color("b8a684"))
+	ci.draw_rect(Rect2(r.position.x, r.position.y + 13, bed_cut - r.position.x, 1), Color("8a7a5c"))
 	var cut := SAND_X - r.get_center().x
 	var tiles := Rect2(r.position.x, r.position.y, cut - r.position.x, 8)
 	ci.draw_rect(tiles, TILE)

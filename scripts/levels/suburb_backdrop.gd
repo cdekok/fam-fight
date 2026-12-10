@@ -67,9 +67,8 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 
 
 func _draw_sky(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, -1200, 3200, 1000), Color("5fb4ea"))
-	SuburbArt.bands(ci, Rect2(-1600, -200, 3200, 260), Color("63b7ea"), Color("cdeefa"), 9)
-	ci.draw_rect(Rect2(-1600, 60, 3200, 1200), Color("cdeefa"))
+	SuburbArt.sky(ci, Color("4ea6e4"), Color("86c8f0"), Color("cdeefa"), 60.0)
+	SuburbArt.glow(ci, Vector2(-560, -330), 220, Color(1.0, 0.98, 0.86, 0.5), 12)
 
 
 func _draw_clouds(ci: CanvasItem) -> void:

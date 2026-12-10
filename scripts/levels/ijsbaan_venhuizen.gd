@@ -170,17 +170,44 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 
 ## A flat, grey winter sky, a little brighter near the horizon.
 func _draw_sky(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, -1200, 3200, 1000), SKY_TOP)
-	SuburbArt.bands(ci, Rect2(-1600, -200, 3200, 260), SKY_TOP, SKY_LOW, 8)
-	ci.draw_rect(Rect2(-1600, 60, 3200, 1200), SKY_LOW)
+	SuburbArt.sky(ci, Color("7d8aa0"), Color("b4bccb"), Color("ece2dc"), 90.0)
+	# The low winter sun, a pale disc behind the overcast.
+	SuburbArt.glow(ci, Vector2(470, -10), 200, Color(1.0, 0.93, 0.82, 0.55), 12)
+	ci.draw_circle(Vector2(470, -10), 14, Color(1.0, 0.97, 0.9, 0.7))
+	# Soft layers of stratus: long flat bands of cloud, lit underneath by the sun.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	for i in 26:
+		var c := Vector2(rng.randf_range(-1200, 1200), rng.randf_range(-360, 20))
+		var w := rng.randf_range(160, 380)
+		var h := rng.randf_range(10, 22)
+		var light := 0.5 + (c.y + 360.0) / 380.0 * 0.5
+		var col := Color("8a96a8").lerp(Color("e8e2e0"), light)
+		for k in 4:
+			var shrink := k * 0.18
+			ci.draw_rect(Rect2(c.x - w * (0.5 - shrink * 0.5), c.y - h * (0.5 - shrink * 0.3), w * (1.0 - shrink),
+					h * (1.0 - shrink * 0.6)).abs(), Color(col, 0.16))
+		ci.draw_rect(Rect2(c.x - w * 0.35, c.y + h * 0.3, w * 0.7, 2), Color(1.0, 0.95, 0.9, 0.18))
 
 
 ## Venhuizen: brick houses with snowy roofs and the church spire on the left; the long greenhouses and the farm
 ## sheds on the right; flat snowy polder in between.
 func _draw_village(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(-1600, 96, 3200, 600), Color("e6ebf0"))
+	# The flat snowy polder: lighter far off, with frozen ditches, rows of pollard willows and fence posts.
+	SuburbArt.gradient(ci, Rect2(-1600, 96, 3200, 140), [[0.0, Color("e2e6ec")], [1.0, Color("f0f3f6")]])
+	ci.draw_rect(Rect2(-1600, 236, 3200, 500), Color("f0f3f6"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
+	for k in 7:   # ditches, getting wider (closer) lower down
+		var dy := 104.0 + k * k * 2.2
+		ci.draw_rect(Rect2(-1600, roundf(dy), 3200, 1 + k / 3), Color("b4c2d0"))
+		ci.draw_rect(Rect2(-1600, roundf(dy) + 1 + k / 3, 3200, 1), Color("ffffff"))
+	for k in 70:   # little willows along the ditches
+		var wy := 104.0 + (k % 4) * (k % 4) * 2.2 * 2.0
+		var wx := rng.randf_range(-1500, 1500)
+		var wh := 3.0 + (k % 4) * 1.2
+		ci.draw_rect(Rect2(roundf(wx), roundf(wy - wh), 1, wh), Color("8a807a"))
+		ci.draw_circle(Vector2(wx, wy - wh), wh * 0.6, Color(0.55, 0.5, 0.48, 0.5))
 	var base := 100.0
 	var x := -440.0   # (this layer's x is offset: the middle of the screen is about x = 270 here)
 	while x < -10.0:
@@ -265,7 +292,10 @@ func _draw_far_trees(ci: CanvasItem) -> void:
 		var tx := -900.0 + i * 84.0 + rng.randf_range(-24, 24)
 		var h := rng.randf_range(90, 150)
 		_bare_tree(ci, Vector2(tx, 112), h, rng)
-	ci.draw_rect(Rect2(-1000, 108, 2000, 400), Color("e8edf2"))
+	SuburbArt.gradient(ci, Rect2(-1000, 108, 2000, 120), [[0.0, Color("e2e8ee")], [1.0, Color("f2f5f8")]])
+	ci.draw_rect(Rect2(-1000, 226, 2000, 300), Color("f2f5f8"))
+	for k in 40:   # drifts and footprints in the near snow
+		ci.draw_rect(Rect2(rng.randf_range(-1000, 1000), rng.randf_range(112, 160), rng.randf_range(8, 30), 1), Color("d4dde6"))
 
 
 func _bare_tree(ci: CanvasItem, base: Vector2, h: float, rng: RandomNumberGenerator) -> void:
@@ -400,6 +430,13 @@ func _draw_tree(ci: CanvasItem) -> void:
 		SuburbArt.poly(ci, tri, Color("2f6a3a"))
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - half + 4, y - 1), Vector2(cx - half * 0.35, y - 7),
 				Vector2(cx + half * 0.4, y - 5), Vector2(cx + half - 4, y - 1)]), SNOW)
+	# Shade on the side away from the sun, so the tree reads as a cone.
+	for i in tiers.size():
+		var y: float = tiers[i][0]
+		var half: float = tiers[i][1]
+		var peak: float = top if i == tiers.size() - 1 else tiers[i + 1][0] - 18
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(cx + 2, peak + 4), Vector2(cx + half - 2, y - 1),
+				Vector2(cx + half * 0.3, y - 1)]), Color(0.05, 0.15, 0.1, 0.3))
 	# A garland of lights wound round the tree.
 	var blink := int(_t * 3.0)
 	for i in 24:
@@ -474,7 +511,10 @@ func _draw_snowfall(ci: CanvasItem) -> void:
 
 ## A snowy bank: deep snow on top, frozen earth below.
 func _paint_bank(ci: CanvasItem, r: Rect2) -> void:
-	ci.draw_rect(r, Color("5a4e46"))
+	SuburbArt.soil(ci, r, int(r.position.x), Color("6a5e56"), true)
+	# Frost creeping down into the top of the frozen earth.
+	SuburbArt.gradient(ci, Rect2(r.position.x, r.position.y + 9, r.size.x, 14), [[0.0, Color(0.85, 0.9, 0.96, 0.6)],
+			[1.0, Color(0.85, 0.9, 0.96, 0.0)]])
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 9), SNOW)
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 7, r.size.x, 2), SNOW_SHADE)
 	var rng := RandomNumberGenerator.new()
@@ -489,7 +529,22 @@ func _paint_bank(ci: CanvasItem, r: Rect2) -> void:
 ## The rink: pale blue-grey ice criss-crossed with skate scratches, a few shiny patches, and a dark edge of
 ## frozen water below.
 func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
-	ci.draw_rect(r, Color("4a6070"))
+	# Deep, dark water under the ice, lit greenish-blue near the top, with the tree's lights glimmering in it.
+	SuburbArt.gradient(ci, r, [[0.0, Color("5a7a8c")], [0.35, Color("34505e")], [1.0, Color("16242e")]])
+	var cx := STAR.get_center().x - r.get_center().x
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = 12
+	for i in 18:
+		var col: Color = LIGHTS[i % LIGHTS.size()]
+		var p := Vector2(cx + wrng.randf_range(-50, 50), r.position.y + wrng.randf_range(20, 44))
+		ci.draw_rect(Rect2(p.floor(), Vector2(wrng.randi_range(2, 5), 1)), Color(col, 0.35))
+	for i in 30:   # light rippling through the water
+		var p := Vector2(wrng.randf_range(r.position.x, r.end.x - 20), r.position.y + wrng.randf_range(18, r.size.y - 6))
+		ci.draw_rect(Rect2(p.floor(), Vector2(wrng.randf_range(6, 18), 1)), Color(0.6, 0.8, 0.9, 0.12))
+	for i in 14:   # weeds frozen at the bottom of the ditch
+		var wx := wrng.randf_range(r.position.x + 4, r.end.x - 4)
+		var wh := wrng.randf_range(6, 16)
+		ci.draw_line(Vector2(wx, r.end.y - 1), Vector2(wx + wrng.randf_range(-3, 3), r.end.y - wh), Color("2a4a3a"), 1.0)
 	var top := Rect2(r.position.x, r.position.y, r.size.x, 10)
 	ci.draw_rect(top, ICE_COL)
 	ci.draw_rect(Rect2(top.position.x, top.position.y, top.size.x, 1), Color.WHITE)
@@ -506,7 +561,15 @@ func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
 	for i in 12:   # snow dust blown onto the ice
 		var x := rng.randf_range(top.position.x, top.end.x - 12)
 		ci.draw_rect(Rect2(x, top.position.y, rng.randf_range(6, 16), 1), SNOW)
+	# The tree's lights reflected in the ice right under it.
+	for i in 10:
+		var col: Color = LIGHTS[i % LIGHTS.size()]
+		var rx := cx - 40.0 + i * 9.0 + sin(i * 2.3) * 3.0
+		ci.draw_rect(Rect2(roundf(rx), top.position.y + 4 + (i % 3) * 2, 2, 1), Color(col, 0.6))
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 10, r.size.x, 6), ICE_DARK)   # the ice slab's edge
+	for i in 10:   # cracks running into the slab
+		var a := Vector2(rng.randf_range(r.position.x + 4, r.end.x - 10), r.position.y + 10)
+		ci.draw_line(a, a + Vector2(rng.randf_range(-4, 4), 5), Color(1, 1, 1, 0.35), 1.0)
 	for i in 20:   # bubbles frozen in it
 		ci.draw_rect(Rect2(rng.randf_range(r.position.x, r.end.x - 2), r.position.y + rng.randf_range(11, 15), 1, 1),
 				Color(1, 1, 1, 0.4))
