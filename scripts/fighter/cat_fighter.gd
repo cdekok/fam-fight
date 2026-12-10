@@ -3,7 +3,9 @@ extends Fighter
 ## Snowball: a kitten on four legs, built from the same active-ragdoll parts as the humans.
 ## The front legs use the arm names (UpperArmL/R, LowerArmL/R) and the hind legs the leg names, so weapons,
 ## hits, throws and towel snaps work unchanged. The torso lies flat, the head sits in front, a two-part tail behind.
-## Attack = scratch with a front paw (the paws take turns, rearing up to swipe). Kick = bite (a lunge with the head).
+## Attack = scratch: she rears up on her hind legs like a boxing kitten, shimmies the paw high, then swipes it down
+## while the other paw bats away patty-cake style (the paws take turns). Kick = bite: the classic butt wiggle,
+## crouched low with the rump shaking and the tail lashing, then a stretched-out pounce, jaws first.
 ## Turning around mirrors the whole rig about the torso (the head has to end up in front), see _mirror_rig().
 ##
 ## Colours from the .tres: skin_color = fur, hair_color = the grey head patch, top_accent = pink (ears, nose,
@@ -20,14 +22,16 @@ const MOUTH := Vector2(5.5, 1.5)   # in the head's space, facing +x
 const CAT_DUCK_RIDE := 0.7      # ducking: belly low, legs folded (a share of CAT_RIDE)
 const CAT_LIE_RIDE := 0.42      # lying down: belly on the floor
 const CAT_MOVES := {
-	"scratch": {"windup": 0.06, "hold_end": 0.18, "total": 0.25, "cooldown": 0.03, "reach": 8.0,
+	"scratch": {"windup": 0.08, "hold_end": 0.19, "total": 0.26, "cooldown": 0.02, "reach": 8.0,
 			"damage": 1.0, "knockback": 0.3, "lift": 15.0, "snap": 260.0},
-	"bite": {"windup": 0.11, "hold_end": 0.25, "total": 0.36, "cooldown": 0.12, "reach": 0.0,
+	# The wind-up is long enough to read the butt wiggle; the cooldown is shorter to keep the old rhythm.
+	"bite": {"windup": 0.17, "hold_end": 0.31, "total": 0.42, "cooldown": 0.07, "reach": 0.0,
 			"damage": 1.6, "knockback": 0.45, "lift": 25.0, "snap": 280.0},
 }
 const SCRATCH_WORDS := ["SCRATCH!", "SWIPE!", "MRROW!"]
 const BITE_WORDS := ["CHOMP!", "NOM!", "CRUNCH!"]
 const TIGER_WORDS := ["RAWR!", "MAUL!", "GRRR!"]
+const WIGGLE_SPEED := 55.0      # the butt wiggle before a pounce (radians per second)
 
 var _rig_facing := 1
 var _joint_specs: Array = []   # [joint, body a, body b, anchor in a's local space]
@@ -196,11 +200,20 @@ func _apply_balance() -> void:
 	_hold_up()
 	# Level while standing; nose up on the way up and down on the way down in the air.
 	var tilt := 0.0 if grounded else facing * clampf(torso.linear_velocity.y / 1200.0, -0.35, 0.35)
-	if _move_name == "scratch":
-		tilt = -facing * 0.35   # rear up on the hind legs to swipe
-	elif _move_name == "bite":
-		tilt = -facing * 0.15 if _attack_elapsed < CAT_MOVES.bite.windup else facing * 0.15
 	var gain := 0.35 * stiffness
+	var t := _attack_elapsed
+	if _move_name == "scratch":
+		# Rear right up on the hind legs to wind up, then come down into the swipe.
+		tilt = -facing * (0.6 if t < CAT_MOVES.scratch.windup else 0.2)
+		gain = 0.6 * stiffness
+	elif _move_name == "bite":
+		if t < CAT_MOVES.bite.windup:
+			tilt = facing * (0.18 + 0.14 * sin(t * WIGGLE_SPEED))   # nose down, rump up and wiggling
+			gain = 0.7 * stiffness
+		elif t < CAT_MOVES.bite.hold_end:
+			tilt = -facing * 0.08   # flying flat out, nose first
+		else:
+			tilt = facing * 0.15
 	if _sting_time > 0.0 and alive:
 		# Butt: the rump jumps up. Groin: hunched, the back arched.
 		tilt = facing * 0.35 * (1.0 - _sting_k()) if not _sting_front else -facing * 0.2
@@ -214,6 +227,15 @@ func _apply_balance() -> void:
 ## Standing legs point at the ground (not along the tilted torso), so the cat can rear up and still stand.
 ## The cat trots on its own rhythm (see _apply_pose), so it keeps a level ride.
 func _walk_bob() -> float:
+	if not grounded or posture != Posture.STAND:
+		return 0.0
+	var t := _attack_elapsed
+	if _move_name == "bite" and t < CAT_MOVES.bite.windup:
+		# Sink into the crouch, the body bouncing a little with each wiggle.
+		var sink := clampf(t / 0.05, 0.0, 1.0)
+		return -CAT_RIDE * _s * (0.3 * sink + 0.04 * sin(t * WIGGLE_SPEED * 2.0))
+	if _move_name == "scratch" and t < CAT_MOVES.scratch.hold_end:
+		return 2.5 * _s   # up on tiptoes
 	return 0.0
 
 
@@ -250,14 +272,8 @@ func _apply_pose(delta: float) -> void:
 			pose["UpperLeg" + side] = 0.1
 			pose["LowerLeg" + side] = -0.5
 	var overrides := {}
-	if _move_name == "scratch":
-		var move: Dictionary = CAT_MOVES.scratch
-		if _attack_elapsed < move.windup:
-			overrides["Upper" + _attack_limb] = [2.7, 35.0]   # paw raised high, claws out
-			overrides["Lower" + _attack_limb] = [0.6, 35.0]
-		elif _attack_elapsed < move.hold_end:
-			overrides["Upper" + _attack_limb] = [PI / 2.0 + _aim_angle - 0.2, 45.0]   # swipe down and out
-			overrides["Lower" + _attack_limb] = [0.1, 45.0]
+	if _move_name != "":
+		_attack_pose(overrides)
 	if weapon:
 		var arm := weapon.arm_pose()
 		overrides["UpperArmR"] = [arm.x, arm.z]
@@ -308,9 +324,16 @@ func _apply_pose(delta: float) -> void:
 	var head_gain := 18.0
 	var head_blend := 0.4 * stiffness
 	if _move_name == "bite":
-		nod = -0.5 if _attack_elapsed < CAT_MOVES.bite.windup else 0.3
+		if _attack_elapsed < CAT_MOVES.bite.windup:
+			nod = -0.35 + 0.1 * sin(_attack_elapsed * WIGGLE_SPEED)   # eyes locked on, head low and level
+		else:
+			nod = 0.35
 		head_gain = 40.0
 		head_blend = stiffness
+	elif _move_name == "scratch":
+		nod = -0.25 if _attack_elapsed < CAT_MOVES.scratch.windup else 0.3   # leaning into the swipe
+		head_gain = 30.0
+		head_blend = 0.8 * stiffness
 	_drive(parts["Head"], base * 0.5 + facing * nod, head_gain, head_blend)
 
 	# The tail curls up behind with a lazy sway, streams back in the air and sticks straight up when startled.
@@ -324,11 +347,23 @@ func _apply_pose(delta: float) -> void:
 	if stun_time > 0.0 or _sting_time > 0.0:
 		up = -3.0 + 0.1 * sway
 		curl = 0.0
+	var tail_gain := 12.0
+	if _move_name == "bite" and _attack_elapsed < CAT_MOVES.bite.windup:
+		up = -2.2 + 0.7 * sin(_attack_elapsed * WIGGLE_SPEED * 0.5)   # lashing side to side
+		curl = 0.4
+		tail_gain = 30.0
+	elif _move_name == "bite":
+		up = -1.6   # streaming out behind the pounce
+		curl = 0.0
+	elif _move_name == "scratch":
+		up = -3.0 + 0.12 * sin(_attack_elapsed * 70.0)   # bristling straight up, quivering
+		curl = 0.0
+		tail_gain = 30.0
 	var tail_target := base - facing * up
 	for tail_name: String in ["Tail1", "Tail2"]:
 		(parts[tail_name] as RigidBody2D).gravity_scale = 1.0 - stiffness   # holds itself up, limp when knocked out
-	_drive(parts["Tail1"], tail_target, 12.0, 0.5 * stiffness)
-	_drive(parts["Tail2"], tail_target + facing * curl, 10.0, 0.4 * stiffness)
+	_drive(parts["Tail1"], tail_target, tail_gain, 0.5 * stiffness)
+	_drive(parts["Tail2"], tail_target + facing * curl, tail_gain * 0.85, 0.4 * stiffness)
 
 	if _sting_time > 0.0 and alive:
 		_apply_cat_sting(base)
@@ -337,6 +372,51 @@ func _apply_pose(delta: float) -> void:
 		_apply_strum_pose(base)
 		_drive(parts["Tail1"], base, 40.0, 0.8)
 		_drive(parts["Tail2"], base, 40.0, 0.8)
+
+
+## The legs during a scratch or a bite, as pose overrides (angle, gain).
+func _attack_pose(overrides: Dictionary) -> void:
+	var t := _attack_elapsed
+	if _move_name == "scratch":
+		var move: Dictionary = CAT_MOVES.scratch
+		var other := "ArmL" if _attack_limb == "ArmR" else "ArmR"
+		if t < move.windup:
+			# Up like a boxing kitten: the striking paw high with a little shimmy, the other one up in guard.
+			overrides["Upper" + _attack_limb] = [2.95 + 0.18 * sin(t * 90.0), 45.0]
+			overrides["Lower" + _attack_limb] = [0.8, 45.0]
+			overrides["Upper" + other] = [2.1, 35.0]
+			overrides["Lower" + other] = [1.0, 35.0]
+		elif t < move.hold_end:
+			# The big swipe down and out, while the other paw bats away patty-cake style.
+			var k := (t - float(move.windup)) / float(move.hold_end - move.windup)
+			overrides["Upper" + _attack_limb] = [PI / 2.0 + _aim_angle - 0.35, 55.0]
+			overrides["Lower" + _attack_limb] = [0.05, 55.0]
+			overrides["Upper" + other] = [1.9 + 0.6 * sin(k * TAU * 2.0), 50.0]
+			overrides["Lower" + other] = [0.6 + 0.4 * cos(k * TAU * 2.0), 50.0]
+		if t < move.hold_end:
+			for side: String in ["L", "R"]:   # standing tall on the hind legs
+				overrides["UpperLeg" + side] = [0.6, 30.0]
+				overrides["LowerLeg" + side] = [-0.5, 30.0]
+	elif _move_name == "bite":
+		var move: Dictionary = CAT_MOVES.bite
+		if t < move.windup:
+			# Pounce crouch: front legs folded flat, the hind feet treading in turn to shake the rump.
+			var i := 0.0
+			for side: String in ["L", "R"]:
+				overrides["UpperArm" + side] = [1.0, 35.0]
+				overrides["LowerArm" + side] = [-1.9, 35.0]
+				var tread := sin(t * WIGGLE_SPEED + i * PI)
+				overrides["UpperLeg" + side] = [0.7 + 0.25 * tread, 40.0]
+				overrides["LowerLeg" + side] = [-1.3 - 0.3 * tread, 40.0]
+				i += 1.0
+		elif t < move.hold_end:
+			# Superman pounce: front paws reaching for the face, hind legs stretched out behind.
+			for side: String in ["L", "R"]:
+				var spread := 0.15 if side == "L" else 0.0
+				overrides["UpperArm" + side] = [1.75 + spread, 45.0]
+				overrides["LowerArm" + side] = [0.2, 45.0]
+				overrides["UpperLeg" + side] = [-1.25 - spread, 40.0]
+				overrides["LowerLeg" + side] = [0.25, 40.0]
 
 
 ## After a towel snap all four legs scrabble at the air, cartoon style, and the head flies back (butt)
@@ -357,7 +437,10 @@ func _apply_cat_sting(base: float) -> void:
 # --- Moves --------------------------------------------------------------------
 
 func _start_move(move_name: String, vertical: float) -> void:
+	var was := _move_name
 	super({"punch": "scratch", "kick": "bite"}.get(move_name, move_name), vertical)
+	if _move_name != "" and was == "":
+		_set_face("angry", float(CAT_MOVES[_move_name].windup))   # narrowed hunter's eyes, then the open-mouthed strike
 
 
 func _move_data(move_name: String) -> Dictionary:
@@ -377,13 +460,19 @@ func set_aim(vertical: float, _move_name_unused := "punch") -> void:
 
 
 func _on_strike(move: Dictionary) -> void:
+	_set_face("shout", 0.2)
 	if _move_name != "bite":
 		super(move)
 		return
-	# Lunge: the head snaps out and the body throws itself after it.
+	# Pounce: the head snaps out and the body throws itself after it in a little hop, kicking up dust.
 	var head: RigidBody2D = parts["Head"]
 	head.apply_central_impulse(aim_dir() * head.mass * float(move.snap))
-	torso.apply_central_impulse(aim_dir() * _total_mass * (110.0 if grounded else 70.0))
+	if grounded:
+		torso.apply_central_impulse((aim_dir() * 125.0 + Vector2(0, -55.0)) * _total_mass)
+		Vfx.dust(get_parent(), _feet() - Vector2(facing * 8.0, 0) * _s, 3, 0.6)
+		Audio.play_at("boing", torso.global_position, -16.0, 1.6, 0.1)
+	else:
+		torso.apply_central_impulse(aim_dir() * _total_mass * 70.0)
 
 
 func _limb_tip() -> Vector2:
@@ -414,10 +503,15 @@ func _hit_word(finisher: bool) -> String:
 
 
 func _on_hit_fx(at: Vector2, finisher: bool) -> void:
+	var parent := get_parent()
 	if _move_name == "bite":
-		Vfx.sparks(get_parent(), at, Color.WHITE, 4 if not finisher else 8, 110.0, aim_dir())
+		Vfx.chomp(parent, at, stats.vfx_color, aim_dir(), 1.4 if finisher else 1.0)
+		Vfx.sparks(parent, at, Color.WHITE, 3 if not finisher else 7, 110.0, aim_dir())
 	else:
-		Vfx.claws(get_parent(), at, stats.vfx_color, aim_dir())
+		Vfx.claws(parent, at, stats.vfx_color, aim_dir())
+		if finisher:   # a crossed second rake: a proper cartoon scratch mark
+			Vfx.claws(parent, at + Vector2(facing * 4.0, -3.0), stats.vfx_color.lightened(0.3), -aim_dir())
+		Vfx.fur(parent, at, aim_dir(), 3 if not finisher else 6)
 
 
 func hand_offset() -> Vector2:

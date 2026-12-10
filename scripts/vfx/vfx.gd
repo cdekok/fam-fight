@@ -6,7 +6,7 @@ extends Node2D
 ## Effects run on game time, so a hit-stop freezes the burst on its brightest frame.
 
 enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH, CLAWS,
-		LIGHTNING, GHOST, NOTES, SPLINTERS }
+		LIGHTNING, GHOST, NOTES, SPLINTERS, CHOMP, FUR }
 
 const INK := Color("1e1820")
 const GRAVITY := 520.0
@@ -159,6 +159,24 @@ static func claws(parent: Node, at: Vector2, col: Color, dir: Vector2) -> void:
 	fx.z_index = 22
 
 
+## A pair of cartoon jaws that snap shut on `at`, then wobble and fade (a cat's bite).
+static func chomp(parent: Node, at: Vector2, col: Color, dir: Vector2, size := 1.0) -> void:
+	var fx := _make(parent, Kind.CHOMP, at, col, 0.38)
+	fx.direction = Vector2(signf(dir.x) if dir.x != 0.0 else 1.0, 0.0)
+	fx.strength = size
+	fx.z_index = 23
+
+
+## Tufts of fur knocked loose by a scratch: they pop out and then drift down, swaying like feathers.
+static func fur(parent: Node, at: Vector2, dir: Vector2, count: int) -> void:
+	var fx := _make(parent, Kind.FUR, at, Color("f4efe8"), 0.9)
+	fx.z_index = 21
+	for i in count:
+		var v := Vector2(dir.x * randf_range(30.0, 90.0), randf_range(-90.0, -30.0))
+		fx._particles.append({"p": Vector2.ZERO, "v": v, "f": randf() * TAU, "r": randf() * TAU,
+				"w": randf_range(1.6, 2.6)})
+
+
 ## A lightning bolt from `from` (high above) down to `to`, with a glow where it strikes. It flickers and re-forks.
 static func lightning(parent: Node, from: Vector2, to: Vector2, col: Color, width := 1.0) -> void:
 	var fx := _make(parent, Kind.LIGHTNING, from, col, 0.4)
@@ -255,6 +273,15 @@ func _process(delta: float) -> void:
 				part.v = v
 				part.f = float(part.f) + delta * 9.0
 				part.p = (part.p as Vector2) + (v + Vector2(cos(float(part.f)) * 22.0, 0.0)) * delta
+		Kind.FUR:
+			for part in _particles:
+				var v: Vector2 = part.v
+				v.x *= 1.0 - 3.5 * delta
+				v.y = minf(v.y + 200.0 * delta, 22.0)   # slow fall: fur floats
+				part.v = v
+				part.f = float(part.f) + delta * 7.0
+				part.p = (part.p as Vector2) + Vector2(v.x + sin(float(part.f)) * 14.0, v.y) * delta
+				part.r = sin(float(part.f)) * 0.8
 		Kind.CONFETTI:
 			for part in _particles:
 				var v: Vector2 = part.v
@@ -331,6 +358,20 @@ func _draw() -> void:
 			_draw_snap(k)
 		Kind.CLAWS:
 			_draw_claws(k)
+		Kind.CHOMP:
+			_draw_chomp(k)
+		Kind.FUR:
+			var fade := clampf((1.0 - k) / 0.4, 0.0, 1.0)
+			for part in _particles:
+				var w: float = part.w
+				draw_set_transform(part.p, part.r, Vector2.ONE)
+				# A little three-strand tuft.
+				for j in 3:
+					var a := Vector2((j - 1) * w * 0.5, 0)
+					var b := a + Vector2((j - 1) * w * 0.6, -w * 1.6)
+					draw_line(a, b, Color(INK, 0.6 * fade), 1.4)
+					draw_line(a, b, Color(color, fade), 0.8)
+			draw_set_transform(Vector2.ZERO)
 		Kind.LIGHTNING:
 			_draw_lightning(k)
 		Kind.GHOST:
@@ -403,6 +444,42 @@ func _draw_claws(k: float) -> void:
 		draw_line(a, b, Color(INK, fade), 3.2)
 		draw_line(a, b, Color(color, fade), 2.0)
 		draw_line(a.lerp(b, 0.2), b, Color(1, 1, 1, fade), 0.8)
+
+
+func _draw_chomp(k: float) -> void:
+	var s := strength
+	var close := ease(clampf(k / 0.28, 0.0, 1.0), 2.4)   # slow open, then SNAP
+	var gap := lerpf(9.0, 0.0, close) * s
+	var shake := 0.0
+	if k > 0.28:
+		shake = sin(k * 90.0) * (1.0 - k) * 1.5   # a wobble on the clamp
+	var fade := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+	var pop := 1.0 + 0.25 * maxf(0.0, 1.0 - absf(k - 0.3) / 0.08)   # swells at the moment of the bite
+	draw_set_transform(Vector2(shake, 0), 0.0, Vector2(direction.x, 1.0) * pop)
+	var half := 7.0 * s
+	var teeth := 4
+	for jaw: float in [-1.0, 1.0]:   # -1 = upper jaw, 1 = lower: the gums first, the teeth over both
+		var edge := jaw * gap * 0.5
+		var gum := PackedVector2Array()
+		for i in 9:
+			var a := PI * i / 8.0
+			gum.append(Vector2(-half * cos(a), edge + jaw * 4.0 * s * sin(a)))
+		draw_colored_polygon(gum, Color(color, fade))
+		gum.append(gum[0])
+		draw_polyline(gum, Color(INK, fade), 1.2)
+	for jaw: float in [-1.0, 1.0]:
+		var edge := jaw * gap * 0.5
+		var width := 2.0 * half / teeth
+		var shift := 0.0 if jaw < 0.0 else width * 0.5   # the rows interlock when the jaws shut
+		for i in (teeth if jaw < 0.0 else teeth - 1):
+			var x0 := -half + shift + width * i
+			var x1 := x0 + width
+			var tooth := PackedVector2Array([Vector2(x0, edge), Vector2(x1, edge),
+					Vector2((x0 + x1) * 0.5, edge - jaw * 3.0 * s)])
+			draw_colored_polygon(tooth, Color(1, 1, 1, fade))
+			tooth.append(tooth[0])
+			draw_polyline(tooth, Color(INK, fade), 0.8)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## A comic word bubble that pops (overshoots, settles), drifts up, then fades.
