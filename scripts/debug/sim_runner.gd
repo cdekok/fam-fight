@@ -76,6 +76,9 @@ func _physics_process(delta: float) -> bool:
 	if "mizo" in args:
 		_mizo_scenario()
 		return _t > 9.5
+	if "ijs_tree" in args:
+		_ijs_tree_scenario()
+		return _t > 8.0
 	if "ijs" in args:
 		_ijs_scenario()
 		return _t > 8.0
@@ -317,6 +320,35 @@ func _ijs_scenario() -> void:
 					f.traction(), f.hp, f.stun_time]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s (%.0f,%.0f)" % [w.weapon_name, w.global_position.x, w.global_position.y]
+		print(line)
+
+
+## The rink's Christmas tree (`-- ijs_tree --level ijsbaan`): P2 skates onto the ice to the right of the tree; at 3 s
+## P1 fells it toward them (it should topple, land at ~3.8 s and flatten P2: ~16 damage and a slide). At 5 s every
+## other prop is smashed (the fire baskets burn whoever's close), at 7 s the round reset stands everything up again.
+func _ijs_tree_scenario() -> void:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	var level = _arena.level
+	_hold("p2_left", _t > 0.5 and p2.torso.global_position.x > 130.0 and _t < 2.8)
+	if absf(_t - 3.0) < 0.009:
+		level._tree.damage(999.0, Vector2.RIGHT, p1)
+	if absf(_t - 5.0) < 0.009:
+		for prop in level.props:
+			prop.damage(999.0, Vector2.LEFT)
+	if absf(_t - 7.0) < 0.009:
+		level.reset_round()
+	if _t >= _next_print:
+		_next_print += 0.1 if _t > 2.9 and _t < 4.2 else 0.5
+		var line := "t=%.2f tree=%.2f star=%s" % [_t, level._tree_angle, not level._star.get_child(0).disabled]
+		for f in [p1, p2]:
+			line += " | P%d x=%.0f y=%.0f vx=%.0f hp=%.0f" % [f.player_index + 1, f.torso.global_position.x,
+					f.torso.global_position.y, f.torso.linear_velocity.x, f.hp]
+		var broken := 0
+		for prop in level.props:
+			broken += 1 if prop.broken else 0
+		line += " | broken %d/%d" % [broken, level.props.size()]
 		print(line)
 
 

@@ -8,6 +8,8 @@ extends StaticBody2D
 ## HP is in the same units as fighter damage. What deals it:
 ##   struck()  a punch or kick (fighter.gd's limb hitboxes also look on PROP_LAYER)
 ##   damage()  a weapon swing or throw, a blast (Level.blast) and a launched fighter crashing into it (below)
+## Spec flags: "solid": false makes a prop you walk and slide through (it can still be hit and smashed);
+## "custom": true leaves the drawing to the level (it listens to `smashed` / `restored` and reads wobble()).
 
 const PROP_LAYER := 8
 const HURT_MARGIN := 6.0        # the hurtbox reaches this far past the solid shape
@@ -18,7 +20,11 @@ const THROW_DAMAGE := 2.0       # a thrown weapon does this many times its throw
 const DEBRIS_LIFE := 1.6
 const DEBRIS_GRAVITY := 900.0
 
-enum Kind { CRATE, BIN, FENCE, POT, SCHOOLBAG, LOST_BOX, EXTINGUISHER, BRICKS, SNOWMAN, PRESENT }
+signal smashed(dir: Vector2, by: Node)
+signal restored
+
+enum Kind { CRATE, BIN, FENCE, POT, SCHOOLBAG, LOST_BOX, EXTINGUISHER, BRICKS, SNOWMAN, PRESENT, TREE, CONE,
+		FIRE_BASKET, SLEDGE }
 
 const SPECS := {
 	Kind.CRATE: {"dim": Vector2(24, 24), "hp": 40.0, "word": "CRASH!", "color": Color("c8935a"),
@@ -47,6 +53,21 @@ const SPECS := {
 			"hit": "frost_poof", "break": "frost_poof", "loot": 0.0, "snowballs": 3},
 	Kind.PRESENT: {"dim": Vector2(18, 16), "hp": 10.0, "word": "CADEAU!", "color": Color("d83a4a"),
 			"hit": "slap", "break": "clatter", "loot": 1.0},
+	# The Christmas tree in the middle of the rink: tough, and you skate right through it. Smashed, it topples
+	# over onto the ice (the level draws it and does the fall, see IjsbaanVenhuizen), shedding baubles, snow and
+	# a present.
+	Kind.TREE: {"dim": Vector2(64, 140), "hp": 90.0, "word": "TIMBER!", "color": Color("3f8a4a"),
+			"hit": "brush_swish", "break": "crack", "loot": 1.0, "snowballs": 2, "solid": false, "custom": true},
+	# Orange cones on the ice: you slide through them, one hit sends them flying.
+	Kind.CONE: {"dim": Vector2(9, 11), "hp": 3.0, "word": "TOK!", "color": Color("f0682a"),
+			"hit": "bonk", "break": "bonk", "loot": 0.0, "solid": false},
+	# A "vuurkorf": an iron fire basket on legs. It goes up in a shower of embers that burns whoever's close.
+	Kind.FIRE_BASKET: {"dim": Vector2(16, 22), "hp": 22.0, "word": "FWOOSH!", "color": Color("ff8a2a"),
+			"hit": "clunk", "break": "sizzle", "loot": 0.0, "animated": true,
+			"burst": {"radius": 62.0, "damage": 11.0, "knock": 430.0, "cone": false, "fx": Color("ffb03a")}},
+	# A wooden sledge loaded with presents: a weapon piñata you can stand on.
+	Kind.SLEDGE: {"dim": Vector2(30, 16), "hp": 18.0, "word": "KRAK!", "color": Color("a8703e"),
+			"hit": "clunk", "break": "crack", "loot": 1.0},
 }
 
 const CRATE_WOOD := Color("c8935a")
@@ -60,6 +81,10 @@ const SNOW := Color("f6faff")
 const SNOW_SHADE := Color("c4dcef")
 const GIFT_RED := Color("d83a4a")
 const GIFT_GOLD := Color("f2c94c")
+const NEEDLES := Color("2f6a3a")
+const CONE_ORANGE := Color("f0682a")
+const IRON := Color("2e2a2c")
+const SLED_WOOD := Color("a8703e")
 const BURST_SHAKE := 2.2
 
 var kind := Kind.CRATE
@@ -96,7 +121,7 @@ static func make(prop_kind: Kind, base: Vector2, owner_level: Level) -> Destruct
 
 
 func _ready() -> void:
-	collision_layer = Fighter.WORLD_LAYER
+	collision_layer = Fighter.WORLD_LAYER if SPECS[kind].get("solid", true) else 0
 	collision_mask = 0
 	max_hp = SPECS[kind].hp
 	hp = max_hp
@@ -119,7 +144,8 @@ func _ready() -> void:
 	add_child(hurtbox)
 	_art = Node2D.new()
 	_art.z_index = -3
-	_art.draw.connect(_paint)
+	if not SPECS[kind].get("custom", false):
+		_art.draw.connect(_paint)
 	add_child(_art)
 	_debris = Node2D.new()
 	_debris.z_index = 8
@@ -140,6 +166,16 @@ class Hurtbox extends StaticBody2D:
 
 func rect() -> Rect2:
 	return Rect2(global_position - size / 2.0, size)
+
+
+## How far it is shaking right now (px, sideways) and whether it is flashing from a hit, for a level that draws
+## a "custom" prop itself.
+func wobble() -> float:
+	return sin(Time.get_ticks_msec() / 18.0) * _shake * 2.0
+
+
+func flashing() -> bool:
+	return _flash > 0.0
 
 
 # --- Taking damage --------------------------------------------------------------
@@ -195,6 +231,7 @@ func _break(dir: Vector2) -> void:
 		_drop_snowball(i)
 	if spec.has("burst"):
 		_burst(spec.burst)
+	smashed.emit(dir, _breaker)
 
 
 ## The extinguisher blows a cone of foam the way it was hit; the brick ruins rain bricks all round. Either way
@@ -283,6 +320,7 @@ func restore() -> void:
 	_last_velocity.clear()
 	_art.queue_redraw()
 	_debris.queue_redraw()
+	restored.emit()
 
 
 ## A fighter flung into it smashes it, and flies on through if it breaks. Sideways speed always counts; a fall
@@ -318,6 +356,8 @@ func _process(delta: float) -> void:
 		_shake = move_toward(_shake, 0.0, delta * 6.0)
 		_flash -= delta
 		_art.queue_redraw()
+	elif not broken and SPECS[kind].get("animated", false):
+		_art.queue_redraw()
 	if not _chunks.is_empty():
 		_update_debris(delta)
 
@@ -330,7 +370,8 @@ func _spawn_debris(dir: Vector2) -> void:
 	rng.seed = _seed + Time.get_ticks_msec()
 	var push := Vector2(signf(dir.x) if absf(dir.x) > 0.01 else _hit_dir, 0.0) * minf(dir.length(), 600.0) * 0.25
 	var count := {Kind.CRATE: 12, Kind.BIN: 12, Kind.FENCE: 7, Kind.POT: 8, Kind.SCHOOLBAG: 9, Kind.LOST_BOX: 12,
-			Kind.EXTINGUISHER: 8, Kind.BRICKS: 14, Kind.SNOWMAN: 12, Kind.PRESENT: 10}[kind] as int
+			Kind.EXTINGUISHER: 8, Kind.BRICKS: 14, Kind.SNOWMAN: 12, Kind.PRESENT: 10, Kind.TREE: 22, Kind.CONE: 5,
+			Kind.FIRE_BASKET: 14, Kind.SLEDGE: 12}[kind] as int
 	for i in count:
 		var chunk := _chunk_look(i, rng)
 		chunk.p = Vector2(rng.randf_range(-0.4, 0.4) * size.x, rng.randf_range(-0.4, 0.3) * size.y)
@@ -376,6 +417,24 @@ func _chunk_look(i: int, rng: RandomNumberGenerator) -> Dictionary:
 		Kind.PRESENT:     # wrapping paper and ribbon
 			return {"dim": Vector2(rng.randf_range(4, 8), rng.randf_range(2, 5)),
 					"col": GIFT_GOLD if i % 3 == 0 else GIFT_RED}
+		Kind.TREE:        # baubles, then sprigs of needles and clumps of snow
+			var baubles := [Color("d83a34"), Color("f2c94c"), Color("4aa8ff"), Color("c8c8d8"), Color("ff8ad8")]
+			if i < 5:
+				return {"dim": Vector2(4, 4), "col": baubles[i]}
+			return {"dim": Vector2(rng.randf_range(5, 10), rng.randf_range(2, 4)),
+					"col": (NEEDLES if i % 3 else NEEDLES.lightened(0.2)) if i % 4 else SNOW}
+		Kind.CONE:        # the orange shell in bits and the white band
+			return {"dim": Vector2(rng.randf_range(3, 5), rng.randf_range(2, 4)), "col": Color.WHITE if i == 0 else CONE_ORANGE}
+		Kind.FIRE_BASKET: # iron bars, then glowing logs and embers
+			if i < 5:
+				return {"dim": Vector2(rng.randf_range(6, 10), 2), "col": IRON}
+			return {"dim": Vector2(rng.randf_range(3, 6), rng.randf_range(2, 3)),
+					"col": [Color("ffcf4a"), Color("ff7a2a"), Color("5a3a24")][i % 3]}
+		Kind.SLEDGE:      # slats and runners, then wrapping paper
+			if i < 7:
+				return {"dim": Vector2(rng.randf_range(8, 14), 2), "col": SLED_WOOD if i % 3 else Color("c4cad0")}
+			return {"dim": Vector2(rng.randf_range(4, 7), rng.randf_range(2, 4)),
+					"col": [GIFT_RED, Color("3f8a3c"), GIFT_GOLD][i % 3]}
 		_:
 			return {"dim": Vector2(rng.randf_range(3, 5), rng.randf_range(2, 4)),
 					"col": POT_CLAY if i % 3 else Color("5a3a24")}
@@ -429,6 +488,9 @@ func _paint() -> void:
 		Kind.BRICKS: _paint_bricks(r, wear)
 		Kind.SNOWMAN: _paint_snowman(r, wear)
 		Kind.PRESENT: _paint_present(r, wear)
+		Kind.CONE: _paint_cone(r, wear)
+		Kind.FIRE_BASKET: _paint_fire_basket(r, wear)
+		Kind.SLEDGE: _paint_sledge(r, wear)
 	if _flash > 0.0:
 		_art.draw_rect(r, Color(1, 1, 1, 0.6))
 	_art.draw_set_transform(Vector2.ZERO)
@@ -645,6 +707,77 @@ func _paint_present(r: Rect2, wear: float) -> void:
 	SuburbArt.poly(_art, PackedVector2Array([bow, bow + Vector2(-6, -4), bow + Vector2(-5, 1)]), GIFT_GOLD, ink)
 	SuburbArt.poly(_art, PackedVector2Array([bow, bow + Vector2(6, -4), bow + Vector2(5, 1)]), GIFT_GOLD, ink)
 	_paint_cracks(box, wear, GIFT_RED.darkened(0.5))
+
+
+## An orange traffic cone with a white reflective band; it tips over further with every knock.
+func _paint_cone(r: Rect2, wear: float) -> void:
+	var ink := SuburbArt.OUTLINE
+	_art.draw_set_transform(Vector2(0, r.end.y), wear * 0.5 * _hit_dir)
+	SuburbArt.box(_art, Rect2(-r.size.x / 2.0 - 1, -2, r.size.x + 2, 2), CONE_ORANGE.darkened(0.2), ink)
+	SuburbArt.poly(_art, PackedVector2Array([Vector2(-r.size.x / 2.0 + 0.5, -2), Vector2(-1, -r.size.y),
+			Vector2(1, -r.size.y), Vector2(r.size.x / 2.0 - 0.5, -2)]), CONE_ORANGE, ink)
+	_art.draw_rect(Rect2(-2.5, -r.size.y * 0.6, 5, 1.5), Color.WHITE)
+	_art.draw_set_transform(Vector2.ZERO)
+
+
+## A vuurkorf: a round iron basket of bars on three legs, logs burning in it, flames licking up and a warm glow.
+func _paint_fire_basket(r: Rect2, wear: float) -> void:
+	var ink := SuburbArt.OUTLINE
+	var t := Time.get_ticks_msec() / 1000.0
+	var bowl := Rect2(r.position.x, r.position.y + 6, r.size.x, 9)
+	# The glow on the snow around it, and the flames (shorter as it gets battered).
+	var c := Vector2(r.get_center().x, bowl.position.y)
+	_art.draw_circle(c, 22.0 + sin(t * 7.0) * 1.5, Color(1.0, 0.6, 0.2, 0.12))
+	_art.draw_circle(c, 13.0, Color(1.0, 0.7, 0.3, 0.14))
+	var flame := 1.0 - wear * 0.5
+	for k in 3:
+		var fx := c.x - 4.0 + k * 4.0
+		var h := (9.0 + sin(t * 11.0 + k * 2.1) * 2.5 + (2.0 if k == 1 else 0.0)) * flame
+		var sway := sin(t * 6.0 + k) * 1.5
+		_art.draw_colored_polygon(PackedVector2Array([Vector2(fx - 3, c.y + 2), Vector2(fx + sway, c.y - h),
+				Vector2(fx + 3, c.y + 2)]), Color("ff7a2a"))
+		_art.draw_colored_polygon(PackedVector2Array([Vector2(fx - 1.5, c.y + 2), Vector2(fx + sway * 0.6, c.y - h * 0.6),
+				Vector2(fx + 1.5, c.y + 2)]), Color("ffd84a"))
+	# Sparks drifting up.
+	for k in 2:
+		var life := fmod(t * 0.9 + k * 0.5, 1.0)
+		_art.draw_rect(Rect2(c.x - 3.0 + k * 6.0 + sin(t * 3.0 + k) * 3.0, c.y - 6.0 - life * 16.0, 1, 1),
+				Color(1.0, 0.8, 0.3, 1.0 - life))
+	# Three legs.
+	for lx: float in [bowl.position.x + 2, r.get_center().x, bowl.end.x - 2]:
+		_art.draw_line(Vector2(lx, bowl.end.y - 1), Vector2(lx + (lx - r.get_center().x) * 0.3, r.end.y), IRON, 2.0)
+	# The basket: glowing coals behind a cage of bars.
+	SuburbArt.poly(_art, PackedVector2Array([bowl.position, Vector2(bowl.end.x, bowl.position.y),
+			Vector2(bowl.end.x - 3, bowl.end.y), Vector2(bowl.position.x + 3, bowl.end.y)]), Color("c8401a"), ink)
+	_art.draw_rect(Rect2(bowl.position.x + 2, bowl.position.y + 1, bowl.size.x - 4, 2), Color("ffb03a"))
+	var x := bowl.position.x + 2.0
+	while x < bowl.end.x - 1.0:
+		_art.draw_line(Vector2(x, bowl.position.y), Vector2(x + (r.get_center().x - x) * 0.2, bowl.end.y), IRON, 1.5)
+		x += 3.5
+	_art.draw_rect(Rect2(bowl.position.x - 1, bowl.position.y - 1, bowl.size.x + 2, 2), IRON)
+	_art.draw_rect(Rect2(bowl.position.x + 2, bowl.end.y - 1, bowl.size.x - 4, 1.5), IRON)
+	_paint_cracks(bowl, wear, Color("1a1416"))
+
+
+## An old wooden sledge with curled runners, piled with presents and tied down with a red rope.
+func _paint_sledge(r: Rect2, wear: float) -> void:
+	var ink := SuburbArt.OUTLINE
+	var deck_y := r.end.y - 5.0
+	# The presents on top: a red one, a green one and a small gold one.
+	SuburbArt.box(_art, Rect2(r.position.x + 4, r.position.y + 2, 10, deck_y - r.position.y - 2), GIFT_RED, ink)
+	_art.draw_rect(Rect2(r.position.x + 8, r.position.y + 2, 2, deck_y - r.position.y - 2), GIFT_GOLD)
+	SuburbArt.box(_art, Rect2(r.position.x + 14, r.position.y + 5, 9, deck_y - r.position.y - 5), Color("3f8a3c"), ink)
+	_art.draw_rect(Rect2(r.position.x + 14, r.position.y + 8, 9, 1.5), Color("f4f1e6"))
+	SuburbArt.box(_art, Rect2(r.position.x + 23, r.position.y + 7, 5, deck_y - r.position.y - 7), GIFT_GOLD, ink)
+	_art.draw_line(Vector2(r.position.x + 3, r.position.y + 6), Vector2(r.end.x - 2, deck_y - 1), Color("d83a34"), 1.0)
+	# The slatted deck, the struts and the steel-shod runners curling up at the front.
+	SuburbArt.box(_art, Rect2(r.position.x + 1, deck_y, r.size.x - 4, 2.5), SLED_WOOD, ink)
+	for sx: float in [r.position.x + 4, r.get_center().x, r.end.x - 7]:
+		_art.draw_rect(Rect2(sx, deck_y + 2.5, 2, 2), SLED_WOOD.darkened(0.3))
+	_art.draw_line(Vector2(r.position.x, r.end.y - 0.5), Vector2(r.end.x - 4, r.end.y - 0.5), Color("c4cad0"), 1.5)
+	_art.draw_arc(Vector2(r.end.x - 4, r.end.y - 3.5), 3.0, -PI * 0.5, PI * 0.5, 6, Color("c4cad0"), 1.5)
+	_art.draw_rect(Rect2(r.position.x + 2, deck_y - 1, r.size.x - 6, 1), SNOW)
+	_paint_cracks(Rect2(r.position.x + 1, r.position.y + 2, r.size.x - 4, r.size.y - 2), wear, ink)
 
 
 ## Dark cracks that grow in from the edges as the prop's HP drops. The same cracks every time (seeded), they

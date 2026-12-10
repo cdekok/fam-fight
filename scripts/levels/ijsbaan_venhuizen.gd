@@ -14,6 +14,9 @@ extends Level
 ##   it). A snowball only pushes you back, but on the ice a push is a long slide... The snowmen burst into
 ##   snowballs when smashed.
 ##   Christmas hats: everybody wears one; a heavy hit, a hit on the head or a KO knocks it off (ChristmasHats).
+##   Smash it up: the Christmas tree takes a real beating, then topples over onto the ice ("TIMBER!"), flattening
+##   whoever is skating where it lands and taking the star platform down with it. There are also fire baskets
+##   that go up in embers, a sledge full of presents (a weapon inside), the snowmen, the presents and the cones.
 ## Past either bank is a ring-out (the ditch).
 
 const LEFT_BANK := Rect2(-500, 110, 180, 70)
@@ -33,6 +36,14 @@ const STAR := Rect2(-14, -70, 28, 6)             # the star on top of the Christ
 const ICE_TRACTION := 0.15
 const PILE_REFILL := 1.4                         # a fresh snowball sits on a pile this long after one is taken
 const PILES := [Vector2(-346, 110), Vector2(344, 110), Vector2(30, 98)]
+const CONES := [-200.0, -100.0, 120.0, 230.0]
+
+const TREE_HALF := 54.0                          # half the width of the tree's bottom tier
+const TREE_FALL_TIME := 0.8                      # how long it takes to topple
+const TREE_DOWN := PI / 2.0 + 0.33 + 0.07        # radians: a cone on its side (+ its slope), tip down on the ice
+const TREE_LENGTH := 236.0                       # how far along the ice it reaches from the trunk once down
+const TREE_SLAM_DAMAGE := 16.0
+const TREE_SLAM_KNOCK := Vector2(260, -420)
 
 const SKY_TOP := Color("9aa6b4")
 const SKY_LOW := Color("dfe3e8")
@@ -54,6 +65,12 @@ var _lights_art: Array[Node2D] = []
 var _far_art: Node2D
 var _snow_art: Node2D
 var _hats: ChristmasHats
+var _tree: Destructible
+var _star: StaticBody2D
+var _tree_angle := 0.0                           # 0 upright, +- tipped over to the right / left
+var _tree_dir := 1.0
+var _tree_fall := -1.0                           # seconds into the fall; -1 when not falling
+var _tree_feller: Node
 
 
 func build() -> void:
@@ -83,13 +100,22 @@ func build() -> void:
 	add_platform(BANNER_R, _paint_banner.bind("PRETTIGE KERSTDAGEN!", Color("c8323a")), -4, true)
 	add_platform(LAMP_L, _paint_lamp, -4, true)
 	add_platform(LAMP_R, _paint_lamp, -4, true)
-	add_platform(STAR, _paint_star_top, -4, true)
+	_star = add_platform(STAR, _paint_star_top, -4, true)
 	add_art(_draw_piles, -3)
-	add_destructible(Destructible.Kind.SNOWMAN, Vector2(-468, LEFT_BANK.position.y))
-	add_destructible(Destructible.Kind.BIN, Vector2(-392, LEFT_BANK.position.y))
-	add_destructible(Destructible.Kind.SNOWMAN, Vector2(472, RIGHT_BANK.position.y))
+	_tree = add_destructible(Destructible.Kind.TREE, Vector2(STAR.get_center().x, RIDGE.position.y))
+	_tree.smashed.connect(_on_tree_smashed)
+	_tree.restored.connect(_on_tree_restored)
+	# (keep the bank spawns at x = -420 / 420 clear: a fighter dropped onto a prop's edge gets flung off it)
+	add_destructible(Destructible.Kind.FIRE_BASKET, Vector2(-486, LEFT_BANK.position.y))
+	add_destructible(Destructible.Kind.SNOWMAN, Vector2(-456, LEFT_BANK.position.y))
+	add_destructible(Destructible.Kind.BIN, Vector2(-388, LEFT_BANK.position.y))
+	add_destructible(Destructible.Kind.SLEDGE, Vector2(380, RIGHT_BANK.position.y))
+	add_destructible(Destructible.Kind.FIRE_BASKET, Vector2(448, RIGHT_BANK.position.y))
+	add_destructible(Destructible.Kind.SNOWMAN, Vector2(474, RIGHT_BANK.position.y))
 	add_destructible(Destructible.Kind.PRESENT, Vector2(-34, RIDGE.position.y))
 	add_destructible(Destructible.Kind.PRESENT, Vector2(-6, RIDGE.position.y))
+	for cx: float in CONES:
+		add_destructible(Destructible.Kind.CONE, Vector2(cx, ICE.position.y))
 	_snow_art = add_art(_draw_snowfall, 7)
 	_hats = ChristmasHats.new(self)
 	add_child(_hats)
@@ -113,6 +139,69 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_refill_piles(delta)
+	_topple_tree(delta)
+
+
+# --- The Christmas tree -----------------------------------------------------------------
+
+## Smashed: it starts to topple away from the blow. The star goes with it, so whoever stands up there drops.
+func _on_tree_smashed(dir: Vector2, by: Node) -> void:
+	_tree_dir = signf(dir.x) if absf(dir.x) > 0.01 else (1.0 if randf() < 0.5 else -1.0)
+	_tree_fall = 0.0
+	_tree_feller = by
+	_star.get_child(0).set_deferred("disabled", true)
+	_star.visible = false
+	Audio.play_at("whoosh_big", _tree.global_position, -2.0, 0.6)
+
+
+## A new round: the tree stands again, star and all.
+func _on_tree_restored() -> void:
+	_tree_angle = 0.0
+	_tree_fall = -1.0
+	_tree_feller = null
+	_star.get_child(0).set_deferred("disabled", false)
+	_star.visible = true
+
+
+## The fall speeds up like a real one, and ends with a slam along the ice.
+func _topple_tree(delta: float) -> void:
+	if _tree_fall < 0.0:
+		return
+	_tree_fall += delta
+	var k := minf(_tree_fall / TREE_FALL_TIME, 1.0)
+	_tree_angle = _tree_dir * TREE_DOWN * k * k
+	if k >= 1.0:
+		_tree_fall = -1.0
+		_tree_slam()
+
+
+## Everybody under the tree where it comes down is flattened and sent sliding (whoever felled it is spared), and
+## props there take the hit too.
+func _tree_slam() -> void:
+	var trunk := Vector2(STAR.get_center().x, RIDGE.position.y)
+	var near := trunk.x + _tree_dir * TREE_HALF * 0.6
+	var far := trunk.x + _tree_dir * TREE_LENGTH
+	var zone := Rect2(minf(near, far), ICE.position.y - 60.0, absf(far - near), 64.0)
+	var by := _tree_feller as Fighter
+	for f: Fighter in fighters():
+		if not is_instance_valid(f) or f.torso == null or not f.alive or f == by:
+			continue
+		if not zone.has_point(f.torso.global_position):
+			continue
+		f.take_hit(TREE_SLAM_DAMAGE, Vector2(_tree_dir * TREE_SLAM_KNOCK.x, TREE_SLAM_KNOCK.y), f.torso, true, by,
+				Fighter.Guard.HALF)
+		Vfx.sparks(self, f.torso.global_position, SNOW, 10, 220.0, Vector2(_tree_dir, -0.6))
+	for i in 6:   # snow bursting off the branches all along it
+		var at := Vector2(lerpf(near, far, (i + 0.5) / 6.0), ICE.position.y - 4.0)
+		Vfx.dust(self, at, 4, 1.6)
+		Vfx.sparks(self, at + Vector2(0, -10), SNOW, 5, 180.0, Vector2.UP)
+	var mid := zone.get_center()
+	blast(mid, zone.size.x * 0.5, 30.0, by)
+	Vfx.comic_word(self, Vector2(far - _tree_dir * 40.0, ICE.position.y - 50.0), "KRAAK!", Color("f4f7fb"), true)
+	Audio.play_at("land_heavy", mid, 0.0, 0.7)
+	Audio.play_at("crack", mid, -3.0, 0.8)
+	Audio.play_at("frost_poof", mid, -2.0)
+	impact(3.0, mid, SNOW)
 
 
 # --- Snow piles -------------------------------------------------------------------
@@ -334,10 +423,6 @@ func _draw_bank_back(ci: CanvasItem) -> void:
 	ci.draw_line(sled + Vector2(-1, 1), sled + Vector2(8, 1), Color("c83a2a"), 1.5)
 	_bench(ci, Rect2(304, 98, 36, 12))
 	ci.draw_rect(Rect2(310, 93, 10, 5), Color("2f5fb8"))
-	# Orange cones on the ice.
-	for cx: float in [-200.0, -100.0, 120.0, 230.0]:
-		SuburbArt.poly(ci, PackedVector2Array([Vector2(cx - 4, 110), Vector2(cx, 100), Vector2(cx + 4, 110)]), Color("f0682a"))
-		ci.draw_rect(Rect2(cx - 2, 104, 4, 1.5), Color.WHITE)
 
 
 func _bench(ci: CanvasItem, r: Rect2) -> void:
@@ -421,9 +506,14 @@ func _draw_stand(ci: CanvasItem) -> void:
 
 
 ## The Christmas tree in the middle of the rink, frozen into the snow ridge: snowy layers and blinking lights.
+## It shakes when it's hit and loses baubles as it takes a beating; smashed, it tips over about the corner of its
+## bottom tier on the side it falls to, and its lights go out.
 func _draw_tree(ci: CanvasItem) -> void:
 	var cx := STAR.get_center().x
 	var foot := RIDGE.position.y
+	var down := _tree.broken
+	var pivot := Vector2(cx + _tree_dir * TREE_HALF, foot)
+	ci.draw_set_transform_matrix(Transform2D(_tree_angle, pivot + Vector2(_tree.wobble(), 0)) * Transform2D(0.0, -pivot))
 	SuburbArt.box(ci, Rect2(cx - 5, foot - 16, 10, 16), Color("5a3e2c"))
 	var tiers := [[foot - 14, 54.0], [foot - 50, 44.0], [foot - 84, 34.0], [foot - 114, 22.0]]
 	var top := STAR.end.y + 4
@@ -450,15 +540,27 @@ func _draw_tree(ci: CanvasItem) -> void:
 		var half := lerpf(46.0, 6.0, k)
 		var x := cx + sin(i * 1.9) * half * 0.8
 		var col: Color = LIGHTS[(i + blink) % LIGHTS.size()]
+		if down:
+			ci.draw_circle(Vector2(x, y), 1.4, col.darkened(0.6))
+			continue
 		ci.draw_circle(Vector2(x, y), 3.0, Color(col, 0.25))
 		ci.draw_circle(Vector2(x, y), 1.4, col)
-	# Baubles.
-	for b: Array in [[Vector2(-20, -30), Color("d83a34")], [Vector2(16, -44), Color("f2c94c")],
-			[Vector2(-8, -66), Color("4aa8ff")], [Vector2(24, -22), Color("c8c8d8")], [Vector2(6, -90), Color("d83a34")]]:
-		var at: Vector2 = Vector2(cx, foot) + b[0]
+	# Baubles: they come off one by one as it's hit (and all at once when it goes over).
+	var lost := 6 if down else int((1.0 - _tree.hp / _tree.max_hp) * 6.0)
+	var baubles := [[Vector2(-20, -30), Color("d83a34")], [Vector2(16, -44), Color("f2c94c")],
+			[Vector2(-8, -66), Color("4aa8ff")], [Vector2(24, -22), Color("c8c8d8")], [Vector2(6, -90), Color("d83a34")]]
+	for i in range(lost, baubles.size()):
+		var at: Vector2 = Vector2(cx, foot) + baubles[i][0]
 		ci.draw_circle(at, 3.0, INK)
-		ci.draw_circle(at, 2.4, b[1])
+		ci.draw_circle(at, 2.4, baubles[i][1])
 		ci.draw_rect(Rect2(at.x - 1, at.y - 1.5, 1, 1), Color.WHITE)
+	if down:   # the star came down with it (its platform is gone)
+		SuburbArt.box(ci, Rect2(STAR.position.x + 4, STAR.position.y, STAR.size.x - 8, STAR.size.y), Color("2f6a3a"))
+		Vfx.draw_star(ci, STAR.get_center() + Vector2(0, -12), 8.0, Color("c8a83a"), true)
+	if _tree.flashing():
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - TREE_HALF, foot - 14), Vector2(cx, top),
+				Vector2(cx + TREE_HALF, foot - 14)]), Color(1, 1, 1, 0.45))
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 ## The flagpoles carrying the banners, and the floodlight masts at the outer ends with fairy lights strung down.
@@ -475,7 +577,9 @@ func _draw_poles(ci: CanvasItem) -> void:
 		var side := -1.0 if mx < 0.0 else 1.0
 		var bottom := Vector2(mx + side * 60.0, foot)
 		_string_lights(ci, Vector2(mx, lamp.end.y + 6), bottom, 9.0, 4, 10.0)
-	# The fairy lights draped between the tree's star and the banners.
+	# The fairy lights draped between the tree's star and the banners (they snap when the tree goes over).
+	if _tree.broken:
+		return
 	_string_lights(ci, Vector2(STAR.position.x, STAR.end.y + 6), Vector2(BANNER_L.end.x, BANNER_L.position.y + 2), 6.0, 1, 12.0)
 	_string_lights(ci, Vector2(STAR.end.x, STAR.end.y + 6), Vector2(BANNER_R.position.x, BANNER_R.position.y + 2), 6.0, 3, 12.0)
 

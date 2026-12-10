@@ -15,6 +15,7 @@ extends SceneTree
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
 ## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
+## `zoom=<z>` changes the close-up's zoom (default 3; the ice rink's Christmas tree, prop=0, needs about 1.4).
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -155,12 +156,15 @@ func _props_shots() -> void:
 	_scene.set_process(false)
 	var args := OS.get_cmdline_user_args()
 	var index := 0
+	var zoom := 3.0
 	for arg in args:
 		if arg.begins_with("prop="):
 			index = int(arg.trim_prefix("prop="))
+		if arg.begins_with("zoom="):
+			zoom = float(arg.trim_prefix("zoom="))
 	var prop = _scene.level.props[index]
 	var cam: Camera2D = _scene._camera
-	cam.zoom = Vector2.ONE * 3.0
+	cam.zoom = Vector2.ONE * zoom
 	cam.position = prop.global_position + Vector2(0, -10)
 	cam.offset = Vector2.ZERO
 	var third: float = prop.max_hp / 3.0
