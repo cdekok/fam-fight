@@ -16,6 +16,8 @@ const FIGHTER_LAYER := 2
 
 const RIDE_HEIGHT := 27.0      # torso centre -> ground while standing, at body_scale 1
 const GROUND_SNAP := 8.0       # extra ray length that still counts as grounded
+const HANG_TIME := 0.25        # off the ground yet not moving this long: hung up on the scenery, the jumps come back
+const LEDGE := 6.0             # a foot still on a ledge this far (at body_scale 1) past the torso counts as grounded
 const SPRING_K := 600.0
 const SPRING_C := 45.0
 const WALK_LEG := 21.0         # hip -> foot, at body_scale 1 (sets the stride, so feet don't skate)
@@ -197,7 +199,8 @@ var _step_index := 0
 var _skid_timer := 0.0
 var _slip_cooldown := 0.0               # > 0: just slipped on the ice, no second pratfall yet
 var _voice_cooldown := 0.0
-var _passing_platforms := false   # standing: the body ignores one-way platforms (see _pass_platforms)
+var _hang_time := 0.0             # seconds off the ground but not moving (see _check_ground)
+var _passing := {}                # one-way platform -> true while the body passes through it (see _pass_platforms)
 var _s := 1.0                     # stats.body_scale: every body measurement is multiplied by it
 var _hs := 1.0                    # stats.head_scale
 var _ride_height := RIDE_HEIGHT
@@ -269,7 +272,7 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 	parts = {}
 	_hitboxes = {}
 	_rids = []
-	_passing_platforms = false
+	_passing = {}
 	_trails = {}
 	_visuals = []
 	_total_mass = 0.0
@@ -619,6 +622,7 @@ func _physics_process(delta: float) -> void:
 			and not Input.is_action_pressed(_act("jump")):
 		torso.apply_central_force(Vector2(0, _total_mass * _gravity * 1.2))
 
+	_pass_platforms(grounded and alive and stiffness > 0.6 and posture == Posture.STAND)
 	_apply_balance()
 	_apply_pose(delta)
 	_update_attack(delta)
@@ -777,22 +781,21 @@ func _update_timers(delta: float) -> void:
 
 func _check_ground() -> void:
 	var from := torso.global_position
-	var query := PhysicsRayQueryParameters2D.create(
-			from, from + Vector2(0, _ride_height + GROUND_SNAP), WORLD_LAYER, _rids)
-	var hit := get_world_2d().direct_space_state.intersect_ray(query)
-	# Walking along the floor past a one-way platform at hip height (a table), the torso bobs across its top:
-	# don't hop up onto it, look past it to the floor. Jump to get onto it (in the air it still catches you).
-	if hit and _was_grounded and hit.collider != ground_body and hit.position.y - from.y < _ride_height * 0.5:
-		var level: Level = get_parent().get("level") if get_parent() else null
-		if level and hit.collider in level.one_way_platforms:
-			query.exclude = _rids + [hit.collider.get_rid()]
-			hit = get_world_2d().direct_space_state.intersect_ray(query)
+	var hit := _ground_ray(from)
+	if not hit:
+		# Standing just past a ledge, a foot is still on it: without these the leg resting on the corner would
+		# perch the fighter there, off the ground with the ground ray missing it.
+		for side: float in [-1.0, 1.0]:
+			var edge := _ground_ray(from + Vector2(side * LEDGE * _s, 0))
+			if edge and (not hit or edge.position.y < hit.position.y):
+				hit = edge
 	_ground_dist = (hit.position.y - from.y) if hit else -1.0
 	ground_body = hit.collider if hit else null
 	grounded = _ground_dist >= 0.0 and _jump_lock <= 0.0 and stiffness > 0.3
 	if grounded:
 		_coyote = 0.1
 		_jumps_used = 0
+		_hang_time = 0.0
 		if not _was_grounded and _fall_speed > 260.0:
 			Vfx.dust(get_parent(), _feet(), 4 + int(_fall_speed / 150.0), _fall_speed / 400.0)
 			if _fall_speed > 520.0:
@@ -805,7 +808,29 @@ func _check_ground() -> void:
 		_fall_speed = 0.0
 	else:
 		_fall_speed = maxf(_fall_speed, torso.linear_velocity.y)
+		# Hung up on the scenery (a hand hooked over a ledge, wedged against a corner): off the ground but not
+		# falling. After a moment the jumps come back, so you can always jump free.
+		var hung := alive and stiffness > 0.6 and torso.linear_velocity.length() < 25.0 \
+				and not (ultimate and ultimate.is_running())   # hovering in an ultimate isn't hung up
+		_hang_time = _hang_time + get_physics_process_delta_time() if hung else 0.0
+		if _hang_time > HANG_TIME:
+			_jumps_used = 0
 	_was_grounded = grounded
+
+
+## The floor straight under `from`, within reach of the spring.
+func _ground_ray(from: Vector2) -> Dictionary:
+	var query := PhysicsRayQueryParameters2D.create(
+			from, from + Vector2(0, _ride_height + GROUND_SNAP), WORLD_LAYER, _rids)
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	# Walking along the floor past a one-way platform at hip height (a table), the torso bobs across its top:
+	# don't hop up onto it, look past it to the floor. Jump to get onto it (in the air it still catches you).
+	if hit and _was_grounded and hit.collider != ground_body and hit.position.y - from.y < _ride_height * 0.5:
+		var level: Level = get_parent().get("level") if get_parent() else null
+		if level and hit.collider in level.one_way_platforms:
+			query.exclude = _rids + [hit.collider.get_rid()]
+			hit = get_world_2d().direct_space_state.intersect_ray(query)
+	return hit
 
 
 func _apply_balance() -> void:
@@ -843,6 +868,8 @@ func _move(move: float, delta: float) -> void:
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
 		if _someone_within_reach(signf(move), PERSONAL_SPACE + braking):
 			target = drift
+	if not grounded and move != 0.0 and _wall_ahead(signf(move)):
+		target = minf(target, 0.0) if move > 0.0 else maxf(target, 0.0)
 	var velocity := torso.linear_velocity
 	var own := velocity.x - drift
 	_skid_timer -= delta
@@ -860,6 +887,15 @@ func _move(move: float, delta: float) -> void:
 			Vfx.dust(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), 2, 0.5)
 	velocity.x = move_toward(velocity.x, target, accel * delta)
 	torso.linear_velocity = velocity
+
+
+## True if the torso is up against a solid wall on that side. In the air, steering into a wall stops: pressing
+## into it, the friction alone would hold the fighter up against its side, hanging there off the ground.
+func _wall_ahead(direction: float) -> bool:
+	var from := torso.global_position
+	var query := PhysicsRayQueryParameters2D.create(from, from + Vector2(direction * 9.0 * _s, 0), WORLD_LAYER, _rids)
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and absf(hit.normal.x) > 0.7
 
 
 ## How fast the floor you're standing on moves sideways: a conveyor belt (a level body with a "conveyor" meta,
@@ -987,20 +1023,33 @@ func _legs_touch_floor(touch: bool) -> void:
 
 ## Standing up, the body also passes through one-way platforms (a table at hip height, a low sign): the spring
 ## and the ground ray hold it up, and a torso or a hand brushing a platform's edge would otherwise snag on it and
-## pin the fighter there. In the air, ducking, lying down and as a ragdoll they collide again, to land on them.
-func _pass_platforms(on: bool) -> void:
-	if on == _passing_platforms:
-		return
-	_passing_platforms = on
+## pin the fighter there. Otherwise (in the air, ducking, lying down, as a ragdoll) a platform only catches the
+## body once the torso is above it: one jumped into from below, or brushed past at its edge, lets the whole body
+## through, instead of the arms hooking over it and hanging the fighter there with no ground under the torso.
+func _pass_platforms(standing: bool) -> void:
 	var level: Level = get_parent().get("level") if get_parent() else null
 	if level == null:
 		return
-	for part: RigidBody2D in parts.values():
-		for platform in level.one_way_platforms:
-			if on:
+	var at := torso.global_position
+	for platform in level.one_way_platforms:
+		var pass_it := standing or not _above(platform, at)
+		if pass_it == _passing.get(platform, false):
+			continue
+		_passing[platform] = pass_it
+		for part: RigidBody2D in parts.values():
+			if pass_it:
 				part.add_collision_exception_with(platform)
 			else:
 				part.remove_collision_exception_with(platform)
+
+
+## True if `at` is over a platform's top surface, or no further past its ends than the ground check's ledge rays
+## reach (further out, a leg caught on the corner would perch the fighter there with nothing under the rays).
+func _above(platform: StaticBody2D, at: Vector2) -> bool:
+	var collision := platform.get_child(0) as CollisionShape2D
+	var half: Vector2 = (collision.shape as RectangleShape2D).size / 2.0
+	var centre := collision.global_position
+	return at.y < centre.y - half.y and absf(at.x - centre.x) < half.x + LEDGE * _s
 
 
 ## How much of the walk cycle shows: 0 standing still, 1 (a bit more when quick) at walking speed.
@@ -1017,7 +1066,6 @@ func _apply_pose(delta: float) -> void:
 	var amount := _gait_amount()
 	var upright := grounded and alive and stiffness > 0.6 and posture == Posture.STAND
 	_legs_touch_floor(not upright)
-	_pass_platforms(upright)
 	if grounded and speed > 15.0:
 		# Advance the cycle by the ground covered, so the planted foot stays put instead of skating:
 		# one step (PI of phase) moves the body one stride, which is about 2 * leg * sin(hip swing).

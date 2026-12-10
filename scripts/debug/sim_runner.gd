@@ -67,6 +67,9 @@ func _physics_process(delta: float) -> bool:
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
+	if "stuck" in args:
+		_stuck_scenario(delta)
+		return _t > 40.0
 	if "mizo_walk" in args:
 		_mizo_walk_scenario()
 		return _t > 8.0
@@ -332,6 +335,58 @@ func _mizo_scenario() -> void:
 		_next_print += 0.25
 		print("t=%.2f P1 x=%.0f y=%.0f belt=%s | P2 pos=(%.0f,%.0f) hp=%.0f | wok=%d" % [_t, x1, p1.torso.global_position.y,
 				on_belt, x2, p2.torso.global_position.y, p2.hp, _arena.level._wok])
+
+
+## Every fighter wanders about at random (walking, jumping, double-jumping) and the log flags anyone hung up on
+## the level: not standing on anything, yet hardly moving for 1.5 s, though it keeps trying to jump (a hang it can't get out of).
+## `-- stuck --level backyard` (any level; walker=<id> for the fighter). It should print "stuck: 0".
+var _wander := {}
+var _hang := {}
+var _stuck_count := 0
+
+
+func _stuck_scenario(_dt: float) -> void:
+	_arena.spawn_weapons = false
+	for f in _arena.fighters:
+		var i: int = f.player_index
+		var p := "p%d_" % (i + 1)
+		f.hp = f.stats.max_hp   # no rounds ending on a ring-out mid-test
+		if _t >= _wander.get(i, 0.0):
+			_wander[i] = _t + randf_range(0.4, 1.4)
+			var dir := randi_range(-1, 1)
+			var pos: Vector2 = f.torso.global_position
+			var lr: Rect2 = _arena.level.view_rect
+			if pos.x < lr.position.x + 200.0:
+				dir = 1
+			elif pos.x > lr.end.x - 200.0:
+				dir = -1
+			_hold(p + "left", dir < 0)
+			_hold(p + "right", dir > 0)
+		_hold(p + "jump", fmod(_t * (1.3 + 0.4 * i), 1.0) < 0.12 and randf() < 0.9)
+		var slow: bool = f.alive and not f.grounded and f.stiffness > 0.6 and f.torso.linear_velocity.length() < 25.0
+		_hang[i] = _hang.get(i, 0.0) + _dt if slow else 0.0
+		if _hang[i] > 1.5:
+			_hang[i] = -10.0   # report once per hang
+			_stuck_count += 1
+			var touching := []
+			for part_name in f.parts:
+				var part: RigidBody2D = f.parts[part_name]
+				var q := PhysicsShapeQueryParameters2D.new()
+				q.shape = (part.get_child(0) as CollisionShape2D).shape
+				q.transform = (part.get_child(0) as CollisionShape2D).global_transform
+				q.collision_mask = 1
+				q.margin = 1.5
+				for h in part.get_world_2d().direct_space_state.intersect_shape(q):
+					touching.append("%s>%s" % [part_name, h.collider.position])
+			var others := []
+			for o in _arena.fighters:
+				if o != f:
+					others.append("(%.0f,%.0f)" % [o.torso.global_position.x, o.torso.global_position.y])
+			print("STUCK t=%.1f %s at (%.0f,%.0f) holding %s touching %s; others at %s" % [_t, f.fighter_id(),
+					f.torso.global_position.x, f.torso.global_position.y,
+					_pressed.keys().filter(func(k: String) -> bool: return _pressed[k] and k.begins_with(p)), touching, others])
+	if _t > 39.9 and _t - _dt <= 39.9:
+		print("stuck: %d" % _stuck_count)
 
 
 ## Both fighters walk past a table and back; the log flags when one stops moving while holding a direction.
