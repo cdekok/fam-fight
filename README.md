@@ -101,7 +101,7 @@ version, change `GODOT_VERSION` in the workflow.
   of `export/web/` yourself with `index.html` at the top level. Tick "This file will be played
   in the browser" and set the viewport to 1280×720.
 - **GitHub Pages:** done automatically for each release tag (see [Releasing](#releasing)).
-- **Any other static host** ( Netlify, Cloudflare Pages): upload the contents of
+- **Any other static host** (Netlify, Cloudflare Pages): upload the contents of
   `export/web/`. No special server headers are needed.
 - **Testing locally:** run `python3 -m http.server 8000 -d export/web` and open
   http://localhost:8000. Opening `index.html` straight from disk doesn't work. Browsers only
