@@ -10,6 +10,7 @@
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
     python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
+    python3 tools/audio/gen_audio.py win      # only the win fanfare
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -551,28 +552,47 @@ def countdown_tick():
     return blip_seq([84], 0.08, "square", 0.5, 0.06, 0.1)
 
 
+def supersaw(notes, d, voices=7, spread=0.012):
+    """A wide, modern synth chord: several detuned saws per note."""
+    n = int(SR * d)
+    x = np.zeros(n)
+    for m in notes:
+        for v in range(voices):
+            x += saw(np.full(n, midi_hz(m) * (1 + spread * (v / (voices - 1) - 0.5))))
+    return x / (len(notes) * voices) * 3
+
+
 def win_fanfare():
-    """A short chiptune victory fanfare."""
-    step = 0.11
-    lead = [72, 72, 72, 72, None, 68, None, 70, None, 72, None, 70, 72, None, None, None]
-    bass = [48, None, 48, None, 44, None, 44, None, 46, None, 46, None, 48, None, None, None]
-    d = step * len(lead) + 1.0
+    """A chiptune "doo-doo-doo-DOO!" over a supersaw chord with a light kick and clap, ending on a cartoon
+    boing. Kept light on the bass."""
+    global rng
+    saved, rng = rng, np.random.default_rng(99)   # own seed, so the other sounds' noise stays the same
+    d = 2.8
     out = np.zeros(int(SR * d))
-    for i, m in enumerate(lead):
-        if m is None:
-            continue
-        hold = step * (4 if i == 12 else 1.0)
-        f = const(midi_hz(m), hold + 0.25)
-        vib = 1 + 0.008 * np.sin(2 * np.pi * 6 * secs(hold + 0.25)) * (i == 12)
-        place(out, square(f * vib, 0.25) * env(hold + 0.25, 0.003, hold + 0.1) * 0.5, i * step)
-        place(out, square(f * 1.5 * vib, 0.125) * env(hold + 0.25, 0.003, hold + 0.1) * 0.15, i * step)
-    for i, m in enumerate(bass):
-        if m is None:
-            continue
-        f = const(midi_hz(m), step * 2)
-        place(out, tri(f) * env(step * 2, 0.003, step * 2) * 0.7, i * step)
-    place(out, hp(noise(1.2), 3000) * env(1.2, 0.001, 0.8) * 0.25, step * 12)
-    return reverb(lp(out, 7000), 0.4, 0.3, 0.6)
+    step = 0.1
+    for at, m, n in [(0, 72, 1), (1, 74, 1), (2, 76, 1), (3, 79, 1), (5, 76, 1), (6, 84, 6)]:
+        dd = step * n
+        place(out, square(const(midi_hz(m), dd), 0.25) * env(dd, 0.002, dd * 1.2) * 0.25, at * step)
+        place(out, square(const(midi_hz(m + 12) * 1.003, dd), 0.125) * env(dd, 0.002, dd) * 0.08, at * step)
+    fin = 6 * step
+    place(out, lp(supersaw([60, 64, 67, 72], 1.2), 4000) * env(1.2, 0.003, 1.0) * 0.35, fin)
+    # a short, tight kick (no boom) on three beats, a clap on the second
+    kt = secs(0.25)
+    kick = mix(sine(110 + 220 * np.exp(-kt / 0.015)) * np.exp(-kt / 0.05),
+               hp(noise(0.01), 2500) * env(0.01, 0.0005, 0.008) * 0.5) * 0.6
+    for k in range(3):
+        place(out, kick * (0.8 if k else 1.0), fin + k * 0.25)
+    clap = np.zeros(int(SR * 0.3))
+    for i, a in enumerate([0.6, 0.8, 1.0]):
+        place(clap, bp(noise(0.25), 900, 5000) * env(0.25, 0.001, 0.02 if i < 2 else 0.18) * a, i * 0.011)
+    place(out, clap * 0.8, fin + 0.25)
+    # the closing boing: a sine springing up with a wobble
+    bd = 0.4
+    bt = secs(bd)
+    bf = 220 + 440 * (1 - np.exp(-bt / 0.06)) + 60 * np.sin(2 * np.pi * 14 * bt) * np.exp(-bt / 0.2)
+    place(out, (sine(bf) * env(bd, 0.002, bd) + 0.3 * tri(bf * 2) * env(bd, 0.002, bd * 0.6)) * 0.35, fin + 0.75)
+    rng = saved
+    return hp(reverb(soft_clip(out, 1.2), 0.4, 0.25, 0.4), 200)
 
 
 def draw_jingle():
@@ -1420,5 +1440,7 @@ if __name__ == "__main__":
         jan_sounds()
     elif sys.argv[1:] == ["ivar"]:
         ivar_sounds()
+    elif sys.argv[1:] == ["win"]:
+        sfx("win", win_fanfare(), 0.85)
     else:
         main()
