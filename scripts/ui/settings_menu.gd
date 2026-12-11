@@ -1,14 +1,17 @@
 class_name SettingsMenu
 extends Control
-## The menu overlay: the stage for the next match, display mode, resolution, vsync and quitting the game.
+## The menu overlay: the stage for the next match, the fight music and volumes, display mode, resolution,
+## vsync and quitting the game.
 ## Any player can drive it: Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it.
-## Changes apply at once and are saved. Quit asks for a second press before closing the game.
+## Changes apply at once and are saved. Picking a song previews it until the menu closes. Quit asks for a
+## second press before closing the game.
 
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(340, 186)
-const ROWS := ["stage", "display", "resolution", "vsync", "quit", "back"]
+const PANEL_SIZE := Vector2(340, 240)
+const ROWS := ["stage", "music", "music_volume", "sfx_volume", "display", "resolution", "vsync", "quit", "back"]
+const VOLUME_STEP := 0.1
 const GOLD := Color("f2c94c")
 const DIM := Color(1, 1, 1, 0.4)
 
@@ -49,7 +52,8 @@ func _ready() -> void:
 	title.size = Vector2(PANEL_SIZE.x, 20)
 	panel.add_child(title)
 
-	var labels := {"stage": "Stage", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
+	var labels := {"stage": "Stage", "music": "Fight Music", "music_volume": "Music Volume",
+			"sfx_volume": "Sound Volume", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
 			"quit": "Quit Game", "back": "Back"}
 	for i in ROWS.size():
 		var y := 34.0 + i * 18.0
@@ -67,7 +71,7 @@ func _ready() -> void:
 
 	_note = _label("", 8, DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.position = Vector2(0, 144)
+	_note.position = Vector2(0, 198)
 	_note.size = Vector2(PANEL_SIZE.x, 12)
 	panel.add_child(_note)
 
@@ -157,6 +161,26 @@ func _change(dir: int) -> void:
 			Settings.resolution = list[clampi(i + dir, 0, list.size() - 1)]
 		"vsync":
 			Settings.vsync = not Settings.vsync
+		"music":
+			var picks: Array[String] = [Audio.SHUFFLE]
+			picks.append_array(Audio.songs)
+			var i := maxi(picks.find(Settings.fight_song), 0)
+			Settings.fight_song = picks[wrapi(i + dir, 0, picks.size())]
+			if Settings.fight_song == Audio.SHUFFLE:
+				Audio.restore_music()
+			else:
+				Audio.preview_song(Settings.fight_song)
+			Audio.play("ui_move", 0.0, 1.2)
+			Settings.save()
+			_refresh()
+			return
+		"music_volume", "sfx_volume":
+			var key: String = ROWS[_row]
+			Settings.set(key, snappedf(clampf(Settings.get(key) + dir * VOLUME_STEP, 0.0, 1.0), 0.01))
+			Audio.play("ui_move", 0.0, 1.2)
+			Settings.save()
+			_refresh()
+			return
 		_:
 			return
 	Audio.play("ui_confirm")
@@ -178,6 +202,7 @@ func _quit() -> void:
 
 func _close() -> void:
 	Audio.play("ui_back")
+	Audio.restore_music()
 	closed.emit()
 	queue_free()
 
@@ -193,6 +218,9 @@ func _refresh() -> void:
 		"resolution": "%d x %d" % [native.x, native.y] if fullscreen
 				else "%d x %d" % [Settings.resolution.x, Settings.resolution.y],
 		"vsync": "On" if Settings.vsync else "Off",
+		"music": Audio.song_title(Settings.fight_song),
+		"music_volume": "%d%%" % roundi(Settings.music_volume * 100.0),
+		"sfx_volume": "%d%%" % roundi(Settings.sfx_volume * 100.0),
 		"quit": "Press again to quit!" if _quit_armed else "",
 		"back": "",
 	}
@@ -207,5 +235,9 @@ func _refresh() -> void:
 		_names[i].text = ("> " if selected else "  ") + _names[i].text.trim_prefix("> ").strip_edges()
 		_names[i].add_theme_color_override("font_color",
 				GOLD if selected else (Color.WHITE if enabled else DIM))
+	if ROWS[_row] in ["music", "music_volume", "sfx_volume"]:
+		_note.text = ("Fights rotate through all %d songs" % Audio.songs.size()) \
+				if Settings.fight_song == Audio.SHUFFLE else "Every fight plays this song (previewing now)"
+		return
 	_note.text = "Fullscreen uses the monitor's resolution (F11 toggles)" if fullscreen \
 			else "Window size. F11 or Alt+Enter: fullscreen"

@@ -1,5 +1,5 @@
 extends Node
-## Player settings (display mode, resolution, vsync), saved to user://settings.cfg and applied at startup.
+## Player settings (display mode, resolution, vsync, music and volume), saved to user://settings.cfg and applied at startup.
 ## The game always lays out at 640x360 and renders at the window's native size (stretch mode
 ## canvas_items), so "resolution" is the window size in windowed mode. Fullscreen uses the monitor's own
 ## resolution. F11 or Alt+Enter toggles fullscreen from anywhere.
@@ -19,6 +19,16 @@ var resolution := Vector2i(1280, 720)
 var vsync := true
 ## Fighters drawn as toon-shaded 3D puppets (Puppet3D) instead of 2D pixel-art cut-outs.
 var fighters_3d := true
+## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
+var music_volume: float:
+	get: return Audio.music_volume
+	set(v): Audio.music_volume = v
+var sfx_volume: float:
+	get: return Audio.sfx_volume
+	set(v): Audio.sfx_volume = v
+var fight_song: String:
+	get: return Audio.fight_song
+	set(v): Audio.fight_song = v
 
 
 func _ready() -> void:
@@ -29,11 +39,13 @@ func _ready() -> void:
 
 func _load() -> void:
 	# Debug tools pass --resolution on the command line; don't override it with saved settings.
+	var cfg := ConfigFile.new()
+	if cfg.load(PATH) == OK:
+		music_volume = cfg.get_value("audio", "music_volume", music_volume)
+		sfx_volume = cfg.get_value("audio", "sfx_volume", sfx_volume)
+		fight_song = cfg.get_value("audio", "fight_song", fight_song)
 	if not FileAccess.file_exists(PATH) or "--resolution" in OS.get_cmdline_args():
 		resolution = get_window().size
-		return
-	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
 		return
 	display_mode = cfg.get_value("display", "mode", display_mode)
 	if display_mode not in DISPLAY_MODES:
@@ -50,6 +62,9 @@ func save() -> void:
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("graphics", "fighters_3d", fighters_3d)
+	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "fight_song", fight_song)
 	cfg.save(PATH)
 
 

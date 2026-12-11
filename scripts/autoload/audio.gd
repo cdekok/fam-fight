@@ -4,7 +4,7 @@ extends Node
 ## and one is picked at random each time, with a little random pitch so repeats don't sound robotic.
 ##   Audio.play("punch")                      # anywhere, centred
 ##   Audio.play_at("bonk", hit_position)      # panned by where it happens on screen
-##   Audio.play_music("fight")
+##   Audio.play_music("fight")            # the next song of the rotation (see SONGS_DIR)
 ## Sounds keep playing at normal speed during hit-stop and slow-mo (audio ignores Engine.time_scale).
 
 const SFX_DIR := "res://assets/audio/sfx/"
@@ -54,7 +54,9 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
 	_music.volume_db = MUSIC_DB
+	_music.finished.connect(_on_music_finished)
 	add_child(_music)
+	_load_songs()
 
 
 func _setup_buses() -> void:
@@ -160,27 +162,102 @@ func _too_many(sound: String) -> bool:
 
 # --- Music ----------------------------------------------------------------------
 
-## The file for each track name; anything not listed falls back to "<name>_theme.wav".
-const MUSIC_FILES := {
-	"fight": "living_room_rumble.mp3",
-	"menu": "calm_before_the_smash.mp3",
-}
+## Every .mp3 / .ogg / .wav dropped in here is a song. Fights rotate through them (a new one each fight,
+## and the next one when a song ends) unless Settings.fight_song picks one to always play.
+const SONGS_DIR := MUSIC_DIR + "songs/"
+const MENU_SONG := "calm_before_the_smash.mp3"
+const SHUFFLE := "shuffle"
 
-## Start a looping track ("fight" or "menu"). Does nothing if it is already playing.
+## The song files, sorted by name.
+var songs: Array[String] = []
+## "shuffle" (rotate through every song) or one song's file name, for fights.
+var fight_song := SHUFFLE
+var _queue: Array[String] = []   # the shuffled order still to play in fights
+var _song := ""                  # the file playing now
+var _last_fight_song := ""
+
+
+func _load_songs() -> void:
+	for file in ResourceLoader.list_directory(SONGS_DIR):
+		if file.get_extension() in ["mp3", "ogg", "wav"]:
+			songs.append(file)
+	songs.sort()
+
+
+## "grandpa_s_sidecart.mp3" -> "Grandpa's Sidecart".
+func song_title(file: String) -> String:
+	if file == SHUFFLE:
+		return "Shuffle"
+	var words := file.get_basename().replace("_s_", "'s_").split("_", false)
+	for i in words.size():
+		words[i] = words[i].capitalize()
+	return " ".join(words)
+
+
+## Start the music for "menu" or "fight". The menu song keeps going if it is already playing; each call
+## for "fight" starts the next song in the rotation (or the chosen song).
 func play_music(track: String, fade := 0.6) -> void:
-	if _music_name == track and _music.playing:
+	if track == "fight":
+		if fight_song != SHUFFLE and fight_song in songs:
+			_play_song(fight_song, "fight", true, fade)
+		else:
+			_play_song(_next_fight_song(), "fight", false, fade)
+	else:
+		if _music_name == track and _music.playing:
+			return
+		_play_song(MENU_SONG if MENU_SONG in songs else _first_song(), track, true, fade)
+
+
+## Play one song now, looping (used by the settings menu to preview a pick).
+func preview_song(file: String) -> void:
+	if file in songs and file != _song:
+		_play_song(file, _music_name, true, 0.3)
+
+
+## Put back what should be playing after a preview: the menu song, or the fight's song.
+func restore_music() -> void:
+	if _music_name == "fight":
+		var want := fight_song if fight_song in songs else _last_fight_song
+		if want != "" and _song != want:
+			_play_song(want, "fight", fight_song != SHUFFLE, 0.3)
+	else:
+		var want := MENU_SONG if MENU_SONG in songs else _first_song()
+		if _song != want:
+			_play_song(want, _music_name if _music_name != "" else "menu", true, 0.3)
+
+
+func _first_song() -> String:
+	return songs[0] if not songs.is_empty() else ""
+
+
+## The next song of a shuffled pass through all of them, never the same one twice in a row.
+func _next_fight_song() -> String:
+	if songs.is_empty():
+		return ""
+	if _queue.is_empty():
+		_queue = songs.duplicate()
+		_queue.shuffle()
+		if _queue.size() > 1 and _queue[0] == _last_fight_song:
+			_queue.push_back(_queue.pop_front())
+	_last_fight_song = _queue.pop_front()
+	return _last_fight_song
+
+
+func _play_song(file: String, track: String, looping: bool, fade: float) -> void:
+	if file == "":
 		return
-	var stream := load(MUSIC_DIR + MUSIC_FILES.get(track, track + "_theme.wav")) as AudioStream
+	var stream := load(SONGS_DIR + file) as AudioStream
 	if stream == null:
 		return
 	stream = stream.duplicate()
 	if stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if looping else AudioStreamWAV.LOOP_DISABLED
 		stream.loop_begin = 0
 		stream.loop_end = int(stream.get_length() * stream.mix_rate)
 	elif stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:
-		stream.loop = true
+		stream.loop = looping
 	_music_name = track
+	_song = file
 	_music.stream = stream
 	_music.volume_db = -40.0
 	_music.play()
@@ -189,8 +266,15 @@ func play_music(track: String, fade := 0.6) -> void:
 	muffle_music(false, 0.01)
 
 
+## A fight song ended (they don't loop while shuffling): on to the next one.
+func _on_music_finished() -> void:
+	if _music_name == "fight":
+		play_music("fight", 0.05)
+
+
 func stop_music(fade := 0.5) -> void:
 	_music_name = ""
+	_song = ""
 	var tween := create_tween().set_ignore_time_scale()
 	tween.tween_property(_music, "volume_db", -40.0, fade)
 	tween.tween_callback(_music.stop)
