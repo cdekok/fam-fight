@@ -35,3 +35,8 @@ common/max_physics_steps_per_frame=16
 anti_aliasing/quality/msaa_2d=2
 
 textures/canvas_textures/default_texture_filter=0
+textures/vram_compression/import_etc2_astc=true
+
+[audio]
+
+general/default_playback_type.web=0

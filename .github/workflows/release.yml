@@ -1,0 +1,87 @@
+# Builds Fam Fight for every platform when a version tag (v1.0, v1.2.3, ...) is pushed,
+# and attaches the builds to a GitHub release for that tag.
+#   git tag v1.0 && git push origin v1.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: # manual run from the Actions tab: builds only, no release
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Install Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          mv /tmp/templates/templates/* "$dest/"
+
+      - name: Import project
+        run: ~/godot/godot --headless --import
+
+      - name: Export all platforms
+        run: |
+          mkdir -p export/linux export/windows export/macos export/web
+          godot=~/godot/godot
+          $godot --headless --export-release "Steam Deck (Linux)" export/linux/FamFight.x86_64
+          $godot --headless --export-release "Windows" export/windows/FamFight.exe
+          $godot --headless --export-release "macOS" export/macos/FamFight.zip
+          $godot --headless --export-release "Web" export/web/index.html
+          # Godot only logs export errors, so check every build actually exists.
+          for f in export/linux/FamFight.x86_64 export/windows/FamFight.exe export/macos/FamFight.zip export/web/index.wasm; do
+            test -s "$f" || { echo "::error::Missing build output $f"; exit 1; }
+          done
+
+      - name: Package
+        run: |
+          name="FamFight-${GITHUB_REF_NAME//\//-}"
+          mkdir dist
+          chmod +x export/linux/FamFight.x86_64
+          tar -czf "dist/$name-linux-steamdeck.tar.gz" -C export/linux FamFight.x86_64
+          (cd export/windows && zip -q "../../dist/$name-windows.zip" FamFight.exe)
+          cp export/macos/FamFight.zip "dist/$name-macos.zip"
+          (cd export/web && zip -qr "../../dist/$name-web.zip" .)
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: dist/*
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Fam Fight $GITHUB_REF_NAME" --generate-notes
+          fi

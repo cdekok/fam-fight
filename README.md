@@ -1,0 +1,102 @@
+# Fam Fight
+
+A chaotic local party fighter for 2–4 players, made with Godot 4.7. Physics-driven, floppy
+fighters brawl across a pixel-art suburb and grab weapons that drop from the sky. See
+[PLAN.md](PLAN.md) for the full game design.
+
+## Controls
+
+| Player | Keyboard | Gamepad |
+|---|---|---|
+| P1 | WASD | Gamepad 1 (the Steam Deck's built-in controls) |
+| P2 | Arrow keys | Gamepad 2 |
+| P3, P4 | – | Gamepads 3 and 4 |
+
+On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special.
+
+## Running from source
+
+Open the project in Godot 4.7 and press F5. Or run it from a terminal:
+
+```sh
+godot --path .
+```
+
+## Building
+
+The export presets are in `export_presets.cfg`. You need Godot 4.7.2 with its export
+templates installed (Editor → Manage Export Templates).
+
+| Preset | Output | Notes |
+|---|---|---|
+| `Steam Deck (Linux)` | `export/linux/FamFight.x86_64` | Linux x86_64. The game data is built into the file. |
+| `Windows` | `export/windows/FamFight.exe` | Windows x86_64. The game data is built into the file. Not code-signed. |
+| `macOS` | `export/macos/FamFight.zip` | A universal app (Intel and Apple Silicon), signed ad hoc only. |
+| `Web` | `export/web/index.html` | Built without threads, so it runs on any static host. |
+
+Build one from the command line:
+
+```sh
+godot --headless --export-release "Steam Deck (Linux)" export/linux/FamFight.x86_64
+godot --headless --export-release "Windows"            export/windows/FamFight.exe
+godot --headless --export-release "macOS"              export/macos/FamFight.zip
+godot --headless --export-release "Web"                export/web/index.html
+```
+
+On macOS, `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`. The `export/` folder is
+git-ignored.
+
+### Platform notes
+
+- **Web audio** uses Godot's normal audio engine (`audio/general/default_playback_type.web=0`).
+  Godot's default web mode plays sounds through the browser's own audio, which went silent
+  with our runtime audio buses and effects. The downside is possible crackling under heavy
+  load in a build without threads.
+- **macOS** needs `import_etc2_astc=true` in the project settings to build for Apple Silicon.
+- **Unsigned builds:** on macOS, players right-click the app → Open the first time (or use
+  System Settings → Privacy & Security → Open Anyway). On Windows, SmartScreen asks them to
+  click "More info" → "Run anyway".
+
+## Releasing
+
+`.github/workflows/release.yml` builds every platform when you push a tag that starts with `v`,
+then attaches the builds to a GitHub release for that tag:
+
+```sh
+git tag v1.0
+git push origin v1.0
+```
+
+The release gets these files, with release notes generated from the commits:
+
+- `FamFight-<tag>-linux-steamdeck.tar.gz`
+- `FamFight-<tag>-windows.zip`
+- `FamFight-<tag>-macos.zip`
+- `FamFight-<tag>-web.zip`
+
+You can also run the workflow by hand from the Actions tab. A manual run builds everything
+and keeps the files as downloads on the run page, but makes no release. To update the Godot
+version, change `GODOT_VERSION` in the workflow.
+
+## Playing on a Steam Deck
+
+1. Copy `FamFight.x86_64` to the Deck, for example with Warpinator, KDE Connect, `scp` or a USB
+   stick. From a release, unpack the `linux-steamdeck.tar.gz` file.
+2. In Desktop Mode, make it executable (Dolphin → Properties → Permissions → "Is executable",
+   or `chmod +x FamFight.x86_64`).
+3. In Steam, choose Games → Add a Non-Steam Game to My Library → Browse and pick the file.
+   Set the file type to "All files" if it doesn't show up.
+4. Back in Gaming Mode it's under the Non-Steam tab. Don't force a Proton version: this is a
+   native Linux build.
+
+## Publishing the web build
+
+- **itch.io:** create an HTML project and upload `FamFight-<tag>-web.zip`, or zip the contents
+  of `export/web/` yourself with `index.html` at the top level. Tick "This file will be played
+  in the browser" and set the viewport to 1280×720.
+- **Any static host** (GitHub Pages, Netlify, Cloudflare Pages): upload the contents of
+  `export/web/`. No special server headers are needed.
+- **Testing locally:** run `python3 -m http.server 8000 -d export/web` and open
+  http://localhost:8000. Opening `index.html` straight from disk doesn't work. Browsers only
+  start audio after the first click or key press, and a gamepad only shows up after you press
+  one of its buttons.
