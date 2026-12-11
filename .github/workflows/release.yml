@@ -75,6 +75,12 @@ jobs:
           name: builds
           path: dist/*
 
+      - name: Upload web build for GitHub Pages
+        if: github.ref_type == 'tag'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: export/web
+
       - name: Publish GitHub release
         if: github.ref_type == 'tag'
         env:
@@ -85,3 +91,20 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/* --title "Fam Fight $GITHUB_REF_NAME" --generate-notes
           fi
+
+  # Publishes the web build to GitHub Pages, so each release is playable in the browser.
+  # Needs Settings → Pages → Source set to "GitHub Actions". Kept as its own job so a Pages
+  # problem never blocks the release builds above.
+  pages:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

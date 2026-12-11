@@ -74,6 +74,12 @@ The release gets these files, with release notes generated from the commits:
 - `FamFight-<tag>-macos.zip`
 - `FamFight-<tag>-web.zip`
 
+A tagged release also publishes the web build to GitHub Pages, at
+`https://cdekok.github.io/fam-fight/`. This needs a one-time setup: in the repo, go to Settings → Pages →
+Build and deployment and set Source to **GitHub Actions**. Pages for a private repo needs a paid
+GitHub plan, and the published site is public even if the repo is private. The Pages deploy is a
+separate job, so if it fails the release still gets its builds.
+
 You can also run the workflow by hand from the Actions tab. A manual run builds everything
 and keeps the files as downloads on the run page, but makes no release. To update the Godot
 version, change `GODOT_VERSION` in the workflow.
@@ -94,7 +100,8 @@ version, change `GODOT_VERSION` in the workflow.
 - **itch.io:** create an HTML project and upload `FamFight-<tag>-web.zip`, or zip the contents
   of `export/web/` yourself with `index.html` at the top level. Tick "This file will be played
   in the browser" and set the viewport to 1280×720.
-- **Any static host** (GitHub Pages, Netlify, Cloudflare Pages): upload the contents of
+- **GitHub Pages:** done automatically for each release tag (see [Releasing](#releasing)).
+- **Any other static host** ( Netlify, Cloudflare Pages): upload the contents of
   `export/web/`. No special server headers are needed.
 - **Testing locally:** run `python3 -m http.server 8000 -d export/web` and open
   http://localhost:8000. Opening `index.html` straight from disk doesn't work. Browsers only
