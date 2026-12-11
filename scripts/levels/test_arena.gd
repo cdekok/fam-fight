@@ -135,7 +135,7 @@ func _build_hud() -> void:
 	_banner.pivot_offset = _banner.size / 2.0
 	layer.add_child(_banner)
 	var hint := Label.new()
-	hint.text = "Tab / Select: controls    Esc / Start: menu"
+	hint.text = "Tab / Select: controls    Esc / Start: pause"
 	hint.add_theme_font_size_override("font_size", 8)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	hint.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -155,7 +155,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventJoypadButton
 	if (key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE) \
 			or (button and button.pressed and button.button_index == JOY_BUTTON_START):
-		Game.go_to_select()
+		get_viewport().set_input_as_handled()
+		_hud_layer.add_child(PauseMenu.new())
 	elif (key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB) \
 			or (button and button.pressed and button.button_index == JOY_BUTTON_BACK):
 		_controls.visible = not _controls.visible

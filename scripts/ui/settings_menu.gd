@@ -163,7 +163,7 @@ func _change(dir: int) -> void:
 			Settings.vsync = not Settings.vsync
 		"music":
 			var picks: Array[String] = [Audio.SHUFFLE]
-			picks.append_array(Audio.songs)
+			picks.append_array(Audio.fight_songs)
 			var i := maxi(picks.find(Settings.fight_song), 0)
 			Settings.fight_song = picks[wrapi(i + dir, 0, picks.size())]
 			if Settings.fight_song == Audio.SHUFFLE:
@@ -236,7 +236,7 @@ func _refresh() -> void:
 		_names[i].add_theme_color_override("font_color",
 				GOLD if selected else (Color.WHITE if enabled else DIM))
 	if ROWS[_row] in ["music", "music_volume", "sfx_volume"]:
-		_note.text = ("Fights rotate through all %d songs" % Audio.songs.size()) \
+		_note.text = ("Fights rotate through all %d songs" % Audio.fight_songs.size()) \
 				if Settings.fight_song == Audio.SHUFFLE else "Every fight plays this song (previewing now)"
 		return
 	_note.text = "Fullscreen uses the monitor's resolution (F11 toggles)" if fullscreen \

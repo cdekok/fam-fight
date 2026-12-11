@@ -162,14 +162,17 @@ func _too_many(sound: String) -> bool:
 
 # --- Music ----------------------------------------------------------------------
 
-## Every .mp3 / .ogg / .wav dropped in here is a song. Fights rotate through them (a new one each fight,
-## and the next one when a song ends) unless Settings.fight_song picks one to always play.
+## Every .mp3 / .ogg / .wav dropped in here is a song. MENU_SONG plays in the menus only; fights rotate
+## through the rest (a new one each fight, and the next one when a song ends) unless Settings.fight_song
+## picks one to always play.
 const SONGS_DIR := MUSIC_DIR + "songs/"
 const MENU_SONG := "calm_before_the_smash.mp3"
 const SHUFFLE := "shuffle"
 
 ## The song files, sorted by name.
 var songs: Array[String] = []
+## The songs fights may play: every song but the menu's (unless it is the only one).
+var fight_songs: Array[String] = []
 ## "shuffle" (rotate through every song) or one song's file name, for fights.
 var fight_song := SHUFFLE
 var _queue: Array[String] = []   # the shuffled order still to play in fights
@@ -182,6 +185,9 @@ func _load_songs() -> void:
 		if file.get_extension() in ["mp3", "ogg", "wav"]:
 			songs.append(file)
 	songs.sort()
+	fight_songs.assign(songs.filter(func(f): return f != MENU_SONG))
+	if fight_songs.is_empty():
+		fight_songs = songs.duplicate()
 
 
 ## "grandpa_s_sidecart.mp3" -> "Grandpa's Sidecart".
@@ -198,7 +204,7 @@ func song_title(file: String) -> String:
 ## for "fight" starts the next song in the rotation (or the chosen song).
 func play_music(track: String, fade := 0.6) -> void:
 	if track == "fight":
-		if fight_song != SHUFFLE and fight_song in songs:
+		if fight_song != SHUFFLE and fight_song in fight_songs:
 			_play_song(fight_song, "fight", true, fade)
 		else:
 			_play_song(_next_fight_song(), "fight", false, fade)
@@ -217,7 +223,7 @@ func preview_song(file: String) -> void:
 ## Put back what should be playing after a preview: the menu song, or the fight's song.
 func restore_music() -> void:
 	if _music_name == "fight":
-		var want := fight_song if fight_song in songs else _last_fight_song
+		var want := fight_song if fight_song in fight_songs else _last_fight_song
 		if want != "" and _song != want:
 			_play_song(want, "fight", fight_song != SHUFFLE, 0.3)
 	else:
@@ -232,10 +238,10 @@ func _first_song() -> String:
 
 ## The next song of a shuffled pass through all of them, never the same one twice in a row.
 func _next_fight_song() -> String:
-	if songs.is_empty():
+	if fight_songs.is_empty():
 		return ""
 	if _queue.is_empty():
-		_queue = songs.duplicate()
+		_queue = fight_songs.duplicate()
 		_queue.shuffle()
 		if _queue.size() > 1 and _queue[0] == _last_fight_song:
 			_queue.push_back(_queue.pop_front())

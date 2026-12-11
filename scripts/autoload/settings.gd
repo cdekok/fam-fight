@@ -44,6 +44,8 @@ func _load() -> void:
 		music_volume = cfg.get_value("audio", "music_volume", music_volume)
 		sfx_volume = cfg.get_value("audio", "sfx_volume", sfx_volume)
 		fight_song = cfg.get_value("audio", "fight_song", fight_song)
+		if fight_song != Audio.SHUFFLE and fight_song not in Audio.fight_songs:
+			fight_song = Audio.SHUFFLE
 	if not FileAccess.file_exists(PATH) or "--resolution" in OS.get_cmdline_args():
 		resolution = get_window().size
 		return
