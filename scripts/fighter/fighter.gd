@@ -1515,6 +1515,7 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 		Audio.play_at(_hit_sound(), _limb_tip(), -2.0)
 		if _move_name == "kick" and other.groin_hit(_limb_tip(), torso.global_position.x):
 			other.nutshot(float(facing))
+			Achievements.unlock("kick_groin", self)
 		if _combo_count == COMBO_FINISHER - 1 and randf() < 0.5:
 			Vfx.comic_word(get_parent(), _limb_tip(), _hit_word(false), stats.vfx_color.lightened(0.3), false)
 		_on_hit_fx(_limb_tip(), false)

@@ -145,6 +145,8 @@ func _try_hit(body: Node, damage: float, _knockback: float, _lift: float) -> voi
 	if other.take_hit(damage, push, other.torso, false, holder):
 		return   # blocked
 	other.sting(front)
+	if from_behind:
+		Achievements.unlock("towel_butt", holder)
 	Audio.play_at("towel_snap", at, 0.0, 1.0, 0.1)
 	other.towel_yelp()
 	hit_landed.emit(1.0, at, holder.stats.vfx_color)

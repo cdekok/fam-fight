@@ -93,6 +93,8 @@ func _on_body_entered(body: Node) -> void:
 		if not other.take_hit(HIT_DAMAGE, Vector2(dir_x * HIT_PUSH, -HIT_LIFT), body, false, _thrower):
 			var col: Color = _thrower.stats.vfx_color if is_instance_valid(_thrower) else Color.WHITE
 			hit_landed.emit(1.0, global_position, col)
+			if is_instance_valid(_thrower) and _thrower != other and body == other.parts.get("Head"):
+				Achievements.unlock("snowball_face", _thrower)
 			Vfx.comic_word(get_parent(), global_position + Vector2(0, -8), ["SPLAT!", "PLOF!", "POEF!"].pick_random(),
 					SNOW, false)
 	elif body is Destructible:

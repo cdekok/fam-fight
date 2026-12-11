@@ -73,6 +73,7 @@ func _ready() -> void:
 	if "--full-meter" in OS.get_cmdline_user_args():
 		meters = [Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX]
 	Audio.play_music("fight")
+	Achievements.begin_match()
 	_start_round()
 
 
@@ -311,7 +312,8 @@ func _match_won(winner: Fighter) -> void:
 				Color(col.lightened(0.4), 0.18))
 		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), winner.stats.display_name.to_upper(), 40, t[0], 2.5)
 		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 250), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
-				-1.0, MenuArt.GOLD, col.darkened(0.3)))
+				-1.0, MenuArt.GOLD, col.darkened(0.3))
+		_draw_match_achievements(finale, t[0]))
 	finale.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hud_layer.add_child(finale)
 	var portrait := FighterPortrait.new()
@@ -329,8 +331,66 @@ func _match_won(winner: Fighter) -> void:
 	finale.create_tween().tween_method(func(v: float) -> void:
 		t[0] = v
 		finale.queue_redraw(), 0.0, 6.0, 6.0)
-	await get_tree().create_timer(5.0).timeout
+	# Leave more time to read when achievements were earned.
+	await get_tree().create_timer(5.0 + 0.7 * mini(Achievements.match_awards.size(), _achievement_columns() * 3)).timeout
 	Game.go_to_select()
+
+
+## With more than two players there's more to list: the finale's achievement cards go in two columns.
+func _achievement_columns() -> int:
+	return 2 if fighters.size() > 2 else 1
+
+
+## The achievements earned this match, as cards under the winner (up to three rows, filled left to right),
+## sliding in one after another.
+func _draw_match_achievements(ci: CanvasItem, t: float) -> void:
+	var list := Achievements.match_awards
+	var font := SuburbArt.heading_font()
+	var cols := _achievement_columns()
+	var gap := 10.0
+	var card := Vector2(270 if cols == 1 else 290, 24)
+	var left := (VIEW_SIZE.x - card.x * cols - gap * (cols - 1)) / 2.0
+	var stagger := 0.35 if cols == 1 else 0.22
+	for i in mini(list.size(), cols * 3):
+		var k := clampf((t - 1.2 - i * stagger) / 0.25, 0.0, 1.0)   # each card slides up and fades in
+		if k <= 0.0:
+			break
+		var entry: Dictionary = list[i]
+		var info: Dictionary = Achievements.LIST[entry.id]
+		var pcol: Color = PLAYER_COLORS[entry.player]
+		var r := Rect2(Vector2(left + (i % cols) * (card.x + gap), 273 + (i / cols) * 28 + (1.0 - k) * 10.0), card)
+		ci.draw_rect(r.grow(2), Color(MenuArt.INK, k))
+		ci.draw_rect(r.grow(1), Color(GOLD, k))
+		ci.draw_rect(r, Color(0.1, 0.08, 0.18, 0.92 * k))
+		ci.draw_rect(Rect2(r.position + Vector2(0, 1), Vector2(card.x, 1)), Color(1, 1, 1, 0.08 * k))
+		# The badge pops in (a little overshoot) and sits on the card's left edge.
+		var pop := 1.0 + 0.35 * sin(clampf((t - 1.3 - i * stagger) / 0.3, 0.0, 1.0) * PI)
+		Achievements.draw_icon(ci, entry.id, r.position + Vector2(13, card.y / 2.0), 13.0 * pop * k, k)
+		var x := r.position.x + 32
+		ci.draw_string(font, Vector2(x, r.position.y + 11), info.title, HORIZONTAL_ALIGNMENT_LEFT,
+				card.x - 70, 10, Color(GOLD, k))
+		ci.draw_string(ThemeDB.fallback_font, Vector2(x, r.position.y + 20), info.text,
+				HORIZONTAL_ALIGNMENT_LEFT, card.x - 70, 7, Color(1, 1, 1, 0.8 * k))
+		# How often, then who earned it: a tag in the player's colour on the right.
+		var times := "x%d" % entry.count
+		var tw := font.get_string_size(times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var tp := Vector2(r.end.x - 36 - tw, r.position.y + 17)
+		ci.draw_string_outline(font, tp, times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(MenuArt.INK, k))
+		ci.draw_string(font, tp, times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, k))
+		if entry.new:
+			# A NEW! ribbon on the card's top edge, the first time it was ever unlocked.
+			var nw := font.get_string_size("NEW!", HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x
+			var nr := Rect2(Vector2(r.end.x - 40 - nw - 4, r.position.y - 5), Vector2(nw + 6, 9))
+			ci.draw_rect(nr.grow(1), Color(MenuArt.INK, k))
+			ci.draw_rect(nr, Color(Color("ff7a59"), k))
+			ci.draw_string(font, nr.position + Vector2(3, 7.5), "NEW!", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1, 1, 1, k))
+		var tag := Rect2(r.end - Vector2(30, card.y - 5), Vector2(24, 14))
+		ci.draw_rect(tag.grow(1), Color(MenuArt.INK, k))
+		ci.draw_rect(tag, Color(pcol, k))
+		var label := "P%d" % (entry.player + 1)
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		ci.draw_string(font, tag.position + Vector2((tag.size.x - w) / 2.0, 11), label,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, k))
 
 
 func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
