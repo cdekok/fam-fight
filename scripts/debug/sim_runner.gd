@@ -5,7 +5,7 @@ extends SceneTree
 ## Tables: `-- mizo_walk --level mizo walker=chris`: P1 walks right under/past table A, P2 walks left past table B and
 ## back; neither should get stuck (the log prints x and whether they're grounded on a table). Then P2 jumps
 ## onto table B and should land on it.
-## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf), plus `block` or `parry` to have P2 guard,
+## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
@@ -56,7 +56,7 @@ func _physics_process(delta: float) -> bool:
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
 	var args := OS.get_cmdline_user_args()
-	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf", "guitar"]:
+	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf", "guitar", "sushi_eat", "sushi"]:
 		if scenario in args:
 			_combat_scenario(scenario)
 			return _t > 5.0
@@ -165,9 +165,12 @@ func _combat_scenario(scenario: String) -> void:
 	_arena.spawn_weapons = false
 	if scenario not in ["kick", "punch"] and not _spawned and _t > 0.5:
 		_spawned = true
-		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel", "nerf": "nerf_gun", "guitar": "guitar"}
+		var types := {"pan": "frying_pan", "slipper": "slipper", "towel": "towel", "nerf": "nerf_gun", "guitar": "guitar",
+				"sushi": "sushi", "sushi_eat": "sushi"}
+		if scenario == "sushi_eat":
+			_arena.fighters[0].hp = 50.0   # hungry and hurt
 		_arena.spawn_weapon(load("res://scripts/weapons/%s.gd" % types[scenario]), Vector2(-105, 85))
-	var walk_until := 1.5 if scenario in ["slipper", "nerf"] else 2.9
+	var walk_until := 1.5 if scenario in ["slipper", "nerf", "sushi", "sushi_eat"] else 2.9
 	_hold("p1_pickup", _t > 1.0 and _t < 1.05)
 	var gap: float = _arena.fighters[1].torso.global_position.x - _arena.fighters[0].torso.global_position.x
 	_hold("p1_right", _t > 1.2 and (_t < walk_until or (scenario in ["punch", "kick"] and _t < 3.0 and gap > 26.0)))
@@ -180,6 +183,8 @@ func _combat_scenario(scenario: String) -> void:
 			for prop in _arena.level.props:
 				prop.damage(999.0, Vector2.RIGHT)   # clear the line of fire (the bridge crate would catch every dart)
 		_hold("p1_attack", _t > 3.0 and _t < 4.9 and fmod(_t - 3.0, 0.25) < 0.05)   # six darts, a dry fire, a throw
+	elif scenario == "sushi":
+		_hold("p1_pickup", (_t > 1.0 and _t < 1.05) or (_t > 3.0 and _t < 3.05))   # pick up, then throw it
 	else:
 		_hold("p1_attack", _t > 3.0 and _t < 3.05)
 	# Add `block` (Chris holds his guard) or `parry` (he raises it just before the first hit).
@@ -200,8 +205,8 @@ func _combat_scenario(scenario: String) -> void:
 		var chris = _arena.fighters[1]
 		var held: String = kai.weapon.weapon_name if kai.weapon else "-"
 		var head: Vector2 = chris.parts["Head"].global_position
-		var line := "t=%.1f  Kai x=%.0f holding=%s meter=%.0f  |  Chris pos=(%.0f,%.0f) rot=%.2f head=(%.0f,%.0f) posture=%d hp=%.0f stiff=%.2f alive=%s meter=%.0f" % [
-			_t, kai.torso.global_position.x, held, kai.meter, chris.torso.global_position.x,
+		var line := "t=%.1f  Kai x=%.0f hp=%.0f holding=%s meter=%.0f  |  Chris pos=(%.0f,%.0f) rot=%.2f head=(%.0f,%.0f) posture=%d hp=%.0f stiff=%.2f alive=%s meter=%.0f" % [
+			_t, kai.torso.global_position.x, kai.hp, held, kai.meter, chris.torso.global_position.x,
 			chris.torso.global_position.y, chris.torso.global_rotation, head.x, head.y, chris.posture, chris.hp,
 			chris.stiffness, chris.alive, chris.meter]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):

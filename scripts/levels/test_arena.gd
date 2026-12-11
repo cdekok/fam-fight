@@ -23,6 +23,9 @@ const WEAPON_TYPES := [
 const MAX_WEAPONS := 3
 const WEAPON_INTERVAL := Vector2(4.0, 7.0)
 const FIRST_WEAPON_DELAY := 1.5
+# Now and then a piece of sushi drops too: eat it for HP, or throw it. At most one at a time.
+const SUSHI := preload("res://scripts/weapons/sushi.gd")
+const SUSHI_INTERVAL := Vector2(25.0, 40.0)
 
 var fighters: Array[Fighter] = []
 var wins := [0, 0, 0, 0]
@@ -41,6 +44,7 @@ var _round := 0
 var _controls: ControlsPanel
 var _shake := 0.0
 var _weapon_timer := 0.0
+var _sushi_timer := 0.0
 var _flash_rect: ColorRect
 var _flash_tween: Tween
 var _zoom_kick := 0.0
@@ -186,6 +190,7 @@ func _start_round() -> void:
 	for w in get_tree().get_nodes_in_group("weapons"):
 		w.queue_free()
 	_weapon_timer = FIRST_WEAPON_DELAY
+	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	level.reset_round()
 	round_over = false
 	_round += 1
@@ -257,6 +262,11 @@ func _update_weapons(delta: float) -> void:
 		_weapon_timer = randf_range(WEAPON_INTERVAL.x, WEAPON_INTERVAL.y)
 		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < MAX_WEAPONS:
 			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+	_sushi_timer -= delta
+	if _sushi_timer <= 0.0:
+		_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
+		if not weapons.any(func(w: Weapon) -> bool: return w is Sushi and not w.is_queued_for_deletion()):
+			spawn_weapon(SUSHI, Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 
 
 func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:

@@ -1634,6 +1634,16 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	return false
 
 
+## Get some HP back (up to the maximum). Returns how much was actually healed.
+func heal(amount: float) -> float:
+	if not alive:
+		return 0.0
+	var before := hp
+	hp = minf(stats.max_hp, hp + amount)
+	health_changed.emit(self)
+	return hp - before
+
+
 ## True if a hit with this knockback (or else from this attacker) comes from the side we face.
 ## Pushed backwards = hit from the front.
 func _faces_hit(knockback: Vector2, attacker: Fighter) -> bool:
