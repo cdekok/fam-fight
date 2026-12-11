@@ -7,7 +7,9 @@ extends Control
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(200, 112)
+const PANEL_SIZE := Vector2(200, 122)
+const ROW_TOP := 34.0
+const ROW_STEP := 22.0
 const ROWS := ["resume", "settings", "quit"]
 const LABELS := {"resume": "Resume", "settings": "Settings", "quit": "Quit to Select"}
 const GOLD := Color("f2c94c")
@@ -17,7 +19,7 @@ var _opened_frame := 0
 var _settings: SettingsMenu
 var _settings_closed_frame := -1
 var _items: Array[Label] = []
-var _panel: Panel
+var _panel: MenuCard
 
 
 func _ready() -> void:
@@ -32,29 +34,17 @@ func _ready() -> void:
 	shade.size = VIEW_SIZE
 	add_child(shade)
 
-	_panel = Panel.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.1, 0.16, 0.95)
-	style.border_color = GOLD
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel = MenuCard.new()
+	_panel.title = "PAUSED"
 	_panel.position = (VIEW_SIZE - PANEL_SIZE) / 2.0
 	_panel.size = PANEL_SIZE
 	add_child(_panel)
 
-	var title := _label("PAUSED", 16, GOLD)
-	title.add_theme_font_override("font", SuburbArt.heading_font())
-	title.add_theme_color_override("font_outline_color", Color("1f4fa8"))
-	title.add_theme_constant_override("outline_size", 6)
-	title.position = Vector2(0, 6)
-	title.size = Vector2(PANEL_SIZE.x, 20)
-	_panel.add_child(title)
-
 	for i in ROWS.size():
-		var item := _label(LABELS[ROWS[i]], 10, Color.WHITE)
-		item.position = Vector2(0, 34.0 + i * 20.0)
-		item.size = Vector2(PANEL_SIZE.x, 16)
+		var item := _label(LABELS[ROWS[i]], 12, Color.WHITE)
+		item.position = Vector2(0, ROW_TOP + i * ROW_STEP)
+		item.size = Vector2(PANEL_SIZE.x, ROW_STEP - 2.0)
+		item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		item.mouse_filter = Control.MOUSE_FILTER_STOP
 		item.mouse_entered.connect(func() -> void:
 			if not _settings and _row != i:
@@ -68,6 +58,11 @@ func _ready() -> void:
 				_choose())
 		_panel.add_child(item)
 		_items.append(item)
+	var hint := _label("Esc / Kick / Start: resume", 8, Color(1, 1, 1, 0.6))
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.position = Vector2(0, PANEL_SIZE.y - 19)
+	hint.size = Vector2(PANEL_SIZE.x, 12)
+	_panel.add_child(hint)
 	_refresh()
 
 
@@ -75,18 +70,15 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 3)
+	MenuCard.style_label(label, font_size, color)
 	return label
 
 
 func _refresh() -> void:
 	for i in _items.size():
 		var on := i == _row
-		_items[i].text = ("> %s <" if on else "%s") % LABELS[ROWS[i]]
 		_items[i].add_theme_color_override("font_color", GOLD if on else Color.WHITE)
+	_panel.selected = Rect2(34, ROW_TOP + _row * ROW_STEP, PANEL_SIZE.x - 68, ROW_STEP - 2.0)
 
 
 # --- Input ------------------------------------------------------------------

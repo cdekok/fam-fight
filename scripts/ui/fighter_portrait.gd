@@ -13,6 +13,7 @@ const LOOKS := {
 	"grandma": [Color("a66cff"), Color("f2c8a8"), Color("d9552e"), Color("7a8f46"), Color("627436")],
 	"jan": [Color("f5c542"), Color("f4c6a4"), Color("b5ad9e"), Color("33456b"), Color("293656")],
 	"ivar": [Color("6fcf4a"), Color("f8cdb0"), Color("ead9a0"), Color("6ea54f"), Color("36466e")],
+	"janna": [Color("ff5c80"), Color("f9d1b7"), Color("cf5426"), Color("e35473"), Color("faf2ee")],
 }
 
 var fighter_id := "kai":
@@ -67,6 +68,7 @@ func _draw_code_portrait(look: Array) -> void:
 		"grandma": _draw_grandma(look)
 		"jan": _draw_jan(look)
 		"ivar": _draw_ivar(look)
+		"janna": _draw_janna(look)
 
 
 func _c(col: Color) -> Color:
@@ -345,3 +347,29 @@ func _draw_ivar(look: Array) -> void:
 	draw_line(Vector2(-5, -15), Vector2(3, -15.5), _c(hair.lightened(0.3)), 1.0)
 	_eyes(Vector2(0, -5), Color("3f9a5a"), false)
 	_smile(skin.darkened(0.45))
+
+
+func _draw_janna(look: Array) -> void:
+	var skin: Color = look[1]
+	var hair: Color = look[2]
+	var dress: Color = look[3]
+	var collar: Color = look[4]
+	# The ponytail swinging out behind her head.
+	_blob([Vector2(8, -16), Vector2(15, -18), Vector2(19, -12), Vector2(19, -2), Vector2(16, 6), Vector2(15, -3),
+			Vector2(13, -10)], hair)
+	_shoulders(dress)
+	for side in [-1.0, 1.0]:   # puffed sleeves
+		_blob([Vector2(side * 22, 26), Vector2(side * 20, 12), Vector2(side * 15, 9), Vector2(side * 13, 16),
+				Vector2(side * 15, 26)], dress.lightened(0.08))
+	_blob([Vector2(-8, 5), Vector2(0, 7), Vector2(8, 5), Vector2(7, 11), Vector2(0, 12), Vector2(-7, 11)], collar)
+	_head(skin, 10.5)
+	_eyes(Vector2(0, -6), Color("3f7f58"), false)
+	# A red-lipped smile.
+	draw_polyline(PackedVector2Array([Vector2(-3.5, 0.2), Vector2(-1.5, 1.8), Vector2(1.5, 1.8),
+			Vector2(3.5, 0.2)]), _c(Color("b8485a")), 1.5, true)
+	# Swept back from a side fringe into the tie.
+	_blob([Vector2(-10.5, -3), Vector2(-11, -11), Vector2(-6, -17), Vector2(2, -18), Vector2(9, -15), Vector2(11, -9),
+			Vector2(10.5, -3), Vector2(9, -9), Vector2(4, -12), Vector2(-3, -12), Vector2(-8, -9)], hair)
+	draw_line(Vector2(-5, -15), Vector2(3, -16), _c(hair.lightened(0.3)), 1.0)
+	draw_circle(Vector2(11, -15), 2.6, _c(OUTLINE))   # the red scrunchie
+	draw_circle(Vector2(11, -15), 1.9, _c(Color("e0344a")))

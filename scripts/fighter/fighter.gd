@@ -1768,7 +1768,7 @@ func hush_voice(time: float) -> void:
 
 ## The towel-snapped fighter's "AAAH!", a beat after the crack, pitched to suit who got hit.
 func towel_yelp() -> void:
-	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "jan": 0.7, "ivar": 1.18, "snowball": 1.55}.get(fighter_id(), 1.0)
+	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "jan": 0.7, "ivar": 1.18, "janna": 1.25, "snowball": 1.55}.get(fighter_id(), 1.0)
 	get_tree().create_timer(0.07).timeout.connect(func() -> void:
 		if is_instance_valid(self) and alive:
 			Audio.play_at("towel_aah", face_point(), -1.0, pitch, 0.05))
@@ -2360,6 +2360,20 @@ func _paint_torso(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-5, -2, 11, 2), _c(accent))                     # the chest stripe
 			ci.draw_rect(Rect2(-5, 0, 11, 1), _c(accent.darkened(0.2)))
 			ci.draw_rect(Rect2(-3, -9, 6, 1), _c(sleeve.darkened(0.2)))        # collar
+		"dress":
+			# A skater dress: a fitted bodice, a sash at the waist (`accent`), a round collar and a skirt that
+			# flares out over the top of the leggings.
+			_fill(ci, PackedVector2Array([Vector2(-5, -9), Vector2(5, -9), Vector2(5.5, -6), Vector2(4.5, 2),
+					Vector2(7.5, 11), Vector2(-7.5, 11), Vector2(-4.5, 2), Vector2(-5.5, -6)]), top)
+			ci.draw_rect(Rect2(-4.5, -6, 1, 7), _c(top.lightened(0.12)))      # light on the back
+			for x in [-4.5, -1.5, 1.5, 4.5]:                                   # pleats in the skirt
+				ci.draw_line(Vector2(x * 0.7, 4), Vector2(x * 1.25, 10.5), _c(top.darkened(0.18)), 0.7)
+			ci.draw_rect(Rect2(-7, 10, 14, 1), _c(top.darkened(0.25)))         # the hem
+			ci.draw_rect(Rect2(-4.5, 0, 9, 2), _c(accent))                     # the sash
+			ci.draw_rect(Rect2(-4.5, 1, 9, 1), _c(accent.darkened(0.15)))
+			ci.draw_circle(Vector2(-4.5, 1), 1.3, _c(accent))                  # its bow at the back
+			ci.draw_rect(Rect2(-3, -9, 7, 2), _c(accent))                      # round collar
+			ci.draw_rect(Rect2(0, -8, 1, 1), _c(accent.darkened(0.2)))
 		_:
 			_fill(ci, shirt, top)
 	_paint_welt(ci)
@@ -2409,6 +2423,12 @@ func _paint_head(ci: Node2D) -> void:
 		_fill(ci, PackedVector2Array([Vector2(2, -6), Vector2(-4, -7), Vector2(-7, -3), Vector2(-8, 5),
 				Vector2(-9, 13), Vector2(-5, 15), Vector2(-3, 11), Vector2(-2, 5), Vector2(1, 1)]), hair)
 		ci.draw_rect(Rect2(-7, 2, 1, 9), _c(hair.lightened(0.18)))
+	elif stats.hair_style == "ponytail":
+		# A high ponytail swinging out behind the head, drawn behind it.
+		_fill(ci, PackedVector2Array([Vector2(-5, -7), Vector2(-8.5, -7.5), Vector2(-11, -5), Vector2(-12, 0),
+				Vector2(-11, 6), Vector2(-9, 9), Vector2(-9.5, 4), Vector2(-8.5, -1), Vector2(-6, -3)]), hair)
+		ci.draw_line(Vector2(-9.5, -5), Vector2(-10.5, 3), _c(hair.lightened(0.22)), 0.8)
+		ci.draw_line(Vector2(-8, -4), Vector2(-9.5, 5), _c(hair.darkened(0.2)), 0.6)
 	ci.draw_circle(Vector2.ZERO, 6.6, _c(OUTLINE))
 	ci.draw_circle(Vector2.ZERO, 6.0, _c(skin))
 	ci.draw_rect(Rect2(-4, 1, 3, 4), _c(skin.darkened(0.08)))     # shading on the back of the jaw
@@ -2479,6 +2499,15 @@ func _paint_head(ci: Node2D) -> void:
 					Vector2(3, -3.2)]), hair)
 			ci.draw_rect(Rect2(-2, -6, 4, 1), _c(hair.lightened(0.25)))
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.15)))   # eyebrow
+		"ponytail":
+			# Swept back from a side-parted fringe, tied up high at the back with a red scrunchie.
+			_fill(ci, PackedVector2Array([Vector2(6, -2.5), Vector2(5.5, -5.5), Vector2(1.5, -7.2), Vector2(-4, -6.8),
+					Vector2(-6.8, -3), Vector2(-6.2, 1.5), Vector2(-4, 0.5), Vector2(-3, -3), Vector2(1, -4),
+					Vector2(3.5, -3.6)]), hair)
+			ci.draw_rect(Rect2(-2, -6, 4, 1), _c(hair.lightened(0.25)))
+			ci.draw_circle(Vector2(-6, -5.6), 1.9, _c(OUTLINE))                # the scrunchie
+			ci.draw_circle(Vector2(-6, -5.6), 1.3, _c(Color("e0344a")))
+			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.1)))    # eyebrow
 		"fringe":
 			# Bald on top, a grey horseshoe of hair round the back of the head and over the ear.
 			_fill(ci, PackedVector2Array([Vector2(1, -3.5), Vector2(-3, -4.5), Vector2(-6.4, -2.5), Vector2(-6.6, 1.5),
@@ -2548,7 +2577,7 @@ func _paint_face(ci: Node2D, skin: Color) -> void:
 
 func _paint_mouth(ci: Node2D, skin: Color, face: String) -> void:
 	face = FACE_FALLBACK.get(face, face)
-	var lip := Color("b8485a") if stats.hair_style == "long" else skin.darkened(0.5)
+	var lip := Color("b8485a") if stats.hair_style in ["long", "ponytail"] else skin.darkened(0.5)
 	var line := _c(lip)
 	var inside := _c(Color("5a1e24"))
 	match face:
@@ -2602,7 +2631,7 @@ func _oval(center: Vector2, rx: float, ry: float, closed := false) -> PackedVect
 func _paint_sleeve(ci: Node2D) -> void:
 	if _sprite_art(ci):
 		return
-	if stats.outfit == "raglan_tee":   # a short sleeve over a bare arm
+	if stats.outfit in ["raglan_tee", "dress"]:   # a short sleeve over a bare arm
 		_paint_capsule(ci, stats.skin_color)
 		_fill(ci, PackedVector2Array([Vector2(-2.6, -6), Vector2(2.6, -6), Vector2(2.6, 0), Vector2(-2.6, 0)]),
 				stats.sleeve_color)
@@ -2617,7 +2646,7 @@ func _paint_forearm(ci: Node2D) -> void:
 	if _sprite_art(ci):
 		return
 	var top := stats.top_color
-	if stats.outfit == "raglan_tee":   # a bare forearm
+	if stats.outfit in ["raglan_tee", "dress"]:   # a bare forearm
 		_fill(ci, PackedVector2Array([Vector2(-1.8, -5), Vector2(1.8, -5), Vector2(1.8, 3), Vector2(-1.8, 3)]),
 				stats.skin_color)
 		if stats.watch:

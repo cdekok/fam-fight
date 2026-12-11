@@ -9,6 +9,7 @@
     python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
     python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
+    python3 tools/audio/gen_audio.py janna    # only Janna's voice and her kitty's meows
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
     python3 tools/audio/gen_audio.py win      # only the win fanfare
 
@@ -1125,6 +1126,54 @@ def ivar_sounds():
 
 # --- Guitar -----------------------------------------------------------------------
 
+# --- Janna and her kitty -------------------------------------------------------
+
+def meow(pitches, vowels, d, scale=1.7):
+    """A cartoon "mi-AA-ow": the pitch and the vowel both follow a path of points (spread evenly over the
+    sound), through the same buzzy source and formant filters as voice()."""
+    n = int(SR * d)
+    t = np.linspace(0, 1, n)
+    f0 = np.interp(t, np.linspace(0, 1, len(pitches)), pitches)
+    f0 = f0 * (1 + 0.015 * np.sin(2 * np.pi * 7 * secs(d)))            # a little vibrato
+    src = mix(saw(f0) + 0.3 * square(f0, 0.3), noise(d) * 0.04)
+    path = [np.array(VOWELS[v]) * scale for v in vowels]
+    steps = 32
+    out = np.zeros(n)
+    edges = np.linspace(0, n, steps + 1).astype(int)
+    zis = [None, None, None]
+    for st in range(steps):
+        k = st / (steps - 1) * (len(path) - 1)
+        i = min(int(k), len(path) - 2)
+        fr = path[i] + (path[i + 1] - path[i]) * (k - i)
+        seg = src[edges[st]:edges[st + 1]]
+        acc = np.zeros(len(seg))
+        for j, (amp, bw) in enumerate([(1.0, 0.4), (0.6, 0.25), (0.3, 0.15)]):
+            fc = fr[j]
+            sos = _sos("band", (fc * (1 - bw / 2), fc * (1 + bw / 2)), 1)
+            if zis[j] is None:
+                zis[j] = np.zeros((sos.shape[0], 2))
+            y, zis[j] = signal.sosfilt(sos, seg, zi=zis[j])
+            acc += y * amp
+        out[edges[st]:edges[st + 1]] = acc
+    shape = np.clip(t / 0.08, 0, 1) * np.clip((1 - t) / 0.3, 0, 1) ** 1.2
+    return reverb(out * shape, 0.15, 0.15, 0.3)
+
+
+def janna_sounds():
+    global rng
+    rng = np.random.default_rng(57)
+    # Janna: bright, sharp yelps, a little higher than Philas.
+    sfx("voice_janna_1", voice(290, 340, 0.22, "e", "a", scale=1.18))
+    sfx("voice_janna_2", voice(310, 250, 0.25, "o", "i", scale=1.18))
+    sfx("voice_janna_3", voice(280, 360, 0.2, "a", "e", scale=1.18))
+    sfx("voice_janna_launch", voice(380, 210, 0.6, "i", "a", scale=1.18))
+    sfx("ult_voice_janna", voice(300, 470, 0.55, "i", "i", scale=1.18))   # "Kitty~!"
+    # The kitty: cute meows (the ultimate pitches them up for "here I come" and down for the big bop).
+    sfx("meow_1", meow([620, 820, 560], ["i", "a", "u"], 0.42), 0.7)
+    sfx("meow_2", meow([700, 900, 640, 520], ["i", "e", "a", "u"], 0.5), 0.7)
+    sfx("meow_3", meow([560, 760, 500], ["u", "a", "o"], 0.38), 0.7)
+
+
 def pluck(freq, d, bright=0.6, decay=0.996):
     """A plucked steel string (Karplus-Strong): a burst of noise in a delay line that rings and mellows."""
     n = int(SR * d)
@@ -1418,6 +1467,7 @@ def main():
     towel_sounds()
     jan_sounds()
     ivar_sounds()
+    janna_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1440,6 +1490,8 @@ if __name__ == "__main__":
         jan_sounds()
     elif sys.argv[1:] == ["ivar"]:
         ivar_sounds()
+    elif sys.argv[1:] == ["janna"]:
+        janna_sounds()
     elif sys.argv[1:] == ["win"]:
         sfx("win", win_fanfare(), 0.85)
     else:

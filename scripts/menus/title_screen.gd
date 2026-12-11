@@ -6,8 +6,8 @@ extends Control
 ## left or right half to go back or forward). Esc / Tab / Select opens the settings.
 
 const VIEW_SIZE := Vector2(640, 360)
-const FAMILY := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar"]
-const PORTRAIT_SIZE := Vector2(72, 58)
+const FAMILY := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar", "janna"]
+const PORTRAIT_SIZE := Vector2(66, 54)
 const ITEMS := ["fight", "stage", "settings", "quit"]
 const ITEM_TOP := 282.0
 const ITEM_STEP := 17.0
@@ -36,14 +36,14 @@ func _ready() -> void:
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_art.draw.connect(_draw_art)
 	add_child(_art)
-	var row := FAMILY.size() * PORTRAIT_SIZE.x + (FAMILY.size() - 1) * 10.0
+	var row := FAMILY.size() * PORTRAIT_SIZE.x + (FAMILY.size() - 1) * 8.0
 	for i in FAMILY.size():
 		var p := FighterPortrait.new()
 		p.fighter_id = FAMILY[i]
 		p.size = PORTRAIT_SIZE
 		p.clip_contents = true
 		p.pivot_offset = PORTRAIT_SIZE / 2.0
-		var target := Vector2((VIEW_SIZE.x - row) / 2.0 + i * (PORTRAIT_SIZE.x + 10.0), 188)
+		var target := Vector2((VIEW_SIZE.x - row) / 2.0 + i * (PORTRAIT_SIZE.x + 8.0), 188)
 		p.position = target + Vector2(0, 220)
 		add_child(p)
 		_portraits.append(p)

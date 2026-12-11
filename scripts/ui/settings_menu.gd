@@ -11,6 +11,8 @@ signal closed
 const VIEW_SIZE := Vector2(640, 360)
 const PANEL_SIZE := Vector2(340, 240)
 const ROWS := ["stage", "music", "music_volume", "sfx_volume", "display", "resolution", "vsync", "quit", "back"]
+const ROW_TOP := 34.0
+const ROW_STEP := 17.0
 const VOLUME_STEP := 0.1
 const GOLD := Color("f2c94c")
 const DIM := Color(1, 1, 1, 0.4)
@@ -21,6 +23,7 @@ var _values: Array[Label] = []
 var _names: Array[Label] = []
 var _note: Label
 var _quit_armed := false
+var _card: MenuCard
 
 
 func _ready() -> void:
@@ -32,64 +35,48 @@ func _ready() -> void:
 	shade.size = VIEW_SIZE
 	add_child(shade)
 
-	var panel := Panel.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.1, 0.16, 0.95)
-	style.border_color = GOLD
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.position = (VIEW_SIZE - PANEL_SIZE) / 2.0
-	panel.size = PANEL_SIZE
-	add_child(panel)
-
-	var title := _label("MENU", 16, GOLD)
-	title.add_theme_font_override("font", SuburbArt.heading_font())
-	title.add_theme_color_override("font_outline_color", Color("1f4fa8"))
-	title.add_theme_constant_override("outline_size", 6)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 6)
-	title.size = Vector2(PANEL_SIZE.x, 20)
-	panel.add_child(title)
+	_card = MenuCard.new()
+	_card.title = "SETTINGS"
+	_card.position = (VIEW_SIZE - PANEL_SIZE) / 2.0
+	_card.size = PANEL_SIZE
+	add_child(_card)
 
 	var labels := {"stage": "Stage", "music": "Fight Music", "music_volume": "Music Volume",
 			"sfx_volume": "Sound Volume", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
 			"quit": "Quit Game", "back": "Back"}
 	for i in ROWS.size():
-		var y := 34.0 + i * 18.0
+		var y := ROW_TOP + i * ROW_STEP
 		var name_label := _label(labels[ROWS[i]], 10, Color.WHITE)
-		name_label.position = Vector2(16, y)
+		name_label.position = Vector2(24, y)
 		name_label.size = Vector2(110, 14)
-		panel.add_child(name_label)
+		_card.add_child(name_label)
 		_names.append(name_label)
 		var value := _label("", 10, Color("a8d8ff"))
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value.position = Vector2(120, y)
-		value.size = Vector2(PANEL_SIZE.x - 136, 14)
-		panel.add_child(value)
+		value.position = Vector2(130, y)
+		value.size = Vector2(PANEL_SIZE.x - 154, 14)
+		_card.add_child(value)
 		_values.append(value)
 
 	_note = _label("", 8, DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.position = Vector2(0, 198)
+	_note.position = Vector2(0, 194)
 	_note.size = Vector2(PANEL_SIZE.x, 12)
-	panel.add_child(_note)
+	_card.add_child(_note)
 
 	var hint := _label("Up/Down: choose   Left/Right: change   Kick / Esc: back", 8, Color(1, 1, 1, 0.7))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, PANEL_SIZE.y - 18)
+	hint.position = Vector2(0, PANEL_SIZE.y - 21)
 	hint.size = Vector2(PANEL_SIZE.x, 12)
-	panel.add_child(hint)
+	_card.add_child(hint)
 	_refresh()
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 3)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	MenuCard.style_label(label, font_size, color)
 	return label
 
 
@@ -232,9 +219,9 @@ func _refresh() -> void:
 		_values[i].text = ("<  %s  >" % value) if selected and cycles and value != "" else value
 		_values[i].add_theme_color_override("font_color",
 				GOLD if selected else (Color("a8d8ff") if enabled else DIM))
-		_names[i].text = ("> " if selected else "  ") + _names[i].text.trim_prefix("> ").strip_edges()
 		_names[i].add_theme_color_override("font_color",
 				GOLD if selected else (Color.WHITE if enabled else DIM))
+	_card.selected = Rect2(14, ROW_TOP + _row * ROW_STEP - 1.0, PANEL_SIZE.x - 28, ROW_STEP - 1.0)
 	if ROWS[_row] in ["music", "music_volume", "sfx_volume"]:
 		_note.text = ("Fights rotate through all %d songs" % Audio.fight_songs.size()) \
 				if Settings.fight_song == Audio.SHUFFLE else "Every fight plays this song (previewing now)"

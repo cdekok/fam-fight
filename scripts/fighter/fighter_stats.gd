@@ -36,20 +36,21 @@ extends Resource
 @export_group("Look")
 ## "messy" (Kai), "spiky", "bald" (Chris), "long" (Philas), "bun" (Grandma: pinned up at the back) or
 ## "fringe" (Grandpa: bald on top with a grey horseshoe of hair round the sides and back) or "buzz" (Ivar:
-## clipped short all over, close to the head).
+## clipped short all over, close to the head) or "ponytail" (Janna: swept back into a high ponytail with a red tie).
 @export var hair_style := "spiky"
 ## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit), "zip_hoodie" (open over a tee)
 ## "jumper" (a plain knit crew neck with ribbed cuffs and hem, over trousers with rolled-up cuffs)
 ## "crewneck" (the same knit pullover over a round belly, with plain straight trousers)
-## or "raglan_tee" (a short-sleeved tee with sleeves in `sleeve_color`, a stripe across the chest in `top_accent`,
-## over jeans with rolled-up cuffs).
+## "raglan_tee" (a short-sleeved tee with sleeves in `sleeve_color`, a stripe across the chest in `top_accent`,
+## over jeans with rolled-up cuffs) or "dress" (a short-sleeved skater dress with puffed sleeves in `sleeve_color`,
+## a round collar and a waist sash in `top_accent`, over leggings in `pants_color`).
 @export var outfit := "hoodie"
 @export var skin_color := Color("f1c7a1")
 @export var hair_color := Color("1a1a22")
 @export var top_color := Color("4caf50")
 ## The hoodie's chest logo, the tee under a zip hoodie, or the sweater's ribbing and cables.
 @export var top_accent := Color("e8e8e0")
-## The raglan tee's sleeves and collar.
+## The raglan tee's sleeves and collar, or the dress's short sleeves.
 @export var sleeve_color := Color("2a3550")
 @export var pants_color := Color("3d5a8c")
 @export var shoe_color := Color("2a3550")

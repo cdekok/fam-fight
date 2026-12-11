@@ -19,6 +19,8 @@ const ROSTER := [
 	 "role": "Road hog", "special": "Sidecar Sunday"},
 	{"id": "ivar", "stats": preload("res://data/fighters/ivar.tres"),
 	 "role": "Striker", "special": "Screamer"},
+	{"id": "janna", "stats": preload("res://data/fighters/janna.tres"),
+	 "role": "Summoner", "special": "Kitty Attack"},
 ]
 
 ## The stages, in the order the select screen cycles through them. "random" picks one per match.

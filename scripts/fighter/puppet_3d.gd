@@ -277,6 +277,14 @@ static func _mesh(kind: String, a := 1.0, b := 1.0) -> Mesh:
 			c.radial_segments = 20
 			c.rings = 1
 			mesh = c
+		"flare":   # a = top radius, b = bottom radius, height 1 (a lampshade, e.g. a skirt)
+			var c := CylinderMesh.new()
+			c.top_radius = a
+			c.bottom_radius = b
+			c.height = 1.0
+			c.radial_segments = 32
+			c.rings = 2
+			mesh = c
 		"torus":   # a = inner radius, b = outer radius
 			var t := TorusMesh.new()
 			t.inner_radius = a
@@ -403,7 +411,24 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(2.2, 1.3, 0), Vector3(3.1, 0.75, 4.25), stripe)              # the chest stripe
 			_ball(node, Vector3(2.4, 0.2, 0), Vector3(3.0, 0.3, 4.2), _mat(st.top_accent.darkened(0.2), {"outline": false}))
 			_ball(node, Vector3(0, -3.9, 0), Vector3(5.3, 1.45, 4.55), top)                  # a plain hem
-	_build_welt(node, Vector3(-4.4, -7.0, 0), 1.0)
+		"dress":
+			# A skater dress: the bodice is the torso itself; a sash round the waist, a round collar, and a
+			# skirt that flares out over the hips and the top of the leggings.
+			_hips.material_override = top
+			var accent := _mat(st.top_accent)
+			_ball(node, Vector3(0, -3.7, 0), Vector3(5.3, 1.25, 4.55), accent)               # the sash
+			_ball(node, Vector3(-5.0, -3.4, 0), Vector3(1.2, 1.5, 2.2), accent)              # its bow at the back
+			_add(node, _mesh("torus", 1.7, 3.0), accent, Vector3(0.4, 8.2, 0))               # round collar
+			# The skirt: a lampshade flaring out from the waist, a little deeper front to back than a circle.
+			var depth := Basis.from_scale(Vector3(1.0, 1.0, 0.86))
+			_add(node, _mesh("flare", 5.1, 7.6), top, Vector3(0.3, -8.2, 0), depth * Basis.from_scale(Vector3(1, 8.0, 1)))
+			_add(node, _mesh("flare", 7.45, 7.75), _mat(st.top_color.darkened(0.15)), Vector3(0.3, -11.7, 0),
+					depth * Basis.from_scale(Vector3(1, 1.1, 1)))   # the hem
+			for a in [-0.7, 0.0, 0.7]:   # soft pleats down the front
+				var dir := Vector3(cos(a), 0, sin(a) * 0.86)
+				_add(node, _mesh("flare", 0.25, 0.7), _mat(st.top_color.lightened(0.1), {"outline": false}),
+						Vector3(0.3, -8.0, 0) + dir * 6.3, Basis.from_scale(Vector3(1, 6.6, 1)))
+	_build_welt(node, Vector3(-6.6 if st.outfit == "dress" else -4.4, -7.0, 0), 1.0)
 	if not is_equal_approx(st.girth, 1.0):   # a rounder (or slimmer) body: widen everything on the torso
 		var widen := Transform3D(Basis.from_scale(Vector3(st.girth, 1.0, st.girth)), Vector3.ZERO)
 		for child in node.get_children():
@@ -588,6 +613,23 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 				_ball(node, Vector3(1.2, 0.6, z * 5.0), Vector3(1.2, 1.8, 0.8), hair)
 			_ball(node, Vector3(-1.4, 6.0, 2.4), Vector3(2.6, 0.9, 1.8), lit, Vector3(0, 0, 0.3))   # sheen
 			_ball(node, Vector3(-4.6, 3.6, 2.8), Vector3(1.3, 1.0, 1.0), lit)
+		"ponytail":
+			# Swept back from a side fringe and tied up high at the back with a red scrunchie; the tail falls
+			# down behind in a few tapering lobes.
+			var cap := Vector3(-0.9, 1.3, 0)
+			var cap_r := Vector3(6.3, 6.0, 6.15)
+			_ball(node, cap, cap_r, hair)
+			_ball(node, Vector3(3.3, 4.5, 0.8), Vector3(2.8, 1.6, 4.8), hair, Vector3(0, 0, -0.45))   # swept fringe
+			for z in [-5.2, 5.2]:   # loose wisps by the ears
+				_spike(node, Vector3(0.8, 0.8, z), Vector3(0.3, -1.0, z * 0.02), 0.65, 3.2, hair)
+			var tie := Vector3(-6.4, 4.6, 0)
+			_add(node, _mesh("torus", 1.0, 2.1), _mat(Color("e0344a")), tie, Basis(Vector3.BACK, PI / 2 - 0.5))   # scrunchie
+			_ball(node, tie + Vector3(-1.4, 0.6, 0), Vector3(2.4, 2.0, 2.2), hair)
+			_ball(node, tie + Vector3(-3.0, -2.4, 0), Vector3(2.3, 3.4, 2.2), hair, Vector3(0, 0, -0.5))
+			_ball(node, tie + Vector3(-3.4, -6.4, 0), Vector3(1.8, 3.0, 1.8), hair, Vector3(0, 0, -0.2))
+			_ball(node, tie + Vector3(-3.0, -9.4, 0), Vector3(1.1, 2.0, 1.1), hair, Vector3(0, 0, 0.25))
+			_ball(node, tie + Vector3(-2.4, -2.0, 1.6), Vector3(0.8, 2.6, 0.6), lit, Vector3(0, 0, -0.5))   # shine
+			_ball(node, Vector3(-1.8, 6.2, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))
 		_:   # bald: the famous shine comes from the gloss
 			pass
 	if st.glasses:
@@ -664,7 +706,7 @@ func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, c
 	holder.position = Vector3(0.15, 0, 0)
 	m.add_child(holder)
 	m = holder
-	var lip_col := Color("b8485a") if st.hair_style == "long" else st.skin_color.darkened(0.45)
+	var lip_col := Color("b8485a") if st.hair_style in ["long", "ponytail"] else st.skin_color.darkened(0.45)
 	if cat:
 		lip_col = Color("6a5a66")
 	var lip := _mat(lip_col, {"outline": false, "emit": 1.0})   # flat, so the smile reads as one drawn line
@@ -703,8 +745,11 @@ func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, c
 
 func _build_upper_arm(node: Node3D, back: bool) -> void:
 	var st := fighter.stats
-	if st.outfit == "raglan_tee":   # a short sleeve over a bare arm
+	if st.outfit in ["raglan_tee", "dress"]:   # a short sleeve over a bare arm
 		_pill(node, Vector3(0, -0.4, 0), 2.0, 11.0, _mat(st.skin_color, {"back": back}))
+		if st.outfit == "dress":   # a short puffed sleeve
+			_ball(node, Vector3(0, 3.6, 0), Vector3(3.0, 3.4, 3.0), _mat(st.sleeve_color, {"back": back}))
+			return
 		_pill(node, Vector3(0, 2.4, 0), 2.6, 6.6, _mat(st.sleeve_color, {"back": back}))
 		_tube(node, Vector3(0, -0.6, 0), 2.65, 1.1, _mat(st.sleeve_color.darkened(0.18), {"back": back}))   # hem
 		return
@@ -714,7 +759,7 @@ func _build_upper_arm(node: Node3D, back: bool) -> void:
 func _build_lower_arm(node: Node3D, back: bool) -> void:
 	var st := fighter.stats
 	var skin := _mat(st.skin_color, {"back": back})
-	if st.outfit == "raglan_tee":   # a bare forearm
+	if st.outfit in ["raglan_tee", "dress"]:   # a bare forearm
 		_pill(node, Vector3(0, 0.6, 0), 1.85, 8.4, skin)
 	else:
 		_pill(node, Vector3(0, 1.0, 0), 2.15, 8.2, _mat(st.top_color, {"back": back}))
