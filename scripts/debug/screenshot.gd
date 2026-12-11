@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a scene and saves screenshots, to check the art without playing. Run (not headless) with:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- <scene> <out_prefix> [seconds] [mode]
-## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo, padland, klas, ijsbaan) for the stage. Saves <out_prefix>.png after `seconds`.
+## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo, padland, klas, ijsbaan, oma) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
@@ -16,6 +16,10 @@ extends SceneTree
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
 ## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
 ## `zoom=<z>` changes the close-up's zoom (default 3; the ice rink's Christmas tree, prop=0, needs about 1.4).
+## mode "sled" (`--level oma`): P1 is put next to the sled on the snow heap, climbs on and rides it down toward
+## P2; saves a burst of frames through the ride.
+## mode "droppie" (`--level oma`): a close-up of Droppie the cat in the garden: P1 walks up and pets her, then jumps
+## next to her so she hisses and runs off; saves a burst of frames.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -121,6 +125,10 @@ func _process(delta: float) -> bool:
 		_hold("p2_right", walk)
 	if _mode == "props" and _t > 0.3:
 		_props_shots()
+	if _mode == "sled":
+		_sled_shots()
+	if _mode == "droppie":
+		_droppie_shots()
 	if _mode == "overview" and _t > 0.3:
 		# The whole stage, as fully zoomed out as the camera goes (no HUD, no camera follow).
 		_scene.spawn_weapons = false
@@ -151,6 +159,49 @@ func _process(delta: float) -> bool:
 
 
 var _pressed := {}
+var _sled_placed := false
+
+
+func _sled_shots() -> void:
+	_scene.spawn_weapons = false
+	var p1 = _scene.fighters[0]
+	var sled = _scene.level.get("_sled")
+	if not _sled_placed and _t > 0.6:
+		_sled_placed = true
+		var to: Vector2 = sled.global_position + Vector2(10, -30) - p1.torso.global_position
+		for part in p1.parts.values():
+			part.global_position += to
+		p1.set_velocity(Vector2.ZERO)
+		p1.facing = -1
+	_hold("p1_pickup", _t > 1.2 and _t < 1.25)
+	_hold("p1_left", _t > 1.4 and _t < 2.0)
+	if _t > 1.3 and _t >= _next_frame and _frame < 60:
+		_next_frame = _t + 0.08
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+
+
+func _droppie_shots() -> void:
+	_scene.spawn_weapons = false
+	var p1 = _scene.fighters[0]
+	var cat = _scene.level.get("_droppie")
+	if _frame == 0 and _t > 0.5 and cat.position.y < 100.0:
+		cat.reset(7)
+		cat.position = Vector2(-245, 110)
+	var cam: Camera2D = _scene._camera
+	_scene.set_process(false)
+	cam.zoom = Vector2.ONE * 3.0
+	cam.position = cat.global_position + Vector2(0, -20)
+	cam.offset = Vector2.ZERO
+	_hold("p1_left", _t > 0.8 and _t < 1.1)
+	_hold("p1_pickup", _t > 1.8 and _t < 1.85)
+	_hold("p1_jump", _t > 4.0 and _t < 4.3)
+	if _t > 0.6 and _t >= _next_frame and _frame < 40:
+		_next_frame = _t + 0.12
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+
+
 func _props_shots() -> void:
 	_scene.spawn_weapons = false
 	_scene.set_process(false)

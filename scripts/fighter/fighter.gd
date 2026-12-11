@@ -133,6 +133,10 @@ var invulnerable := false
 var ultimate: Ultimate = null
 ## What the fighter is standing on (the collider under the ground ray), or null.
 var ground_body: Object = null
+## What the fighter is riding (a level's sled, see Sled), or null. A ride gets the stick instead of the normal
+## controls, carries the body along each frame (carry()) and poses it (pose_overrides()); a heavy hit or a KO
+## knocks the rider off (unseat()). A ride is one of the level's "usables": Pick up next to it climbs on.
+var ride: Node = null
 var stiffness := 1.0
 var stun_time := 0.0
 var _stun_floor := 0.0         # stiffness held during a stun: 0 = full ragdoll, >0 = flinch
@@ -576,6 +580,12 @@ func _physics_process(delta: float) -> void:
 	var ult_running := ultimate != null and ultimate.is_running()
 	var ult_blocks := ult_running and ultimate.blocks_input()
 	var can_act := alive and stun_time <= 0.0 and stiffness > 0.6 and not ult_blocks
+	if ride and not is_instance_valid(ride):
+		ride = null
+	if ride:
+		if can_act:
+			ride.steer(self, move, vertical, delta)
+		can_act = false   # the ride has the controls (it gets off by itself for a special)
 	if can_act and _ultimate_pressed() and ultimate and ultimate.can_start():
 		_start_ultimate()
 		can_act = false
@@ -630,6 +640,8 @@ func _physics_process(delta: float) -> void:
 	_update_attack(delta)
 	if ult_running:
 		ultimate.physics(delta, move, vertical)
+	if ride:
+		ride.carry(self, delta)
 	if weapon:
 		weapon.follow_hand(parts["LowerArmR"])
 		weapon.update_attack(delta)
@@ -998,7 +1010,7 @@ func scorch(time := 1.6) -> void:
 
 ## The spring under the torso that holds the body at standing height while grounded.
 func _hold_up() -> void:
-	if grounded:
+	if grounded and ride == null:   # (a ride holds the body up itself)
 		var offset := clampf(_ride_now() + _walk_bob() - _ground_dist, -GROUND_SNAP, 10.0)
 		var up := _total_mass * (_gravity + SPRING_K * offset + SPRING_C * torso.linear_velocity.y) * stiffness
 		if up > 0.0:
@@ -1161,6 +1173,8 @@ func _apply_pose(delta: float) -> void:
 			overrides["LowerArm" + side] = [1.2, 25.0]
 	if ultimate and ultimate.is_running():
 		overrides.merge(ultimate.pose_overrides(), true)
+	if ride and alive:
+		overrides.merge(ride.pose_overrides(self), true)
 	for part_name: String in overrides:
 		pose[part_name] = overrides[part_name][0]
 
@@ -1545,6 +1559,13 @@ func _pickup_or_throw(vertical: float) -> void:
 		weapon = best
 		best.pick_up(self)
 		Audio.play_at("pickup", best.global_position, -4.0)
+		return
+	# Nothing to pick up: use something of the level's within reach instead (get on a sled, pet the cat).
+	# A "usables" node has can_use(fighter) and use(fighter).
+	for node in get_tree().get_nodes_in_group("usables"):
+		if node.can_use(self):
+			node.use(self)
+			return
 
 
 ## Throw the held weapon along the aim direction (slightly upward so it arcs).
@@ -1581,9 +1602,16 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 			_block_hit(damage, knockback, attacker)
 			return true
 		knockback *= BLOCK_KNOCKBACK
-	# A heavy hit knocks a fighter out of their ultimate (the caster is invulnerable when it can't be).
+	# A heavy hit knocks a fighter out of their ultimate (the caster is invulnerable when it can't be) and off
+	# their sled. A light one only shoves the sled along.
 	if heavy and ultimate and ultimate.is_running() and ultimate.interruptible:
 		ultimate.interrupt()
+	if ride and is_instance_valid(ride):
+		if heavy:
+			ride.unseat(self)
+		else:
+			ride.shove(knockback.x / stats.weight)
+			knockback = Vector2.ZERO
 	add_meter(damage * stats.ult_gain_taken)
 	if attacker and attacker != self:
 		attacker.add_meter(damage * attacker.stats.ult_gain_dealt)
@@ -2016,6 +2044,8 @@ func kill() -> void:
 		return
 	if ultimate:
 		ultimate.interrupt()
+	if ride and is_instance_valid(ride):
+		ride.unseat(self)
 	invulnerable = false
 	if _last_attacker and is_instance_valid(_last_attacker) and _last_attacker.alive \
 			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:

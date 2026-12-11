@@ -853,6 +853,32 @@ class StagePanel extends Control:
 				for k in 14:
 					var fy := r.position.y + fmod(k * 13.0 + _t * 14.0, r.size.y)
 					draw_rect(Rect2(r.position.x + fmod(k * 37.0, r.size.x), fy, 1, 1), Color.WHITE)
+			"oma":
+				SuburbArt.bands(self, Rect2(r.position, Vector2(r.size.x, 50)), Color("8f9cb2"), Color("f0dcd0"), 4)
+				draw_rect(Rect2(r.position.x, r.position.y + 50, r.size.x, 22), Color("f4f7fb"))
+				# Grandma's house: brick downstairs, green boards and the white gable upstairs, a lit window.
+				var h := r.position + Vector2(8, 0)
+				draw_rect(Rect2(h.x, h.y + 40, 40, 14), Color("8e4a3a"))
+				draw_colored_polygon(PackedVector2Array([h + Vector2(0, 40), h + Vector2(0, 26), h + Vector2(20, 8),
+						h + Vector2(40, 26), h + Vector2(40, 40)]), Color("2f5e48"))
+				draw_polyline(PackedVector2Array([h + Vector2(-3, 28), h + Vector2(20, 6), h + Vector2(43, 28)]), Color("f4f7fb"), 3.0)
+				draw_rect(Rect2(h.x + 8, h.y + 43, 18, 8), Color("f2c46a"))
+				draw_rect(Rect2(h.x + 13, h.y + 28, 14, 8), Color("4a5a6a"))
+				for k in 4:   # the candle arch
+					draw_rect(Rect2(h.x + 14 + k * 3, h.y + 30 - (1 if k in [1, 2] else 0), 1, 2), Color("fff2c8"))
+				# The frozen ditch, and the sled zooming down the snow heap.
+				draw_rect(Rect2(r.position.x + 56, r.position.y + 58, 26, 14), Color("b8cad6"))
+				draw_colored_polygon(PackedVector2Array([r.position + Vector2(96, 54), r.position + Vector2(r.size.x, 34),
+						r.position + Vector2(r.size.x, 54)]), Color("f4f7fb"))
+				var run := fmod(_t * 0.5, 1.0)
+				var sled := r.position + Vector2(r.size.x - 6, 36).lerp(Vector2(52, 58), run)
+				draw_line(sled + Vector2(-6, 0), sled + Vector2(6, 0), Color("6e4424"), 1.5)
+				draw_rect(Rect2(sled.x - 5, sled.y - 3, 9, 2), Color("a8703e"))
+				draw_rect(Rect2(sled.x - 2, sled.y - 9, 4, 6), Color("e04040"))
+				draw_circle(sled + Vector2(0, -11), 2.0, Color("f0c8a8"))
+				for k in 14:
+					var fy := r.position.y + fmod(k * 13.0 + _t * 14.0, r.size.y)
+					draw_rect(Rect2(r.position.x + fmod(k * 37.0, r.size.x), fy, 1, 1), Color.WHITE)
 			_:
 				draw_rect(r, Color("2a2f5a"))
 				MenuArt.sunburst(self, r.get_center(), 60, 12, _t * 0.8, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08))

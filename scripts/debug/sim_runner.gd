@@ -14,6 +14,9 @@ extends SceneTree
 ## both also smash an extinguisher / brick pile next to a fighter.
 ## IJsbaan Venhuizen: `-- ijs --level ijsbaan`: both walk off their roofs onto the ice and let go (they should glide on),
 ## then P2 throws three snowballs at P1 (each a flinch and a push, sliding P1 along the ice) and P1 turns hard.
+## Grandma's House: `-- sled --level oma`: P1 is put next to the sled on the snow heap, climbs on and pushes off left;
+## it should run down the heap, ram P2 standing in the meadow, swoop through the frozen ditch and swing back and forth
+## in it. At 7 s P1 gets off.
 ## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 
@@ -76,6 +79,12 @@ func _physics_process(delta: float) -> bool:
 	if "mizo" in args:
 		_mizo_scenario()
 		return _t > 9.5
+	if "droppie" in args:
+		_droppie_scenario()
+		return _t > 7.0
+	if "sled" in args:
+		_sled_scenario()
+		return _t > 9.0
 	if "ijs_tree" in args:
 		_ijs_tree_scenario()
 		return _t > 8.0
@@ -297,6 +306,50 @@ func _school_scenario() -> void:
 
 
 var _ijs_throws := 0
+var _sled_placed := false
+
+
+## Grandma's House: `-- droppie --level oma`: Droppie is put in the garden left of P1, who walks up to her, stops and
+## pets her (Pick up: she purrs, P1 gets a few HP back), then jumps right next to her (she should hiss and flee
+## to a high spot).
+func _droppie_scenario() -> void:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var cat = _arena.level.get("_droppie")
+	if absf(_t - 0.5) < 0.01:
+		cat.reset(7)
+		cat.position = Vector2(-245, 110)
+		p1.hp = 80.0
+	_hold("p1_left", _t > 0.8 and _t < 1.1)
+	_hold("p1_pickup", _t > 1.8 and _t < 1.85)
+	_hold("p1_jump", _t > 4.0 and _t < 4.3)
+	if _t >= _next_print:
+		_next_print += 0.25
+		print("t=%.2f cat (%.0f,%.0f) state=%d | P1 (%.0f,%.0f) v=%.0f hp=%.0f" % [_t, cat.position.x, cat.position.y,
+				cat.state, p1.torso.global_position.x, p1.torso.global_position.y, p1.torso.linear_velocity.length(), p1.hp])
+
+
+func _sled_scenario() -> void:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	var sled = _arena.level.get("_sled")
+	if not _sled_placed and _t > 0.6:
+		_sled_placed = true
+		var to: Vector2 = sled.global_position + Vector2(10, -30) - p1.torso.global_position
+		for part in p1.parts.values():
+			part.global_position += to
+		p1.set_velocity(Vector2.ZERO)
+		p1.facing = -1
+	_hold("p1_left", _t > 1.4 and _t < 2.0)
+	_hold("p1_pickup", (_t > 1.2 and _t < 1.25) or (_t > 7.0 and _t < 7.05))
+	if _t >= _next_print:
+		_next_print += 0.2
+		print("t=%.1f sled (%.0f,%.0f) v=%.0f grd=%s rider=%s | P1 (%.0f,%.0f) hp=%.0f | P2 (%.0f,%.0f) hp=%.0f" % [_t,
+				sled.global_position.x, sled.global_position.y, sled.speed if sled.grounded else sled.velocity.length(),
+				sled.grounded, sled.rider != null, p1.torso.global_position.x, p1.torso.global_position.y, p1.hp,
+				p2.torso.global_position.x, p2.torso.global_position.y, p2.hp])
+
 
 
 func _ijs_scenario() -> void:
