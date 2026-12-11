@@ -393,6 +393,16 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(1.6, -1.2, 0), Vector3(4.4, 4.6, 4.3), top)                    # a round belly
 			_ball(node, Vector3(2.6, 0.6, 1.6), Vector3(1.8, 1.4, 1.6), _mat(st.top_color.lightened(0.1), {"outline": false}))
 			_ball(node, Vector3(0.4, -4.4, 0), Vector3(5.7, 1.6, 4.7), _mat(st.top_accent))   # ribbed hem under it
+		"raglan_tee":
+			# A tee with contrasting raglan sleeves: the sleeve colour runs up over the shoulders to the collar,
+			# and a stripe goes across the chest.
+			var sleeve := _mat(st.sleeve_color)
+			_ball(node, Vector3(-0.2, 5.9, 0), Vector3(5.7, 2.9, 4.75), sleeve)              # raglan shoulders
+			_add(node, _mesh("torus", 1.7, 2.9), sleeve, Vector3(0.4, 8.2, 0))              # crew neck
+			var stripe := _mat(st.top_accent, {"outline": false})
+			_ball(node, Vector3(2.2, 1.3, 0), Vector3(3.1, 0.75, 4.25), stripe)              # the chest stripe
+			_ball(node, Vector3(2.4, 0.2, 0), Vector3(3.0, 0.3, 4.2), _mat(st.top_accent.darkened(0.2), {"outline": false}))
+			_ball(node, Vector3(0, -3.9, 0), Vector3(5.3, 1.45, 4.55), top)                  # a plain hem
 	_build_welt(node, Vector3(-4.4, -7.0, 0), 1.0)
 	if not is_equal_approx(st.girth, 1.0):   # a rounder (or slimmer) body: widen everything on the torso
 		var widen := Transform3D(Basis.from_scale(Vector3(st.girth, 1.0, st.girth)), Vector3.ZERO)
@@ -566,6 +576,18 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 				for k in 2:   # wispy tufts sticking out
 					_spike(node, Vector3(-0.8 - k * 1.8, 2.2 - k * 0.4, z * 5.4), Vector3(-0.2, 0.4, z), 0.7, 0.9, hair)
 			_ball(node, Vector3(-6.2, 1.6, 0), Vector3(0.9, 1.4, 3.0), lit)
+		"buzz":
+			# Clipped short all over: a snug cap hugging the skull, with a straight hairline over the forehead
+			# and a soft sheen on top.
+			var cap := Vector3(-0.9, 1.5, 0)
+			var cap_r := Vector3(6.25, 5.75, 5.95)
+			_ball(node, cap, cap_r, hair)
+			_ball(node, Vector3(2.6, 4.1, 0), Vector3(2.8, 1.4, 4.7), _mat(st.hair_color, {"outline": false}),
+					Vector3(0, 0, -0.35))   # the hairline
+			for z in [-1.0, 1.0]:   # short sideburns down to the ear
+				_ball(node, Vector3(1.2, 0.6, z * 5.0), Vector3(1.2, 1.8, 0.8), hair)
+			_ball(node, Vector3(-1.4, 6.0, 2.4), Vector3(2.6, 0.9, 1.8), lit, Vector3(0, 0, 0.3))   # sheen
+			_ball(node, Vector3(-4.6, 3.6, 2.8), Vector3(1.3, 1.0, 1.0), lit)
 		_:   # bald: the famous shine comes from the gloss
 			pass
 	if st.glasses:
@@ -680,14 +702,26 @@ func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, c
 
 
 func _build_upper_arm(node: Node3D, back: bool) -> void:
-	_pill(node, Vector3.ZERO, 2.35, 11.6, _mat(fighter.stats.top_color, {"back": back}))
+	var st := fighter.stats
+	if st.outfit == "raglan_tee":   # a short sleeve over a bare arm
+		_pill(node, Vector3(0, -0.4, 0), 2.0, 11.0, _mat(st.skin_color, {"back": back}))
+		_pill(node, Vector3(0, 2.4, 0), 2.6, 6.6, _mat(st.sleeve_color, {"back": back}))
+		_tube(node, Vector3(0, -0.6, 0), 2.65, 1.1, _mat(st.sleeve_color.darkened(0.18), {"back": back}))   # hem
+		return
+	_pill(node, Vector3.ZERO, 2.35, 11.6, _mat(st.top_color, {"back": back}))
 
 
 func _build_lower_arm(node: Node3D, back: bool) -> void:
 	var st := fighter.stats
-	_pill(node, Vector3(0, 1.0, 0), 2.15, 8.2, _mat(st.top_color, {"back": back}))
-	_tube(node, Vector3(0, -2.4, 0), 2.35, 1.8, _mat(st.top_color.darkened(0.14), {"back": back}))   # cuff
 	var skin := _mat(st.skin_color, {"back": back})
+	if st.outfit == "raglan_tee":   # a bare forearm
+		_pill(node, Vector3(0, 0.6, 0), 1.85, 8.4, skin)
+	else:
+		_pill(node, Vector3(0, 1.0, 0), 2.15, 8.2, _mat(st.top_color, {"back": back}))
+		_tube(node, Vector3(0, -2.4, 0), 2.35, 1.8, _mat(st.top_color.darkened(0.14), {"back": back}))   # cuff
+	if st.watch and not back:
+		_tube(node, Vector3(0, -2.3, 0), 2.1, 1.2, _mat(Color("5a3e2c"), {"back": back}))           # the strap
+		_ball(node, Vector3(1.9, -2.3, 0.4), Vector3(0.6, 0.9, 0.9), _mat(Color("8c96a4"), {"gloss": 0.7}))   # the face
 	_ball(node, Vector3(0.2, -4.7, 0), Vector3(2.4, 2.6, 2.2), skin)    # fist
 	_ball(node, Vector3(1.8, -3.9, 1.0), Vector3(0.9, 1.2, 0.9), skin)  # thumb
 
@@ -701,7 +735,7 @@ func _build_lower_leg(node: Node3D, back: bool) -> void:
 	_pill(node, Vector3(0, 1.0, 0), 2.6, 10.0, _mat(st.pants_color, {"back": back}))
 	if st.outfit == "hoodie":   # jogger cuffs gathered at the ankle
 		_tube(node, Vector3(0, -3.4, 0), 2.75, 1.6, _mat(st.pants_color.darkened(0.22), {"back": back}))
-	elif st.outfit == "jumper":   # trousers rolled up at the ankle
+	elif st.outfit in ["jumper", "raglan_tee"]:   # trousers rolled up at the ankle
 		_tube(node, Vector3(0, -3.3, 0), 3.0, 1.9, _mat(st.pants_color.lightened(0.1), {"back": back}))
 	var shoe := _mat(st.shoe_color, {"back": back, "gloss": 0.35})
 	match st.shoe_style:

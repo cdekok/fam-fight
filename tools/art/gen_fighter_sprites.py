@@ -1180,6 +1180,72 @@ def jan_portrait():
 
 
 # =====================================================================================
+# Ivar: Kai's friend. A blonde buzz cut, green eyes, a green raglan tee with navy sleeves and a
+# yellow stripe across the chest. Only his portrait is pixelled; in game he is drawn by the 3D puppet.
+# =====================================================================================
+
+IVAR = {
+    "skin": ["#ffe6d2", "#f8cdb0", "#e6ab8a", "#c98a6c", "#985e4c"],
+    "hair": ["#fbf0c4", "#ead9a0", "#d6c07e", "#b49e60", "#8a7646"],
+    "tee": ["#8fc26e", "#6ea54f", "#5a8f40", "#477633", "#365c27"],
+    "navy": ["#4d5f8c", "#36466e", "#2a385a", "#1f2a46", "#161e34"],
+    "stripe": ["#f2dc84", "#dcc062", "#bfa24a"],
+}
+
+
+def ivar_portrait():
+    c = Canvas(64, 58, IVAR)
+    front_shadow = (0.6, 0.8)
+    # The tee: green body, navy raglan sleeves running up over the shoulders to a navy collar.
+    c.poly([(-23, 29), (-21, 14), (-14, 9.5), (-6, 8), (6, 8), (14, 9.5), (21, 14), (23, 29)], ("tee", 1))
+    for side in (-1, 1):
+        c.poly([(side * 23, 29), (side * 21, 14), (side * 14, 9.5), (side * 6, 8), (side * 8, 12), (side * 15, 22),
+                (side * 16, 29)], ("navy", 1))
+    tee = c.region(["tee", "navy"]) | {(x, y) for x in range(-23, 24) for y in range(29, 34)}
+    c.band(tee, front_shadow, 4, +1)
+    c.band(tee, (-0.6, -0.8), 1, -1)
+    c.rect(-16, 18, 17, 21, ("stripe", 0), only=["tee"])     # the stripe across the chest
+    c.rect(-16, 20, 17, 21, ("stripe", 2), only=["tee"])
+    for x in (8, 10, 12):                                     # its little diagonal hatch
+        c.dots([(x + 1, 18), (x, 19)], ("tee", 2))
+    c.rect(-5, 2, 5, 10, ("skin", 2))
+    c.ellipse(0, 8.8, 6.4, 2.4, ("navy", 2))                  # the collar
+    c.ellipse(0, 8.4, 4.8, 1.6, ("skin", 3))
+    # Ears, a round kid's head, then the short buzz cut hugging the top.
+    for side in (-1, 1):
+        c.ellipse(side * 10.2, -3.5, 2.2, 3.0, ("skin", 2))
+        c.dots([(side * 10 - (1 if side > 0 else 0), y) for y in (-4, -3)], ("skin", 3))
+    c.ellipse(0, -6, 10.2, 11.4, ("skin", 1))
+    c.poly([(-9.6, -4), (9.6, -4), (8.8, 1), (6, 5), (2.2, 6.6), (-2.2, 6.6), (-6, 5), (-8.8, 1)], ("skin", 1))
+    head = {(x, y) for (x, y) in c.region(["skin"]) if y < 8 and abs(x) <= 9.5 or y < -2 and abs(x) <= 10}
+    c.band(head, front_shadow, 3, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    c.poly([(-10.6, -4), (-11, -10), (-8.5, -15.5), (-4, -18.2), (0, -18.8), (4, -18.2), (8.5, -15.5), (11, -10),
+            (10.6, -4), (9.6, -7.5), (8, -11), (4, -12.2), (0, -12.5), (-4, -12.2), (-8, -11), (-9.6, -7.5)], ("hair", 1))
+    hair = c.region(["hair"])
+    c.band(hair, front_shadow, 2, +1)
+    c.band(hair, (-0.6, -0.8), 1, -1)
+    for x, y in [(-6, -16), (-2, -17), (3, -16), (6, -14), (-8, -13), (0, -14), (-4, -14), (8, -12)]:
+        c.set(x, y, ("hair", 0), only=["hair"])                # the clipped, sparkly texture
+    for x, y in [(-5, -13), (2, -13), (5, -15), (-1, -15), (9, -9), (-9, -9)]:
+        c.set(x, y, ("hair", 3), only=["hair"])
+    # Light brows, big green eyes, a button nose, a cheeky smile.
+    for ex in (-5, 4):
+        c.dots([(ex - 1, -9), (ex, -10), (ex + 1, -10), (ex + 2, -9)], ("hair", 3))
+        c.dots([(ex - 1, -7), (ex, -7), (ex + 1, -7), (ex + 2, -7)], INK)
+        c.dots([(ex - 1, -6), (ex + 2, -6), (ex - 1, -5), (ex + 2, -5)], EYE_WHITE)
+        c.dots([(ex, -6), (ex + 1, -6), (ex, -5), (ex + 1, -5), (ex, -4), (ex + 1, -4)], raw("#3f9a5a"))
+        c.dots([(ex + 1, -5) if ex < 0 else (ex, -5)], PUPIL)
+        c.dots([(ex, -6) if ex < 0 else (ex + 1, -6)], raw("#ffffff"))
+    c.dots([(0, -1), (1, 0)], ("skin", 2))
+    c.dots([(-1, 1), (0, 1), (1, 1)], ("skin", 3))
+    c.dots([(-3, 3), (-2, 4), (-1, 4), (0, 4), (1, 4), (2, 4), (3, 3)], raw("#c46a60"))
+    c.dots([(-7, 0), (-6, 0), (6, 0), (7, 0)], raw("#f4a490"))
+    c.outline(width=1)
+    return c
+
+
+# =====================================================================================
 # Snowball: a small white kitten with a grey patch on her head, pink ears and odd eyes
 # (amber and blue). Her in-game body is pixelled too (see "Snowball's body" below).
 # =====================================================================================
@@ -1828,8 +1894,12 @@ def jan():
     return {"portrait": jan_portrait()}
 
 
+def ivar():
+    return {"portrait": ivar_portrait()}
+
+
 FIGHTERS = {"chris": chris, "kai": kai, "philas": philas, "snowball": snowball, "snowball_tiger": snowball_tiger,
-           "grandma": grandma, "jan": jan}
+           "grandma": grandma, "jan": jan, "ivar": ivar}
 
 if __name__ == "__main__":
     for fid in sys.argv[1:] or FIGHTERS:

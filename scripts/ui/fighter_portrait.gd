@@ -12,6 +12,7 @@ const LOOKS := {
 	"snowball": [Color("e8a33a"), Color("faf6f4"), Color("8a8492"), Color("faf6f4"), Color("f2a4a0")],
 	"grandma": [Color("a66cff"), Color("f2c8a8"), Color("d9552e"), Color("7a8f46"), Color("627436")],
 	"jan": [Color("f5c542"), Color("f4c6a4"), Color("b5ad9e"), Color("33456b"), Color("293656")],
+	"ivar": [Color("6fcf4a"), Color("f8cdb0"), Color("ead9a0"), Color("6ea54f"), Color("36466e")],
 }
 
 var fighter_id := "kai":
@@ -65,6 +66,7 @@ func _draw_code_portrait(look: Array) -> void:
 		"snowball": _draw_snowball(look)
 		"grandma": _draw_grandma(look)
 		"jan": _draw_jan(look)
+		"ivar": _draw_ivar(look)
 
 
 func _c(col: Color) -> Color:
@@ -323,3 +325,23 @@ func _draw_jan(look: Array) -> void:
 		draw_circle(Vector2(18 + k * 0.3, 12 + k), 3.0, _c(OUTLINE))
 		draw_circle(Vector2(18 + k * 0.3, 12 + k), 2.2, _c(Color("9fd0e8")))
 		draw_rect(Rect2(17 + k * 0.3, 11 + k, 1, 1), _c(Color.WHITE))
+
+
+func _draw_ivar(look: Array) -> void:
+	var skin: Color = look[1]
+	var hair: Color = look[2]
+	var top: Color = look[3]
+	var sleeve: Color = look[4]
+	_shoulders(top)
+	for side in [-1.0, 1.0]:   # navy raglan sleeves up to the collar
+		_blob([Vector2(side * 22, 26), Vector2(side * 18, 10), Vector2(side * 6, 5), Vector2(side * 9, 9),
+				Vector2(side * 15, 18), Vector2(side * 15, 26)], sleeve)
+	draw_rect(Rect2(-14, 15, 28, 3), _c(Color("dcc062")))     # the chest stripe
+	_blob([Vector2(-6, 5), Vector2(6, 5), Vector2(5, 8), Vector2(-5, 8)], sleeve)   # collar
+	_head(skin, 10.5)
+	# A short blonde buzz cut hugging the top of the head.
+	_blob([Vector2(-10.5, -6), Vector2(-9, -13), Vector2(-4, -17), Vector2(4, -17), Vector2(9, -13), Vector2(10.5, -6),
+			Vector2(8.5, -10), Vector2(0, -11.5), Vector2(-8.5, -10)], hair)
+	draw_line(Vector2(-5, -15), Vector2(3, -15.5), _c(hair.lightened(0.3)), 1.0)
+	_eyes(Vector2(0, -5), Color("3f9a5a"), false)
+	_smile(skin.darkened(0.45))

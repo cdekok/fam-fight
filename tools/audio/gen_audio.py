@@ -9,6 +9,7 @@
     python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
     python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
+    python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
 sound, then open the project (or run `godot --headless --import`) so Godot re-imports the files.
@@ -1057,6 +1058,51 @@ def jan_sounds():
     sfx("moto_skid", moto_skid(), 0.55)
 
 
+# --- Ivar ---------------------------------------------------------------------------
+
+def ball_kick():
+    """A full-power volley: the hard leather smack of the boot, a deep thump and a short ring of the ball."""
+    d = 0.45
+    smack = bp(noise(d), 1200, 5200) * env(d, 0.0003, 0.018)
+    body = thump(210, 60, d, 0.11)
+    sub = thump(90, 40, d, 0.2)
+    ring = sine(const(520, d)) * env(d, 0.001, 0.06) * 0.25
+    x = soft_clip(mix(smack * 1.3, body * 1.1, sub * 0.6, ring), 2.4)
+    return reverb(x, 0.25, 0.2, 0.35)
+
+
+def crowd_cheer():
+    """A stadium "YEAAAH!": a swell of many voices (bands of noise, wobbling at different rates), with a few
+    whistles on top."""
+    d = 1.6
+    t = secs(d)
+    swell = np.clip(t / 0.18, 0, 1) * np.clip((d - t) / 0.9, 0, 1)
+    out = np.zeros(len(t))
+    for k, (lo, hi) in enumerate([(300, 900), (500, 1500), (800, 2400), (1200, 3400)]):
+        wob = 1 + 0.35 * np.sin(2 * np.pi * (3.1 + k * 1.7) * t + k)
+        out = mix(out, bp(noise(d), lo, hi) * wob * (1.0 - k * 0.15))
+    for at, f in [(0.15, 2300), (0.55, 2600), (0.9, 2100)]:
+        dw = 0.35
+        whistle = sine(f + 120 * np.sin(2 * np.pi * 7 * secs(dw))) * env(dw, 0.01, 0.25) * 0.12
+        w = np.zeros(len(t))
+        place(w, whistle, at)
+        out = mix(out, w)
+    return reverb(out * swell, 0.4, 0.3, 0.5)
+
+
+def ivar_sounds():
+    global rng
+    rng = np.random.default_rng(91)
+    # A boy a bit younger than Kai: higher, bright yelps.
+    sfx("voice_ivar_1", voice(380, 470, 0.2, "a", "a", scale=1.15))
+    sfx("voice_ivar_2", voice(350, 290, 0.24, "o", "u", scale=1.15))
+    sfx("voice_ivar_3", voice(400, 520, 0.17, "e", "i", scale=1.15))
+    sfx("voice_ivar_launch", voice(470, 250, 0.6, "a", "o", scale=1.15))
+    sfx("ult_voice_ivar", voice(360, 520, 0.5, "a", "e", scale=1.15))   # "HIER!" (pass it here!)
+    sfx("ball_kick", ball_kick())
+    sfx("crowd_cheer", crowd_cheer(), 0.7)
+
+
 # --- Guitar -----------------------------------------------------------------------
 
 def pluck(freq, d, bright=0.6, decay=0.996):
@@ -1351,6 +1397,7 @@ def main():
     grandma_sounds()
     towel_sounds()
     jan_sounds()
+    ivar_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1371,5 +1418,7 @@ if __name__ == "__main__":
         towel_sounds()
     elif sys.argv[1:] == ["jan"]:
         jan_sounds()
+    elif sys.argv[1:] == ["ivar"]:
+        ivar_sounds()
     else:
         main()

@@ -35,17 +35,22 @@ extends Resource
 
 @export_group("Look")
 ## "messy" (Kai), "spiky", "bald" (Chris), "long" (Philas), "bun" (Grandma: pinned up at the back) or
-## "fringe" (Grandpa: bald on top with a grey horseshoe of hair round the sides and back).
+## "fringe" (Grandpa: bald on top with a grey horseshoe of hair round the sides and back) or "buzz" (Ivar:
+## clipped short all over, close to the head).
 @export var hair_style := "spiky"
 ## "hoodie" (a pullover with a logo on the chest), "sweater" (cable knit), "zip_hoodie" (open over a tee)
 ## "jumper" (a plain knit crew neck with ribbed cuffs and hem, over trousers with rolled-up cuffs)
-## or "crewneck" (the same knit pullover over a round belly, with plain straight trousers).
+## "crewneck" (the same knit pullover over a round belly, with plain straight trousers)
+## or "raglan_tee" (a short-sleeved tee with sleeves in `sleeve_color`, a stripe across the chest in `top_accent`,
+## over jeans with rolled-up cuffs).
 @export var outfit := "hoodie"
 @export var skin_color := Color("f1c7a1")
 @export var hair_color := Color("1a1a22")
 @export var top_color := Color("4caf50")
 ## The hoodie's chest logo, the tee under a zip hoodie, or the sweater's ribbing and cables.
 @export var top_accent := Color("e8e8e0")
+## The raglan tee's sleeves and collar.
+@export var sleeve_color := Color("2a3550")
 @export var pants_color := Color("3d5a8c")
 @export var shoe_color := Color("2a3550")
 ## "sneaker" (a coloured side patch), "light_up" (glowing dots), "slip_on" or "oxford" (laced leather shoes).
@@ -53,6 +58,8 @@ extends Resource
 ## The sneaker's side patch or the light-up dots.
 @export var shoe_accent := Color("f2c230")
 @export var eye_color := Color("3a2a1e")
+## A wristwatch on the front wrist.
+@export var watch := false
 ## Round wire-rimmed glasses.
 @export var glasses := false
 ## A short trimmed beard and moustache, in hair_color.
