@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a scene and saves screenshots, to check the art without playing. Run (not headless) with:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- <scene> <out_prefix> [seconds] [mode]
-## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo, padland, klas, ijsbaan, oma, speeltuin) for the stage. Saves <out_prefix>.png after `seconds`.
+## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo, padland, klas, ijsbaan, oma, speeltuin, thuis) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
@@ -21,6 +21,9 @@ extends SceneTree
 ## mode "droppie" (`--level oma`): a close-up of Droppie the cat in the garden: P1 walks up and pets her, then jumps
 ## next to her so she hisses and runs off; saves a burst of frames.
 ## modes "zip_kick", "zip_super", "swing", "wall" (`--level speeltuin`): a close-up following P1 on a playground ride.
+## modes "kliko", "car", "awning", "rope" (`--level thuis`): P1 rides the kliko down the street onto the bridge at
+## P2; rides the red car's roof as it backs out (it runs P2 over); bounces off the awning onto the roof; swings out
+## over the pond on the rope swing and jumps off. A close-up following P1.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -132,6 +135,8 @@ func _process(delta: float) -> bool:
 		_droppie_shots()
 	if _mode in ["zip_kick", "zip_super", "swing", "wall"]:
 		_playground_shots()
+	if _mode in ["kliko", "car", "awning", "rope"]:
+		_thuis_shots()
 	if _mode == "overview" and _t > 0.3:
 		# The whole stage, as fully zoomed out as the camera goes (no HUD, no camera follow).
 		_scene.spawn_weapons = false
@@ -237,6 +242,71 @@ func _playground_shots() -> void:
 	cam.offset = Vector2.ZERO
 	if _t > 1.0 and _t >= _next_frame and _frame < 60:
 		_next_frame = _t + 0.08
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+
+
+var _th_placed := false
+
+
+func _thuis_shots() -> void:
+	_scene.spawn_weapons = false
+	var p1 = _scene.fighters[0]
+	var p2 = _scene.fighters[1]
+	var level = _scene.level
+	var place := func(f, at: Vector2) -> void:
+		var to: Vector2 = at - f.torso.global_position
+		for part in f.parts.values():
+			part.global_position += to
+		f.set_velocity(Vector2.ZERO)
+	if not _th_placed and _t > 0.6:
+		_th_placed = true
+		match _mode:
+			"kliko":
+				place.call(p1, level._kliko.global_position + Vector2(12, -30))
+				place.call(p2, Vector2(-60, 80))
+				p1.facing = -1
+			"car":
+				place.call(p1, Vector2(level.PARK_X - 12, 52))
+				place.call(p2, Vector2(200, 80))
+				level._car_timer = 0.4
+			"awning":
+				place.call(p1, Vector2(190, 80))
+			"rope":
+				place.call(p1, Vector2(-454, 76))
+				p1.facing = 1
+	var focus: Vector2 = p1.torso.global_position
+	match _mode:
+		"kliko":
+			_hold("p1_pickup", _t > 1.0 and _t < 1.05)
+			_hold("p1_left", _t > 1.1 and _t < 3.6)
+			if _t > 1.0 and int(_t * 10) % 3 == 0:
+				print("kliko x=%.0f speed=%.0f rider=%s p2hp=%.0f" % [level._kliko.global_position.x, level._kliko.speed,
+						level._kliko.rider != null, p2.hp])
+		"car":
+			if int(_t * 10) % 4 == 0:
+				print("car x=%.0f v=%.0f state=%d p1=(%.0f,%.0f) grounded_on_car=%s p2hp=%.0f" % [level._car_x,
+						level._car_speed, level._car_state, focus.x, focus.y, level._on_car(p1), p2.hp])
+		"awning":
+			_hold("p1_jump", _t > 1.0 and _t < 1.1)
+			if int(_t * 10) % 3 == 0:
+				print("p1 y=%.0f" % focus.y)
+		"rope":
+			var sw = level._swing
+			_hold("p1_pickup", _t > 1.0 and _t < 1.05)
+			var pump: bool = _t > 1.1 and _t < 4.5
+			_hold("p1_right", pump and sw.angular > 0.0)
+			_hold("p1_left", pump and sw.angular <= 0.0)
+			_hold("p1_jump", _t > 4.5 and sw.rider == p1 and sw.angular > 0.5 and sw.angle > 0.1)
+			if int(_t * 10) % 4 == 0:
+				print("rope angle=%.2f rider=%s p1=(%.0f,%.0f)" % [sw.angle, sw.rider != null, focus.x, focus.y])
+	var cam: Camera2D = _scene._camera
+	_scene.set_process(false)
+	cam.zoom = Vector2.ONE * (1.4 if _mode == "car" else 2.2)
+	cam.position = focus + Vector2(0, -10)
+	cam.offset = Vector2.ZERO
+	if _t > 1.0 and _t >= _next_frame and _frame < 60:
+		_next_frame = _t + 0.1
 		_save("%s_%02d.png" % [_out, _frame])
 		_frame += 1
 

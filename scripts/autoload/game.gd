@@ -41,6 +41,8 @@ const LEVELS := [
 	 "script": preload("res://scripts/levels/grandma_house.gd")},
 	{"id": "speeltuin", "name": "De Speeltuin", "blurb": "Zipline, swings and a spinning disc",
 	 "script": preload("res://scripts/levels/playground.gd")},
+	{"id": "thuis", "name": "Thuis", "blurb": "The pond, a kliko to ride and the car backing out",
+	 "script": preload("res://scripts/levels/thuis.gd")},
 ]
 
 const TITLE_SCENE := "res://scenes/menus/title_screen.tscn"
