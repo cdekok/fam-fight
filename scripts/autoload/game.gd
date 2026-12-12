@@ -39,6 +39,8 @@ const LEVELS := [
 	 "script": preload("res://scripts/levels/ijsbaan_venhuizen.gd")},
 	{"id": "oma", "name": "Grandma's House", "blurb": "A frozen ditch, a snow heap and a sled to ride",
 	 "script": preload("res://scripts/levels/grandma_house.gd")},
+	{"id": "speeltuin", "name": "De Speeltuin", "blurb": "Zipline, swings and a spinning disc",
+	 "script": preload("res://scripts/levels/playground.gd")},
 ]
 
 const TITLE_SCENE := "res://scenes/menus/title_screen.tscn"

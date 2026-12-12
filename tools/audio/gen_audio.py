@@ -11,6 +11,7 @@
     python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
     python3 tools/audio/gen_audio.py janna    # only Janna's voice and her kitty's meows
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
+    python3 tools/audio/gen_audio.py playground  # only the playground's zipline and swing sounds
     python3 tools/audio/gen_audio.py win      # only the win fanfare
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
@@ -852,6 +853,35 @@ def stage_sounds():
     sfx("sizzle", sizzle(), 0.6)
 
 
+def zip_whirr():
+    """A trolley running down a steel cable: the pulleys' rising whine over a rumbling hiss, swelling and fading."""
+    d = 0.45
+    t = secs(d)
+    swell = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5
+    hiss = bp(noise(d), 1800, 6000) * 0.35
+    rumble = lp(noise(d), 260) * 1.4
+    whine = (sine(glide(900, 1250, d)) + 0.4 * sine(glide(1800, 2500, d))) * 0.22
+    flutter = 1 + 0.35 * np.sin(2 * np.pi * 38 * t)
+    return mix(hiss * flutter, rumble, whine) * swell
+
+
+def chain_creak():
+    """A swing's chains and hooks at the turn: a short squeaky metal creak."""
+    d = 0.32
+    t = secs(d)
+    f = 520 * (1 + 0.25 * np.sin(2 * np.pi * 3 * t)) + 140 * np.sin(2 * np.pi * 23 * t)
+    squeak = bp(saw(f) * env(d, 0.03, 0.18), 700, 3500)
+    rattle = hp(noise(d), 4000) * env(d, 0.001, 0.05) * 0.25
+    return reverb(mix(squeak * 0.6, rattle), 0.1, 0.12, 0.2)
+
+
+def playground_sounds():
+    global rng
+    rng = np.random.default_rng(83)
+    sfx("zip_whirr", zip_whirr(), 0.6)
+    sfx("chain_creak", chain_creak(), 0.5)
+
+
 def nerf_shot(variant):
     """A foam blaster: a spring-loaded plunger 'fwump' (a short air puff and a hollow plastic knock)."""
     d = 0.22
@@ -1468,6 +1498,7 @@ def main():
     jan_sounds()
     ivar_sounds()
     janna_sounds()
+    playground_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1492,6 +1523,8 @@ if __name__ == "__main__":
         ivar_sounds()
     elif sys.argv[1:] == ["janna"]:
         janna_sounds()
+    elif sys.argv[1:] == ["playground"]:
+        playground_sounds()
     elif sys.argv[1:] == ["win"]:
         sfx("win", win_fanfare(), 0.85)
     else:

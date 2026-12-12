@@ -302,6 +302,8 @@ func _apply_pose(delta: float) -> void:
 			overrides["LowerLeg" + side] = [-2.6, 22.0]
 	if ultimate and ultimate.is_running():
 		overrides.merge(ultimate.pose_overrides(), true)
+	if ride and alive and not ride is Sled:   # (the sled's pose is a person's; the playground's rides fit a cat too)
+		overrides.merge(ride.pose_overrides(self), true)
 	for part_name: String in overrides:
 		pose[part_name] = overrides[part_name][0]
 

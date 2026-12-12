@@ -17,6 +17,7 @@ extends SceneTree
 ## Grandma's House: `-- sled --level oma`: P1 is put next to the sled on the snow heap, climbs on and pushes off left;
 ## it should run down the heap, ram P2 standing in the meadow, swoop through the frozen ditch and swing back and forth
 ## in it. At 7 s P1 gets off.
+## De Speeltuin: `-- zip_kick --level speeltuin` (or zip_super / swing / wheel / wall), see _playground_scenario.
 ## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 
@@ -85,6 +86,10 @@ func _physics_process(delta: float) -> bool:
 	if "sled" in args:
 		_sled_scenario()
 		return _t > 9.0
+	for scenario in ["zip_kick", "zip_super", "swing", "wheel", "wall"]:
+		if scenario in args:
+			_playground_scenario(scenario)
+			return _t > 8.0
 	if "ijs_tree" in args:
 		_ijs_tree_scenario()
 		return _t > 8.0
@@ -350,6 +355,73 @@ func _sled_scenario() -> void:
 				sled.grounded, sled.rider != null, p1.torso.global_position.x, p1.torso.global_position.y, p1.hp,
 				p2.torso.global_position.x, p2.torso.global_position.y, p2.hp])
 
+
+
+var _pg_placed := false
+
+
+## De Speeltuin (`--level speeltuin`): `zip_kick` / `zip_super`: P1 is put on the zipline tower, grabs the handle
+## and rides down toward P2 standing on the path, then kicks (or lets go into a Superman punch) as they come
+## close. `swing`: P1 sits on a swing, pumps it up and jumps off flying. `wheel`: P2 stands on the spinning disc
+## while P1 kicks its rim to spin it up (P2 should be flung off). `wall`: P1 climbs the climbing wall onto its
+## top bar.
+func _playground_scenario(scenario: String) -> void:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	var level = _arena.level
+	var zip = level.get("_zip")
+	var place := func(f, at: Vector2) -> void:
+		var to: Vector2 = at - f.torso.global_position
+		for part in f.parts.values():
+			part.global_position += to
+		f.set_velocity(Vector2.ZERO)
+	if not _pg_placed and _t > 0.6:
+		_pg_placed = true
+		match scenario:
+			"zip_kick", "zip_super":
+				place.call(p1, Vector2(-440, -4))
+				place.call(p2, Vector2(200, 80))
+			"swing":
+				place.call(p1, level._swings[0].seat() + Vector2(0, 12))
+				place.call(p2, Vector2(-120, 80))
+			"wheel":
+				place.call(p2, Vector2(-30, 58))
+				place.call(p1, Vector2(-112, 80))
+				p1.facing = 1
+			"wall":
+				place.call(p1, Vector2(384, 80))
+				p1.facing = 1
+	var v1: Vector2 = p1.torso.global_position
+	var info := ""
+	match scenario:
+		"zip_kick", "zip_super":
+			_hold("p1_pickup", _t > 1.2 and _t < 1.25)
+			var near: bool = zip.rider == p1 and p2.torso.global_position.x - v1.x < 80.0 and p2.torso.global_position.x > v1.x
+			_hold("p1_kick", scenario == "zip_kick" and near)
+			_hold("p1_attack", scenario == "zip_super" and near and p2.torso.global_position.x - v1.x < 120.0)
+			info = "zip s=%.0f v=%.0f swing=%.2f rider=%s" % [zip.s, zip.speed, zip.swing, zip.rider != null]
+		"swing":
+			var sw = level._swings[0]
+			_hold("p1_pickup", _t > 1.0 and _t < 1.05)
+			var pump: bool = _t > 1.2 and _t < 5.0
+			_hold("p1_right", pump and sw.angular > 0.0)
+			_hold("p1_left", pump and sw.angular <= 0.0)
+			_hold("p1_jump", _t > 5.0 and sw.rider == p1 and sw.angular > 0.5 and sw.angle > 0.2 and sw.angle < 0.6)
+			info = "swing angle=%.2f ang=%.2f rider=%s" % [sw.angle, sw.angular, sw.rider != null]
+		"wheel":
+			_hold("p1_kick", _t > 1.2 and fmod(_t, 0.5) < 0.05 and _t < 5.0)
+			info = "wheel spin=%.2f on=%s grd=%s" % [level._wheel_spin, p2.ground_body == level._wheel, p2.grounded]
+		"wall":
+			var wall = level._wall
+			_hold("p1_pickup", _t > 1.0 and _t < 1.05)
+			_hold("p1_up", _t > 1.1 and _t < 4.0)
+			info = "wall p=%.2f rider=%s" % [wall.p, wall.rider != null]
+	if _t >= _next_print:
+		_next_print += 0.2
+		print("t=%.1f %s | P1 (%.0f,%.0f) hp=%.0f ride=%s grd=%s | P2 (%.0f,%.0f) hp=%.0f stiff=%.2f" % [_t, info,
+				v1.x, v1.y, p1.hp, p1.ride.get_class() if p1.ride else "-", p1.grounded,
+				p2.torso.global_position.x, p2.torso.global_position.y, p2.hp, p2.stiffness])
 
 
 func _ijs_scenario() -> void:
