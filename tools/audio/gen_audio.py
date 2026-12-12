@@ -12,6 +12,7 @@
     python3 tools/audio/gen_audio.py janna    # only Janna's voice and her kitty's meows
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
     python3 tools/audio/gen_audio.py playground  # only the playground's zipline and swing sounds
+    python3 tools/audio/gen_audio.py home        # only Thuis's reversing beeper and duck quacks
     python3 tools/audio/gen_audio.py win      # only the win fanfare
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
@@ -875,6 +876,34 @@ def chain_creak():
     return reverb(mix(squeak * 0.6, rattle), 0.1, 0.12, 0.2)
 
 
+def car_beep():
+    """A small car's reversing beeper: three short square-ish beeps at about 1.1 kHz."""
+    d = 0.9
+    out = np.zeros(len(secs(d)))
+    for k in range(3):
+        b = 0.12
+        tone = (sine(const(1100, b)) + 0.3 * square(const(1100, b))) * env(b, 0.004, 0.11, 0.6)
+        place(out, tone * 0.6, k * 0.3)
+    return out
+
+
+def quack(variant):
+    """A duck: a nasal, buzzy 'kwak' with a falling pitch."""
+    d = 0.22 + 0.04 * variant
+    f0 = [520, 470, 560][variant]
+    tone = saw(glide(f0, f0 * 0.62, d)) * env(d, 0.01, d * 0.8, 0.7)
+    nasal = bp(tone, 900, 2600) * 1.4 + bp(tone, 300, 700) * 0.6
+    return soft_clip(nasal, 1.6)
+
+
+def home_sounds():
+    global rng
+    rng = np.random.default_rng(91)
+    sfx("car_beep", car_beep(), 0.55)
+    for v in range(3):
+        sfx("quack_%d" % (v + 1), quack(v), 0.6)
+
+
 def playground_sounds():
     global rng
     rng = np.random.default_rng(83)
@@ -1499,6 +1528,7 @@ def main():
     ivar_sounds()
     janna_sounds()
     playground_sounds()
+    home_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1525,6 +1555,8 @@ if __name__ == "__main__":
         janna_sounds()
     elif sys.argv[1:] == ["playground"]:
         playground_sounds()
+    elif sys.argv[1:] == ["home"]:
+        home_sounds()
     elif sys.argv[1:] == ["win"]:
         sfx("win", win_fanfare(), 0.85)
     else:

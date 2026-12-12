@@ -41,6 +41,15 @@ const ROPE := Color("c8323a")
 const SNOW := Color("f6faff")
 const INK := Color("241a18")
 
+## What a ride built on the sled (the Kliko) can change.
+var push_accel := PUSH_ACCEL
+var push_speed := PUSH_SPEED
+var roll_friction := SNOW_FRICTION   # on its usual floor (ice still uses ICE_FRICTION)
+var seat_offset := SEAT
+var spray := SNOW                 # the bits it kicks up
+var ram_words: Array = ["WHAM!", "SLEE!", "BOINK!", "SCHUIF!"]
+var ram_color := Color("bfe6ff")
+
 var dir := 1                      # which way the front points
 var speed := 0.0                  # along the floor (signed, + = right), while grounded
 var velocity := Vector2.ZERO      # while in the air
@@ -133,7 +142,7 @@ func use(f: Fighter) -> void:
 		for a: RigidBody2D in f.parts.values():
 			for b: RigidBody2D in other.parts.values():
 				a.add_collision_exception_with(b)
-	Vfx.sparks(level, global_position + Vector2(0, -4), SNOW, 5, 80.0, Vector2.UP)
+	Vfx.sparks(level, global_position + Vector2(0, -4), spray, 5, 80.0, Vector2.UP)
 	Audio.play_at("pickup", global_position, -4.0, 0.8)
 
 
@@ -203,21 +212,21 @@ func steer(f: Fighter, move: float, vertical: float, delta: float) -> void:
 		if want != dir and absf(speed) < TURN_SPEED:
 			dir = want
 		# Pushing off with the hands: it only helps up to a walking pace.
-		if speed * want < PUSH_SPEED:
-			speed = move_toward(speed, want * PUSH_SPEED, PUSH_ACCEL * absf(move) * delta)
+		if speed * want < push_speed:
+			speed = move_toward(speed, want * push_speed, push_accel * absf(move) * delta)
 	if vertical > 0.5 and absf(speed) > 1.0:
 		speed = move_toward(speed, 0.0, GRAVITY * BRAKE_FRICTION * delta)
 		_spray -= delta
 		if _spray <= 0.0 and absf(speed) > 40.0:
 			_spray = 0.06
-			Vfx.sparks(level, global_position + Vector2(-signf(speed) * HALF, -2), SNOW, 2, 90.0,
+			Vfx.sparks(level, global_position + Vector2(-signf(speed) * HALF, -2), spray, 2, 90.0,
 					Vector2(signf(speed), -0.6))
 	f.facing = dir
 
 
 ## Carries the rider's body along on the seat (called after their pose, so it wins).
 func carry(f: Fighter, delta: float) -> void:
-	var seat := global_position + (SEAT * Vector2(dir, 1) * f._s).rotated(rotation)
+	var seat := global_position + (seat_offset * Vector2(dir, 1) * f._s).rotated(rotation)
 	# Every part gets the same correction, so the limbs keep their swing relative to the torso (the pose).
 	var fix: Vector2 = (seat - f.torso.global_position) / maxf(delta, 0.001) - f.torso.linear_velocity
 	for part: RigidBody2D in f.parts.values():
@@ -262,7 +271,7 @@ func _slide(delta: float) -> void:
 	var t := _tangent()
 	var icy := is_instance_valid(_floor) and _floor.has_meta("traction") and float(_floor.get_meta("traction")) < 1.0
 	speed += GRAVITY * t.y * delta   # downhill pulls it along
-	var friction := GRAVITY * absf(_normal.y) * (ICE_FRICTION if icy else SNOW_FRICTION)
+	var friction := GRAVITY * absf(_normal.y) * (ICE_FRICTION if icy else roll_friction)
 	speed = move_toward(speed, 0.0, friction * delta)
 	speed = clampf(speed, -MAX_SPEED, MAX_SPEED)
 	if absf(speed) > TURN_SPEED and rider == null:
@@ -285,7 +294,7 @@ func _slide(delta: float) -> void:
 	global_position = hit.position
 	_set_floor(hit, delta)
 	if absf(speed) > 160.0 and Engine.get_physics_frames() % 3 == 0:
-		Vfx.sparks(level, global_position + Vector2(-signf(speed) * HALF, -1), SNOW if not icy else Color("e8f6ff"),
+		Vfx.sparks(level, global_position + Vector2(-signf(speed) * HALF, -1), spray if not icy else Color("e8f6ff"),
 				1, 60.0, Vector2(-signf(speed), -0.8))
 
 
@@ -356,7 +365,7 @@ func _check_lost(delta: float) -> void:
 	_lost += delta
 	if _lost > LOST_TIME:
 		reset()
-		Vfx.sparks(level, global_position + Vector2(0, -8), SNOW, 8, 120.0, Vector2.UP)
+		Vfx.sparks(level, global_position + Vector2(0, -8), spray, 8, 120.0, Vector2.UP)
 
 
 # --- Ramming -----------------------------------------------------------------------
@@ -386,11 +395,11 @@ func _ram() -> void:
 		var knock := Vector2(side * (220.0 + fast * 0.7), -240.0 - fast * 0.35)
 		if f.take_hit(damage, knock, f.torso, true, by, Fighter.Guard.HALF):
 			continue
-		Vfx.comic_word(level, f.torso.global_position + Vector2(0, -24), ["WHAM!", "SLEE!", "BOINK!", "SCHUIF!"].pick_random(),
-				Color("bfe6ff"), fast > 300.0)
-		Vfx.sparks(level, f.torso.global_position, SNOW, 8, 200.0, Vector2(side, -0.6))
+		Vfx.comic_word(level, f.torso.global_position + Vector2(0, -24), ram_words.pick_random(),
+				ram_color, fast > 300.0)
+		Vfx.sparks(level, f.torso.global_position, spray, 8, 200.0, Vector2(side, -0.6))
 		Audio.play_at("punch_heavy", f.torso.global_position, -2.0, 0.9)
-		level.impact(clampf(fast / 200.0, 1.0, 3.0), f.torso.global_position, SNOW)
+		level.impact(clampf(fast / 200.0, 1.0, 3.0), f.torso.global_position, spray)
 		_slow(RAM_KEEP)
 	var front := Rect2(global_position + Vector2(-HALF - 4.0, -18.0), Vector2(HALF * 2.0 + 8.0, 18.0))
 	for prop in level.props:
@@ -421,7 +430,7 @@ func shove_by(by: Fighter, blow: Vector2, amount: float) -> void:
 	_last_pusher = by
 	_rattle = 1.0
 	Audio.play_at("clunk", global_position, -4.0, 1.1)
-	Vfx.sparks(level, global_position + Vector2(-side * HALF, -6), SNOW, 4, 120.0, Vector2(side, -0.5))
+	Vfx.sparks(level, global_position + Vector2(-side * HALF, -6), spray, 4, 120.0, Vector2(side, -0.5))
 
 
 ## A light hit on the rider shoves the sled instead of knocking them off.
