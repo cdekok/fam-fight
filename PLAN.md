@@ -240,8 +240,8 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 
 | # | Level | Gimmick |
 |---|---|---|
-| 1 | **Suburb Street** (concept_level) | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
-| 2 | **Backyard BBQ** ✅ first pass | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you if you're knocked or jump into it — walking past is safe (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
+| 1 | ~~**Suburb Street** (concept_level)~~ **removed** | A central wooden bridge, porch decks on both houses, a chain-link mesh walkway. **A car drives down the street** under the bridge every ~30 s and knocks fighters flying |
+| 2 | ~~**Backyard BBQ**~~ **removed** | At sunset under string lights. A **trampoline** (bounces you ~190 px up), a **pool** that slows you and holds you up (you can always jump out; no lethal deep end yet), a **grill** that sears you if you're knocked or jump into it — walking past is safe (7 damage, a pop into the air, smoke + "SIZZLE!"), a treehouse deck, the shed roof and a pergola |
 | 2b | **Restaurant Mizo** ✅ first pass | The family's sushi place (an old white Dutch house), as a dollhouse cut-away. Outside: brick pavers, the facade's window awning, a street lamp with blue road signs, the oval Mizo sign on its iron bracket and the roof gutter, with the canal off the left end. Inside: oak tables, woven pendant lamps that swing when you barge through them, the Mizo logo over the bar. The **sushi belt** on the bar carries anyone standing on it (and ragdolls, weapons, plates) toward the kitchen at 70 px/s. The **flambé wok**: every 7–11 s the chef tosses it (1.4 s of glow, sizzle and licking flames), then a pillar of fire roars up to the hood for 0.7 s: 10 damage, scorched, launched up and back toward the dining room (never over the kitchen wall). It reaches the bottle shelf above too |
 | 2c | **'t Padland** ✅ first pass | The kids' primary school in Venhuizen, outside (from the photos): the low red-brown brick school with its navy cladding band, white window strip and tall navy entrance gable (puzzle-piece stickers on the door, red bike racks, blue downpipes, the round teal sign), the grey tiled schoolyard and the sand playground with the brick ruins (a wall with an arch, the cone-topped kiln tower inside its round wall), the blue somersault bars and the climbing frame (red/yellow decks, rope net, slide, fireman's pole). **Recess football**: every 14–20 s the bell rings ("PAUZE!", an arrow blinks at the side it comes from) and 1.4 s later a football bounces across the whole yard in ~45 px hops: 8 damage and a knock-over to anyone it touches (and 18 to props). Platforms: the low roof, the gable roof, the door canopy, the bars, the arch, the frame's three decks, the kiln ring and the cone's tip |
 | 2d | **Padland Classroom** ✅ first pass | Inside, as a cut-away: the hallway (coat hooks, the hat shelf, coloured lockers) and the classroom (three desk groups, the teacher's desk, the tall cupboard, the digibord, the letter line). **Loose TL lamps**: the three ceiling lamps are platforms. Every 8–12 s one flickers and buzzes ("BZZZT!", 1.3 s), then a chain snaps ("KRAK!") and it swings down on the other like a bat (a damped rod pendulum), dumping whoever stood on it and batting anyone in its arc (up to 9 damage, less near the hinge). 2.4 s later it's hoisted back up |
@@ -256,8 +256,8 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 **Level framework ✅:** every stage is a `Level` (`scripts/levels/level.gd`): its scenery, platforms (`add_platform`,
 `add_deck`), spawns, kill rect, camera bounds, weapon drop range, gimmicks (in its own `_physics_process`) and how it
 lights the fighters (`light_dir`, `rim_color`, `ambient`, fed to the sprite shader). `Game.LEVELS` lists them; the
-character select picks one (Pick up button cycles Suburb Street / Backyard BBQ / Restaurant Mizo / 't Padland / Padland Classroom / IJsbaan Venhuizen / Grandma's House / De Speeltuin / Thuis / Random); `Game.level_id`.
-Stages: `suburb_street.gd`, `backyard_bbq.gd`, `restaurant_mizo.gd`, `padland_schoolyard.gd`, `padland_classroom.gd`, `ijsbaan_venhuizen.gd`, `grandma_house.gd` (`--level oma`), `playground.gd` (`--level speeltuin`), `thuis.gd` (`--level thuis`). Debug: add `--level backyard` (or `mizo`) to the screenshot / sim commands;
+character select picks one (Pick up button cycles Restaurant Mizo / 't Padland / Padland Classroom / IJsbaan Venhuizen / Grandma's House / De Speeltuin / Thuis / Random); `Game.level_id`.
+Stages: `restaurant_mizo.gd`, `padland_schoolyard.gd`, `padland_classroom.gd`, `ijsbaan_venhuizen.gd`, `grandma_house.gd` (`--level oma`), `playground.gd` (`--level speeltuin`), `thuis.gd` (`--level thuis`). Debug: add `--level mizo` (or any stage id) to the screenshot / sim commands;
 `sim_runner.gd -- mizo --level mizo` checks the belt and the flambé.
 `sim_runner.gd -- school --level padland` (or `klas`) checks the recess football / a falling TL lamp and an extinguisher and brick burst.
 `sim_runner.gd -- ijs --level ijsbaan` checks gliding on the ice and a snowball hit sliding the target.
@@ -304,9 +304,6 @@ sound. Breaking it bursts debris (cheap drawn chunks that bounce on the prop's f
 so it's fine on the Deck), dust, a comic word and a small screen shake.
 
 **Placement:**
-- Suburb Street: a crate in the middle of the bridge (the spawns meet there), a trash bin on each bank, and a picket
-  fence at each outer edge of the banks (it saves you once).
-- Backyard BBQ: a crate on the lawn, a crate on the patio, and a flower pot by the pool.
 - Restaurant Mizo: a bin on the street, a plant pot each side of the front door, a fish crate in the kitchen.
 - 't Padland: a bin and a school bag by the bikes, two crumbling brick piles on the sand, a lost-property box by the climbing frame.
 - Padland Classroom: an extinguisher in the hall and one by the teacher's desk, the lost-property box, two school bags, a bin.
@@ -330,9 +327,9 @@ gives them the meter, and also blasts nearby props through `Level.blast`):
 
 A prop's `SPECS` entry can carry a `"burst"` (`radius`, `damage`, `knock`, `cone`, `fx` colour) for this.
 
-Debug: `godot --headless --script res://scripts/debug/sim_runner.gd -- props --level suburb` (Kai punches the bridge
-crate to bits, Chris is flung through the bin and the edge fence, then the round reset restores them, logging every
-prop's HP), and `godot --path . --script res://scripts/debug/screenshot.gd -- arena out 3 props prop=0 --level suburb`
+Debug: `godot --headless --script res://scripts/debug/sim_runner.gd -- props --level thuis` (Kai punches a crate to
+bits, Chris is flung through the props, then the round reset restores them, logging every
+prop's HP), and `godot --path . --script res://scripts/debug/screenshot.gd -- arena out 3 props prop=0 --level thuis`
 (a close-up of one prop: intact, worn, then smashed).
 
 Next: physics props (bins and balls you can kick around, from the line above), a crate that's also a weapon
@@ -450,7 +447,7 @@ Development happens on the Mac, but the Mac is not a release target.
 | M3 | Weapons v1 | Sky crate spawner, pick up/throw, frying pan + bat + water pistol + gnome |
 | M4 | The family | All 4 fighters with stats + specials (the ultimates, M4b), placeholder art |
 | M4b | Ultimates ✅ first pass (needs a playtest) | FAM meter + HUD strip, super-freeze cut-in, and all 4 ultimates (§3.1, steps U0–U6) |
-| M5 | Suburb Street 🟡 art first pass | The first real level in pixel art from the concept, with parallax and the car hazard. (Built: procedural pixel-style art drawn in code: a 4-layer parallax suburb, a bridge with a truss, house balconies, a tree-swing plank. The car hazard is still to do.) |
+| M5 | Suburb Street (removed) | The first real level in pixel art from the concept, with parallax and the car hazard. (Built: procedural pixel-style art drawn in code: a 4-layer parallax suburb, a bridge with a truss, house balconies, a tree-swing plank. The car hazard is still to do.) |
 | M6 | Art & juice pass 🟡 first pass | Final fighter sprites + portraits, VFX bursts, SFX, music, hit-stop, screen shake. (Built: cartoon cut-out fighters in their concept outfits, drawn per body part in code; portraits; HUD player cards; per-character impact bursts, dust, launch streaks, KO blasts; ROUND / FIGHT! / WINS banners. Juice pass 2: synthesized SFX + chiptune music (`Audio` autoload), hit sparks, comic words (POW!/BONK!/K.O.!), swing trails, landing shockwaves, double-jump rings, dizzy stars, facial expressions (blink/shout/hurt/KO), screen flash + zoom punch, confetti, weapon glints, birds/leaves/butterflies, vignette. Voices are formant-synth placeholders.) |
 | M7 | Content | The remaining weapons, levels 2–5 and pickups |
 | M8 | Menus & polish ✅ title screen, character select with stage picker, controls screen, match-winner finale | Title screen (FAM FIGHT logo), character select with portraits, settings, results screen with silly awards ("Most falls", "Duck enthusiast") |

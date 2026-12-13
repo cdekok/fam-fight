@@ -170,7 +170,7 @@ func build() -> void:
 	add_platform(SKYLIGHT, _paint_skylight, -4, true)
 	add_platform(RIDGE, _paint_ridge, -4, true)
 	add_platform(GARAGE_ROOF, _paint_garage_roof, -4, true)
-	_awning = add_platform(AWNING, func(_ci: CanvasItem, _r: Rect2) -> void: pass, -4, true)
+	_awning = add_platform(AWNING, func(_ci, _r: Rect2) -> void: pass, -4, true)
 	_live_art.append(add_art(_paint_awning, -4))
 	# (keep the spawn points clear: a fighter dropped onto a prop's edge gets flung off it)
 	add_destructible(Destructible.Kind.CRATE, Vector2(-40, GROUND_Y))   # a moving box out with the bins
@@ -261,7 +261,7 @@ func _add_ground() -> void:
 	body.add_child(shape)
 	var art := Node2D.new()
 	art.z_index = -4
-	art.draw.connect(_paint_ground.bind(art, top))
+	BakedArt.connect_painter(art, _paint_ground, [top])
 	body.add_child(art)
 	add_child(body)
 
@@ -344,7 +344,7 @@ func _scare_ducks(x: float, radius: float) -> void:
 			Vfx.comic_word(self, Vector2(d.x, WATER.position.y - 30), "KWAK!", Color("e8c23a"))
 
 
-func _draw_ducks(ci: CanvasItem) -> void:
+func _draw_ducks(ci) -> void:
 	for i in _ducks.size():
 		var d: Dictionary = _ducks[i]
 		var bob := sin(_t * 2.2 + i * 1.7) * 0.6 if d.fly <= 0.0 else 0.0
@@ -510,7 +510,7 @@ func _run_over() -> void:
 
 
 ## The red Toyota hatchback, drawn nose to the right (toward the garage); the ground point is (0, 0).
-func _paint_car(ci: CanvasItem) -> void:
+func _paint_car(ci) -> void:
 	var paint := CAR_RED
 	# The shadow.
 	ci.draw_rect(Rect2(-30, -1, 60, 3), Color(0.08, 0.06, 0.1, 0.28))
@@ -569,13 +569,13 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 	return canvas
 
 
 ## A Dutch summer sky like in the photos: big soft grey-and-white clouds drifting over a washed-out blue.
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, SKY_TOP, SKY_MID, SKY_LOW, 90.0)
 	SuburbArt.glow(ci, Vector2(-300, -250), 170, Color(1.0, 0.98, 0.9, 0.4), 10)
 	var rng := RandomNumberGenerator.new()
@@ -589,7 +589,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 
 
 ## Far off: a line of trees with dark roofs poking through.
-func _draw_far(ci: CanvasItem) -> void:
+func _draw_far(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6
 	var x := -1300.0
@@ -606,7 +606,7 @@ func _draw_far(ci: CanvasItem) -> void:
 
 ## The neighbours from the photos: red-brick houses with dark tiled hip roofs, white window frames and white bay
 ## windows, one with a cream striped awning, one with solar panels, trees in between.
-func _draw_neighbours(ci: CanvasItem) -> void:
+func _draw_neighbours(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 14
 	var x := -1000.0
@@ -644,7 +644,7 @@ func _draw_neighbours(ci: CanvasItem) -> void:
 
 
 ## Closer: a low hedge, a strip of grass, white lamp posts and a little red Aygo parked across the way.
-func _draw_near(ci: CanvasItem) -> void:
+func _draw_near(ci) -> void:
 	ci.draw_rect(Rect2(-1000, 96, 2000, 10), Color("7a7470"))
 	var hx := -1000.0
 	while hx < 1000.0:
@@ -662,7 +662,7 @@ func _draw_near(ci: CanvasItem) -> void:
 # --- The pond and the willows --------------------------------------------------------
 
 ## The pond behind the fighters: dark green water with the willows' reflections and reeds along the far bank.
-func _draw_pond_back(ci: CanvasItem) -> void:
+func _draw_pond_back(ci) -> void:
 	var r := Rect2(WATER.position.x, WATER.position.y - 2, WATER.size.x, WATER.size.y + 2)
 	SuburbArt.gradient(ci, r, [[0.0, Color("4a6a50")], [0.4, WATER_COL], [1.0, WATER_DEEP]])
 	for k in 9:   # the willows mirrored in it
@@ -688,7 +688,7 @@ func _draw_pond_back(ci: CanvasItem) -> void:
 
 ## The two weeping willows: the big one leaning over the bridge (with a branch to stand on) and the one by the
 ## jetty, whose branch holds the rope swing. Their long fronds sway.
-func _draw_willows(ci: CanvasItem) -> void:
+func _draw_willows(ci) -> void:
 	_willow(ci, Vector2(WILLOW_X, 100), 1.0, 3)
 	_willow(ci, Vector2(-482, WATER.position.y - 8), 0.82, 7)
 	# The branch the rope swing hangs from.
@@ -697,7 +697,7 @@ func _draw_willows(ci: CanvasItem) -> void:
 	ci.draw_line(SWING_PIVOT + Vector2(-4, -2), SWING_PIVOT + Vector2(14, -8), SuburbArt.BARK, 3.0)
 
 
-func _willow(ci: CanvasItem, base: Vector2, s: float, seed_value: int) -> void:
+func _willow(ci, base: Vector2, s: float, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var crown := base + Vector2(4, -170) * s
@@ -725,7 +725,7 @@ func _willow(ci: CanvasItem, base: Vector2, s: float, seed_value: int) -> void:
 
 
 ## The little bridge's far railing: blue steel posts and mesh panels with a steel handrail along the arch.
-func _draw_bridge_rail(ci: CanvasItem) -> void:
+func _draw_bridge_rail(ci) -> void:
 	var h := 24.0
 	var x := BRIDGE_L + 6.0
 	var rail := PackedVector2Array()
@@ -758,7 +758,7 @@ func _draw_bridge_rail(ci: CanvasItem) -> void:
 # --- The street side ----------------------------------------------------------------
 
 ## The row of klikos out on the kerb (mostly green, some grey), the street sign and a black bollard.
-func _draw_street_side(ci: CanvasItem) -> void:
+func _draw_street_side(ci) -> void:
 	var x := KLIKO_ROW.x
 	var k := 0
 	while x <= KLIKO_ROW.y:
@@ -784,7 +784,7 @@ func _draw_street_side(ci: CanvasItem) -> void:
 
 
 ## The young maple in front of the house, with a branch to stand on.
-func _draw_tree(ci: CanvasItem) -> void:
+func _draw_tree(ci) -> void:
 	SuburbArt.box(ci, Rect2(TREE_X - 3, 20, 6, GROUND_Y - 20), SuburbArt.BARK)
 	ci.draw_line(Vector2(TREE_X, 50), Vector2(TREE_X - 30, 20), SuburbArt.BARK, 3.0)
 	ci.draw_line(Vector2(TREE_X, 40), Vector2(TREE_X + 22, 6), SuburbArt.BARK, 3.0)
@@ -797,7 +797,7 @@ func _draw_tree(ci: CanvasItem) -> void:
 ## The corner house from the photos: red brick with a darker band, white window frames, the big corner window
 ## upstairs, the white bay window downstairs (its awning is a platform: _paint_awning), the dark front door with a
 ## climbing rose and a lantern, the white downpipe, and the dark tiled hip roof with its skylight.
-func _draw_house(ci: CanvasItem) -> void:
+func _draw_house(ci) -> void:
 	var wall := Rect2(HOUSE_L, EAVE, HOUSE_R - HOUSE_L, GROUND_Y - EAVE)
 	ci.draw_rect(wall, BRICK)
 	var rng := RandomNumberGenerator.new()
@@ -871,7 +871,7 @@ func _draw_house(ci: CanvasItem) -> void:
 	SuburbArt.box(ci, Rect2(HOUSE_L - 14, EAVE - 1, HOUSE_R - HOUSE_L + 28, 5), TRIM)
 
 
-func _white_window(ci: CanvasItem, r: Rect2, panes: int) -> void:
+func _white_window(ci, r: Rect2, panes: int) -> void:
 	SuburbArt.box(ci, r.grow(2), TRIM)
 	var w := (r.size.x - (panes - 1) * 2.0) / panes
 	for k in panes:
@@ -886,7 +886,7 @@ func _white_window(ci: CanvasItem, r: Rect2, panes: int) -> void:
 
 
 ## The garage on the right, set back: brick with a dark up-and-over door and a flat roof (a platform).
-func _draw_garage(ci: CanvasItem) -> void:
+func _draw_garage(ci) -> void:
 	var g := GARAGE
 	ci.draw_rect(g, BRICK.darkened(0.08))
 	var y := g.position.y + 2.0
@@ -905,7 +905,7 @@ func _draw_garage(ci: CanvasItem) -> void:
 
 ## The front garden along the house: round clipped shrubs, the variegated standard ball on its stem, and the yellow
 ## hypericum by the drive.
-func _draw_front_garden(ci: CanvasItem) -> void:
+func _draw_front_garden(ci) -> void:
 	for b: Vector3 in [Vector3(128, 110, 22), Vector3(250, 110, 18), Vector3(312, 110, 16), Vector3(400, 110, 20)]:
 		SuburbArt.bush(ci, Vector2(b.x, b.y), b.z, HEDGE.lightened(0.1))
 	# The standard: a ball of white-and-green leaves on a thin stem.
@@ -928,7 +928,7 @@ func _draw_front_garden(ci: CanvasItem) -> void:
 
 ## The floor: the bridge's grey concrete pavers over its side beam (the canal running on under it), then the
 ## herringbone klinkers of the street and the reddish drive.
-func _paint_ground(ci: CanvasItem, top: PackedVector2Array) -> void:
+func _paint_ground(ci, top: PackedVector2Array) -> void:
 	SuburbArt.soil(ci, Rect2(BRIDGE_R, GROUND_Y + 6, 524 - BRIDGE_R, BOTTOM - GROUND_Y - 6), 4, Color("6e5a48"))
 	# Under the bridge: its concrete side beam, then the dark canal under the arch between the abutments.
 	var under := PackedVector2Array()
@@ -981,7 +981,7 @@ func _paint_ground(ci: CanvasItem, top: PackedVector2Array) -> void:
 	ci.draw_rect(Rect2(400, GROUND_Y - 1, 4, 9), Color("b4b0aa"))   # the kerb of the drive
 
 
-func _paint_pond_floor(ci: CanvasItem, r: Rect2) -> void:
+func _paint_pond_floor(ci, r: Rect2) -> void:
 	ci.draw_rect(r, Color("2a3424"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -995,7 +995,7 @@ func _paint_pond_floor(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The wooden jetty: grey weathered planks on posts standing in the water.
-func _paint_jetty(ci: CanvasItem, r: Rect2) -> void:
+func _paint_jetty(ci, r: Rect2) -> void:
 	for x in [r.position.x + 10, r.end.x - 6]:
 		SuburbArt.box(ci, Rect2(x, r.end.y, 5, WATER.end.y - r.end.y), WOOD_DARK)
 	SuburbArt.box(ci, r, WOOD)
@@ -1006,7 +1006,7 @@ func _paint_jetty(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1), WOOD.lightened(0.2))
 
 
-func _paint_willow_branch(ci: CanvasItem, r: Rect2) -> void:
+func _paint_willow_branch(ci, r: Rect2) -> void:
 	ci.draw_line(Vector2(r.end.x + 20, r.position.y + 10), Vector2(r.position.x, r.position.y + 2), INK, 6.0)
 	ci.draw_line(Vector2(r.end.x + 20, r.position.y + 10), Vector2(r.position.x, r.position.y + 2), SuburbArt.BARK, 4.0)
 	for k in 8:   # fronds hanging from it
@@ -1015,18 +1015,18 @@ func _paint_willow_branch(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_line(Vector2(fx, r.position.y + 4), Vector2(fx + sway, r.position.y + 22 + (k * 5) % 10), WILLOW_LIT, 1.0)
 
 
-func _paint_tree_branch(ci: CanvasItem, r: Rect2) -> void:
+func _paint_tree_branch(ci, r: Rect2) -> void:
 	ci.draw_line(Vector2(r.end.x, r.position.y + 3), Vector2(r.position.x, r.position.y + 1), INK, 5.0)
 	ci.draw_line(Vector2(r.end.x, r.position.y + 3), Vector2(r.position.x, r.position.y + 1), SuburbArt.BARK, 3.0)
 	SuburbArt.canopy(ci, Vector2(r.position.x + 4, r.position.y - 4), 10, LEAF, 4)
 
 
-func _paint_gutter(ci: CanvasItem, r: Rect2) -> void:
+func _paint_gutter(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, Rect2(r.position.x, r.position.y + 1, r.size.x, 4), TRIM)
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color.WHITE)
 
 
-func _paint_skylight(ci: CanvasItem, r: Rect2) -> void:
+func _paint_skylight(ci, r: Rect2) -> void:
 	var glass := Rect2(r.position.x + 3, r.position.y - 9, r.size.x - 6, 10)
 	SuburbArt.box(ci, glass.grow(1), Color("5a5a62"))
 	ci.draw_rect(glass, SuburbArt.GLASS.lightened(0.15))
@@ -1034,7 +1034,7 @@ func _paint_skylight(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("6a6a72"))
 
 
-func _paint_ridge(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ridge(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, ROOF_DARK)
 	var x := r.position.x + 2
 	while x < r.end.x - 2:
@@ -1043,13 +1043,13 @@ func _paint_ridge(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_line(Vector2(r.get_center().x + 30, r.position.y), Vector2(r.get_center().x + 30, r.position.y - 6), INK, 1.0)   # a little vent
 
 
-func _paint_garage_roof(ci: CanvasItem, r: Rect2) -> void:
+func _paint_garage_roof(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("4a4a50"))
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1), Color("8a8a90"))
 
 
 ## The cream-and-beige striped awning over the bay window. It's bouncy: it sags when someone lands on it.
-func _paint_awning(ci: CanvasItem) -> void:
+func _paint_awning(ci) -> void:
 	var r := AWNING
 	var dip := _awning_dip
 	var stripes := 12
@@ -1071,7 +1071,7 @@ func _paint_awning(ci: CanvasItem) -> void:
 
 
 ## The pond water in front of the fighters, so whoever falls in looks submerged. A rippling green surface.
-func _paint_water(ci: CanvasItem) -> void:
+func _paint_water(ci) -> void:
 	var r := WATER
 	var surface := PackedVector2Array()
 	var steps := 30

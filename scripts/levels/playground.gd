@@ -114,7 +114,7 @@ func build() -> void:
 	add_platform(TOWER_STEP, _paint_steel_deck, -4, true)
 	add_platform(SWING_BAR, _paint_swing_bar, -4, true)
 	add_platform(WALL_BAR, _paint_wall_bar, -4, true)
-	add_platform(BENCH, func(_ci: CanvasItem, _r: Rect2) -> void: pass, -4, true)
+	add_platform(BENCH, func(_ci, _r: Rect2) -> void: pass, -4, true)
 	_build_wheel()
 	add_art(_draw_climbing_wall, -5)
 	# (keep the spawn points clear: a fighter dropped onto a prop's edge gets flung off it)
@@ -169,7 +169,7 @@ func _physics_process(delta: float) -> void:
 # --- The draaischijf ------------------------------------------------------------------
 
 func _build_wheel() -> void:
-	_wheel = add_platform(Rect2(WHEEL_X - WHEEL_R, WHEEL_TOP, WHEEL_R * 2.0, 6), func(_ci: CanvasItem, _r: Rect2) -> void: pass,
+	_wheel = add_platform(Rect2(WHEEL_X - WHEEL_R, WHEEL_TOP, WHEEL_R * 2.0, 6), func(_ci, _r: Rect2) -> void: pass,
 			-4, true)
 	_wheel_art = add_art(_paint_wheel, -3)
 	var rim := WheelRim.new()
@@ -241,7 +241,7 @@ func _fling(f: Fighter) -> void:
 
 ## The disc seen from a little above: a squashed ellipse, blue with two yellow swirls turning with it, a thick
 ## steel rim and the short post under it.
-func _paint_wheel(ci: CanvasItem) -> void:
+func _paint_wheel(ci) -> void:
 	var c := Vector2(WHEEL_X, WHEEL_TOP + 2.0)
 	var rx := WHEEL_R
 	var ry := 9.0
@@ -321,14 +321,14 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 	return canvas
 
 
 ## A bright summer sky: deep blue overhead, paler at the horizon, the sun high on the left, fat cumulus and a few
 ## wisps.
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, SKY_TOP, SKY_MID, SKY_LOW, 90.0)
 	SuburbArt.glow(ci, Vector2(-330, -230), 200, Color(1.0, 0.98, 0.85, 0.55), 12)
 	ci.draw_circle(Vector2(-330, -230), 14, Color(1.0, 1.0, 0.94))
@@ -345,7 +345,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 
 
 ## Far off over the trees: rooftops of the village, a church spire and a water tower.
-func _draw_far_town(ci: CanvasItem) -> void:
+func _draw_far_town(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var x := -1300.0
@@ -373,7 +373,7 @@ func _draw_far_town(ci: CanvasItem) -> void:
 
 ## Closer: the rows of Dutch terraced houses from the photos, brick and cream, dark tiled roofs with dormers and
 ## solar panels, white window frames, a gable end with a tall roof.
-func _draw_terraces(ci: CanvasItem) -> void:
+func _draw_terraces(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	for row in 3:
@@ -426,7 +426,7 @@ func _draw_terraces(ci: CanvasItem) -> void:
 
 ## The street along the playground (the second photo): parked cars, the white curved lamp posts, the green
 ## wheelie bins, the long low hedge.
-func _draw_street(ci: CanvasItem) -> void:
+func _draw_street(ci) -> void:
 	ci.draw_rect(Rect2(-1000, 92, 2000, 12), Color("8a8a90"))   # the road
 	ci.draw_rect(Rect2(-1000, 91, 2000, 1), Color("b4b4ba"))
 	var paints := [Color("c83a34"), Color("d8d8dc"), Color("2a2a30"), Color("4a5a7a"), Color("9aa2ac"), Color("3a5a4a")]
@@ -458,7 +458,7 @@ func _draw_street(ci: CanvasItem) -> void:
 # --- The playground around the toys ------------------------------------------------
 
 ## The tall clipped hedges at the back of the playground.
-func _draw_hedges(ci: CanvasItem) -> void:
+func _draw_hedges(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	for seg: Vector3 in [Vector3(-560, -120, 74), Vector3(-80, 330, 80), Vector3(380, 580, 72)]:
@@ -472,7 +472,7 @@ func _draw_hedges(ci: CanvasItem) -> void:
 
 
 ## The tall poplar and the willow, the white lamp post (with the party balloons), and the bench's backrest.
-func _draw_park(ci: CanvasItem) -> void:
+func _draw_park(ci) -> void:
 	# The poplar behind the disc: a tall narrow crown.
 	var px := 120.0
 	SuburbArt.box(ci, Rect2(px - 4, -10, 8, GROUND_Y + 10), SuburbArt.BARK)
@@ -507,7 +507,7 @@ func _draw_park(ci: CanvasItem) -> void:
 
 
 ## Party balloons tied to the lamp post (blue, white and green, like in the photo), bobbing in the breeze.
-func _draw_balloons(ci: CanvasItem) -> void:
+func _draw_balloons(ci) -> void:
 	var knot := Vector2(LAMP_X + 1, -6)
 	var cols := [Color("4a9ae8"), Color("f4f4f4"), Color("3ab84a"), Color("4a9ae8"), Color("3ab84a")]
 	for i in cols.size():
@@ -525,7 +525,7 @@ func _draw_balloons(ci: CanvasItem) -> void:
 
 ## The start tower of the zipline (the blue posts in the photo): the tall post the cable hangs from, the deck
 ## with its rails and the step up to it.
-func _draw_tower(ci: CanvasItem) -> void:
+func _draw_tower(ci) -> void:
 	var post := Rect2(ZIP_TOP.x - 4, ZIP_TOP.y - 8, 8, GROUND_Y - ZIP_TOP.y + 8)
 	SuburbArt.box(ci, post, BLUE)
 	ci.draw_rect(Rect2(post.position.x + 1, post.position.y + 1, 2, post.size.y - 2), BLUE_LIT)
@@ -547,7 +547,7 @@ func _draw_tower(ci: CanvasItem) -> void:
 	ci.draw_line(Vector2(sign.position.x + 12, sign.position.y + 10), Vector2(sign.position.x + 12, sign.position.y + 14), INK, 1.0)
 
 
-func _draw_end_post(ci: CanvasItem) -> void:
+func _draw_end_post(ci) -> void:
 	var top := Vector2(END_POST_X, ZIP_BOTTOM.y - 6.0)
 	SuburbArt.box(ci, Rect2(top.x - 3, top.y, 6, GROUND_Y - top.y), GALV)
 	ci.draw_rect(Rect2(top.x - 2, top.y + 1, 1, GROUND_Y - top.y - 2), Color.WHITE)
@@ -557,7 +557,7 @@ func _draw_end_post(ci: CanvasItem) -> void:
 
 
 ## The swing set: light wooden A-frames at both ends and the blue top bar (the bar is a platform: _paint_swing_bar).
-func _draw_swing_frame(ci: CanvasItem) -> void:
+func _draw_swing_frame(ci) -> void:
 	for x in [SWING_BAR.position.x + 4, SWING_BAR.end.x - 4]:
 		for spread: float in [-20.0, 20.0]:
 			var a := Vector2(x, SWING_BAR.position.y + 2)
@@ -570,7 +570,7 @@ func _draw_swing_frame(ci: CanvasItem) -> void:
 
 ## The little climbing wall's galvanised frame (the wall panel itself is drawn in front: _draw_climbing_wall) and
 ## the nest swing hanging from it.
-func _draw_climbing_frame(ci: CanvasItem) -> void:
+func _draw_climbing_frame(ci) -> void:
 	for x in [WALL_BAR.position.x + 4, WALL_BAR.end.x - 4]:
 		SuburbArt.box(ci, Rect2(x - 3, WALL_BAR.position.y, 6, GROUND_Y - WALL_BAR.position.y), GALV)
 		ci.draw_rect(Rect2(x - 2, WALL_BAR.position.y + 1, 1, GROUND_Y - WALL_BAR.position.y - 2), Color.WHITE)
@@ -589,7 +589,7 @@ func _draw_climbing_frame(ci: CanvasItem) -> void:
 
 
 ## The blue shield-shaped wall panel with its colourful holds.
-func _draw_climbing_wall(ci: CanvasItem) -> void:
+func _draw_climbing_wall(ci) -> void:
 	var low := WALL_LOW + Vector2(12, 26)    # the panel's foot, a little off the ground
 	var high := WALL_HIGH + Vector2(10, -16)
 	var pts := PackedVector2Array([low + Vector2(-4, -8), high + Vector2(-4, 0), high + Vector2(24, -4),
@@ -610,7 +610,7 @@ func _draw_climbing_wall(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(at, Vector2(4, 6)), c[0])
 
 
-func _draw_bench(ci: CanvasItem) -> void:
+func _draw_bench(ci) -> void:
 	var r := BENCH
 	for x in [r.position.x + 4, r.end.x - 7]:
 		SuburbArt.box(ci, Rect2(x, r.end.y, 3, GROUND_Y - r.end.y), Color("3a3a40"))
@@ -626,7 +626,7 @@ func _draw_bench(ci: CanvasItem) -> void:
 
 ## The playground floor, left to right: brick paving at the tower, bark chips under the swings, grass around the
 ## disc, the paved path with the traffic-training line, more grass, and red rubber under the climbing wall.
-func _paint_ground(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ground(ci, r: Rect2) -> void:
 	var x0 := r.position.x
 	var top := r.position.y
 	SuburbArt.soil(ci, Rect2(x0, top + 6, r.size.x, r.size.y - 6), 7, Color("7a5a3e"))
@@ -680,14 +680,14 @@ func _paint_ground(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The anti-slip steel plate of the tower's deck and step, with its blue edge beam.
-func _paint_steel_deck(ci: CanvasItem, r: Rect2) -> void:
+func _paint_steel_deck(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, GALV)
 	for x in range(int(r.position.x) + 2, int(r.end.x) - 1, 4):
 		ci.draw_rect(Rect2(x, r.position.y + 1, 2, 1), GALV_DARK)
 	ci.draw_rect(Rect2(r.position.x, r.end.y - 2, r.size.x, 2), BLUE)
 
 
-func _paint_swing_bar(ci: CanvasItem, r: Rect2) -> void:
+func _paint_swing_bar(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, BLUE)
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), BLUE_LIT)
 	for p: Vector2 in SWING_PIVOTS:   # the swing hooks
@@ -695,7 +695,7 @@ func _paint_swing_bar(ci: CanvasItem, r: Rect2) -> void:
 			ci.draw_rect(Rect2(p.x + k - 1, r.end.y - 1, 2, 3), GALV_DARK)
 
 
-func _paint_wall_bar(ci: CanvasItem, r: Rect2) -> void:
+func _paint_wall_bar(ci, r: Rect2) -> void:
 	ci.draw_line(Vector2(r.position.x, r.position.y + 2.5), Vector2(r.end.x, r.position.y + 2.5), INK, 5.0)
 	ci.draw_line(Vector2(r.position.x, r.position.y + 2.5), Vector2(r.end.x, r.position.y + 2.5), GALV, 3.0)
 	ci.draw_line(Vector2(r.position.x + 1, r.position.y + 1.5), Vector2(r.end.x - 1, r.position.y + 1.5), Color.WHITE, 1.0)

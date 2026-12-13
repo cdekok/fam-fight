@@ -169,7 +169,7 @@ func _add_ground(top: Array, seed_value: int) -> void:
 	body.add_child(shape)
 	var art := Node2D.new()
 	art.z_index = -4
-	art.draw.connect(_paint_ground.bind(art, PackedVector2Array(top), pts, seed_value))
+	BakedArt.connect_painter(art, _paint_ground, [PackedVector2Array(top), pts, seed_value])
 	body.add_child(art)
 	add_child(body)
 
@@ -200,7 +200,7 @@ func _refill_piles(delta: float) -> void:
 		Vfx.sparks(self, at, SNOW, 3, 50.0, Vector2(0, -1))
 
 
-func _draw_piles(ci: CanvasItem) -> void:
+func _draw_piles(ci) -> void:
 	for p: Vector2 in PILES:
 		var mound := PackedVector2Array([p + Vector2(-16, 0), p + Vector2(-12, -5), p + Vector2(-5, -8),
 				p + Vector2(4, -7), p + Vector2(11, -4), p + Vector2(16, 0)])
@@ -227,13 +227,13 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 	return canvas
 
 
 ## A pale winter afternoon: high grey-blue overcast warming to peach at the horizon, the low sun behind thin cloud.
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, Color("8f9cb2"), Color("c4cad6"), Color("f0dcd0"), 90.0)
 	SuburbArt.glow(ci, Vector2(380, 20), 220, Color(1.0, 0.88, 0.74, 0.5), 12)
 	ci.draw_circle(Vector2(380, 20), 13, Color(1.0, 0.96, 0.88, 0.8))
@@ -248,7 +248,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 
 
 ## The flat snowy polder of the photos, all the way to a low horizon: rows of trees, farms and greenhouses far off.
-func _draw_far_polder(ci: CanvasItem) -> void:
+func _draw_far_polder(ci) -> void:
 	SuburbArt.gradient(ci, Rect2(-1600, 92, 3200, 140), [[0.0, Color("e0e4ea")], [1.0, Color("eff2f6")]])
 	ci.draw_rect(Rect2(-1600, 232, 3200, 500), Color("eff2f6"))
 	var rng := RandomNumberGenerator.new()
@@ -276,7 +276,7 @@ func _draw_far_polder(ci: CanvasItem) -> void:
 
 
 ## Closer: the farm sheds with snowy roofs on the right, a row of bare poplars, the greenhouse from the photo.
-func _draw_farms(ci: CanvasItem) -> void:
+func _draw_farms(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6
 	for i in 16:
@@ -301,7 +301,7 @@ func _draw_farms(ci: CanvasItem) -> void:
 
 
 ## The near edge of the meadow behind the gate: a barbed-wire fence along a frozen ditch and pollard willows.
-func _draw_near_field(ci: CanvasItem) -> void:
+func _draw_near_field(ci) -> void:
 	ci.draw_rect(Rect2(-1000, 96, 2000, 3), Color("b4c2d0"))   # a frozen ditch far behind
 	ci.draw_rect(Rect2(-1000, 99, 2000, 1), Color.WHITE)
 	var x := -900.0
@@ -321,7 +321,7 @@ func _draw_near_field(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(-1000, 102, 2000, 400), Color("f2f5f8"))
 
 
-func _bare_tree(ci: CanvasItem, base: Vector2, h: float, rng: RandomNumberGenerator, bark := BARK) -> void:
+func _bare_tree(ci, base: Vector2, h: float, rng: RandomNumberGenerator, bark := BARK) -> void:
 	ci.draw_line(base, base + Vector2(0, -h), bark, 3.0)
 	for k in 7:
 		var y := base.y - h * rng.randf_range(0.35, 0.95)
@@ -336,7 +336,7 @@ func _bare_tree(ci: CanvasItem, base: Vector2, h: float, rng: RandomNumberGenera
 # --- The house and the garden ----------------------------------------------------
 
 ## The neighbours' house behind on the left (in the first photo): brick, a tiled roof under snow, a smoking chimney.
-func _draw_neighbour(ci: CanvasItem) -> void:
+func _draw_neighbour(ci) -> void:
 	var r := Rect2(-600, 20, 190, 90)
 	ci.draw_rect(r, BRICK_DARK)
 	for y in range(int(r.position.y) + 4, int(r.end.y), 5):
@@ -358,7 +358,7 @@ func _draw_neighbour(ci: CanvasItem) -> void:
 
 
 ## The tall conifer hedge at the back of the garden, along the ditch (the second photo), with snow on top.
-func _draw_hedge(ci: CanvasItem) -> void:
+func _draw_hedge(ci) -> void:
 	var x0 := -236.0
 	var x1 := 40.0
 	var top := 54.0
@@ -386,7 +386,7 @@ func _draw_hedge(ci: CanvasItem) -> void:
 ## gable, wide white boards along the roof. On the right we see a strip of the long side: the snow-covered roof
 ## with the dormer on it, the drainpipe. Big lit windows with the blinds half down, a candle arch upstairs and
 ## a string of lights under the gutter.
-func _draw_house(ci: CanvasItem) -> void:
+func _draw_house(ci) -> void:
 	# The long side, in shade: brick, green boards, the snowy roof plane rising back to the ridge.
 	var side_top := EAVE - 4.0
 	ci.draw_rect(Rect2(HOUSE_R, BRICK_TOP, SIDE_R - HOUSE_R, GROUND_Y - BRICK_TOP), BRICK_DARK)
@@ -478,7 +478,7 @@ func _draw_house(ci: CanvasItem) -> void:
 	_string_lights(ci, PEAK + Vector2(0, 8), Vector2(HOUSE_R - 2, EAVE + 4), 7.0, 2, 2.0)
 
 
-func _icicles(ci: CanvasItem, x0: float, x1: float, y: float) -> void:
+func _icicles(ci, x0: float, x1: float, y: float) -> void:
 	var x := x0
 	var k := 0
 	while x < x1:
@@ -489,7 +489,7 @@ func _icicles(ci: CanvasItem, x0: float, x1: float, y: float) -> void:
 
 
 ## A sagging string of warm-white and coloured bulbs from `a` to `b`, `gap` px apart; they twinkle.
-func _string_lights(ci: CanvasItem, a: Vector2, b: Vector2, gap: float, offset: int, sag := 4.0) -> void:
+func _string_lights(ci, a: Vector2, b: Vector2, gap: float, offset: int, sag := 4.0) -> void:
 	var count := maxi(2, int(a.distance_to(b) / gap))
 	var pts := PackedVector2Array()
 	for i in count + 1:
@@ -506,7 +506,7 @@ func _string_lights(ci: CanvasItem, a: Vector2, b: Vector2, gap: float, offset: 
 
 ## The cherry tree (pink in spring in the photo), now bare with snow along its branches, a bird feeder hanging
 ## from it. Its lowest big branch is a platform (_paint_branch).
-func _draw_tree(ci: CanvasItem) -> void:
+func _draw_tree(ci) -> void:
 	var base := Vector2(TREE_X, GROUND_Y)
 	SuburbArt.poly(ci, PackedVector2Array([base + Vector2(-7, 0), base + Vector2(-4, -60), base + Vector2(4, -60),
 			base + Vector2(8, 0)]), BARK)
@@ -537,7 +537,7 @@ func _draw_tree(ci: CanvasItem) -> void:
 
 ## The garden in front: the mosaic garden ball on its stump, snow-covered shrubs, the bench, and the bank of the
 ## ditch with frozen reeds sticking up out of the ice.
-func _draw_garden(ci: CanvasItem) -> void:
+func _draw_garden(ci) -> void:
 	# The mosaic ball (from the first photo), glinting.
 	var ball := Vector2(-322, 98)
 	SuburbArt.box(ci, Rect2(ball.x - 6, ball.y + 4, 12, 8), Color("8a6a4a"))
@@ -566,7 +566,7 @@ func _draw_garden(ci: CanvasItem) -> void:
 
 
 ## The galvanised farm gate between the garden and the meadow (the second photo), with its wooden posts.
-func _draw_gate(ci: CanvasItem) -> void:
+func _draw_gate(ci) -> void:
 	for px in [GATE.position.x - 2, GATE.end.x + 2]:
 		SuburbArt.box(ci, Rect2(px - 4, GATE.position.y - 6, 8, GROUND_Y - GATE.position.y + 6), Color("8a7458"))
 		ci.draw_rect(Rect2(px - 4, GATE.position.y - 8, 8, 3), SNOW)
@@ -580,7 +580,7 @@ func _draw_gate(ci: CanvasItem) -> void:
 
 
 ## Snow drifting down over everything, a little sideways.
-func _draw_snowfall(ci: CanvasItem) -> void:
+func _draw_snowfall(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 91
 	var area := view_rect.grow(40)
@@ -597,7 +597,7 @@ func _draw_snowfall(ci: CanvasItem) -> void:
 # --- Platforms ----------------------------------------------------------------------
 
 ## Snowy ground along `top`: frozen earth below, a thick layer of snow following the surface.
-func _paint_ground(ci: CanvasItem, top: PackedVector2Array, body: PackedVector2Array, seed_value: int) -> void:
+func _paint_ground(ci, top: PackedVector2Array, body: PackedVector2Array, seed_value: int) -> void:
 	ci.draw_colored_polygon(body, Color("5e5048"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 40
@@ -630,7 +630,7 @@ func _paint_ground(ci: CanvasItem, top: PackedVector2Array, body: PackedVector2A
 
 
 ## The frozen ditch: pale ice criss-crossed with scratches and cracks, dark water and weeds under it.
-func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ice(ci, r: Rect2) -> void:
 	SuburbArt.gradient(ci, r, [[0.0, Color("5a7a8c")], [0.35, Color("34505e")], [1.0, Color("16242e")]])
 	var wrng := RandomNumberGenerator.new()
 	wrng.seed = 22
@@ -667,7 +667,7 @@ func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The red van on the drive, snow on its roof and bonnet (its roof is the platform).
-func _paint_van(ci: CanvasItem, r: Rect2) -> void:
+func _paint_van(ci, r: Rect2) -> void:
 	var body := Rect2(r.position.x, r.position.y + 2, r.size.x, r.size.y - 9)
 	SuburbArt.poly(ci, PackedVector2Array([body.position, Vector2(body.end.x - 18, body.position.y),
 			Vector2(body.end.x - 4, body.position.y + 14), Vector2(body.end.x, body.position.y + 16), body.end,
@@ -693,7 +693,7 @@ func _paint_van(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The wooden pergola over the drive: two beams on posts, a bare grape vine on it, snow along the top.
-func _paint_pergola(ci: CanvasItem, r: Rect2) -> void:
+func _paint_pergola(ci, r: Rect2) -> void:
 	for px in [r.position.x + 6, r.end.x - 14]:   # the posts, down to the drive
 		SuburbArt.box(ci, Rect2(px, r.end.y, 4, GROUND_Y - PERGOLA.end.y), WOOD)
 	SuburbArt.box(ci, r, WOOD.lightened(0.1))
@@ -710,7 +710,7 @@ func _paint_pergola(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The white sill under the upstairs window with a box of fir sprigs and a red bow.
-func _paint_flower_box(ci: CanvasItem, r: Rect2) -> void:
+func _paint_flower_box(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, WHITE_TRIM)
 	var box := Rect2(r.position.x + 6, r.position.y - 5, r.size.x - 12, 5)
 	SuburbArt.box(ci, box, Color("8a5a3a"))
@@ -723,7 +723,7 @@ func _paint_flower_box(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The dormer's flat white top, deep in snow.
-func _paint_dormer(ci: CanvasItem, r: Rect2) -> void:
+func _paint_dormer(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, WHITE_TRIM)
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 1, r.position.y + 1), Vector2(r.position.x + 3, r.position.y - 4),
 			Vector2(r.end.x - 4, r.position.y - 4), Vector2(r.end.x + 1, r.position.y + 1)]), SNOW)
@@ -731,14 +731,14 @@ func _paint_dormer(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The top of the gable: the white boards meet under a cap of snow.
-func _paint_ridge(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ridge(ci, r: Rect2) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(r.position.x, r.end.y), Vector2(r.position.x + 4, r.position.y),
 			Vector2(r.end.x - 4, r.position.y), Vector2(r.end.x, r.end.y)]), SNOW)
 	ci.draw_line(Vector2(r.position.x + 4, r.position.y), Vector2(r.end.x - 4, r.position.y), Color.WHITE, 1.0)
 
 
 ## The cherry tree's lowest big branch, reaching out over the garden.
-func _paint_branch(ci: CanvasItem, r: Rect2) -> void:
+func _paint_branch(ci, r: Rect2) -> void:
 	var a := Vector2(r.end.x + 2, r.end.y + 4)
 	var b := Vector2(r.position.x, r.position.y + 2)
 	ci.draw_line(a, b, SuburbArt.OUTLINE, 6.0)
@@ -750,7 +750,7 @@ func _paint_branch(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The gate's top bar: a galvanised tube with a line of snow on it.
-func _paint_gate_bar(ci: CanvasItem, r: Rect2) -> void:
+func _paint_gate_bar(ci, r: Rect2) -> void:
 	ci.draw_line(Vector2(r.position.x, r.position.y + 2), Vector2(r.end.x, r.position.y + 2), Color("6a7078"), 3.0)
 	ci.draw_line(Vector2(r.position.x, r.position.y + 1.5), Vector2(r.end.x, r.position.y + 1.5), Color("c4ccd4"), 1.5)
 	ci.draw_line(Vector2(r.position.x + 2, r.position.y), Vector2(r.end.x - 2, r.position.y), SNOW, 1.5)

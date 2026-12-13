@@ -67,6 +67,10 @@ var _snow_art: Node2D
 var _hats: ChristmasHats
 var _tree: Destructible
 var _star: StaticBody2D
+var _tree_art: Node2D
+var _moving_art: Array[Node2D] = []
+var _lights_step := -1
+var _tree_state := []
 var _tree_angle := 0.0                           # 0 upright, +- tipped over to the right / left
 var _tree_dir := 1.0
 var _tree_fall := -1.0                           # seconds into the fall; -1 when not falling
@@ -82,10 +86,15 @@ func build() -> void:
 	ambient = Color(0.93, 0.95, 1.0)
 	_build_backdrop()
 	add_art(_draw_bank_back, -8)
+	# The lights on these only change three times a second (and the tree when it's hit), so they're redrawn
+	# then and baked in between (see _process); what moves all the time (steam, flags) is drawn on its own.
 	_lights_art.append(add_art(_draw_clubhouse, -7))
 	_lights_art.append(add_art(_draw_stand, -7))
-	_lights_art.append(add_art(_draw_tree, -7))
+	_tree_art = add_art(_draw_tree, -7)
+	_lights_art.append(_tree_art)
 	_lights_art.append(add_art(_draw_poles, -6))
+	_moving_art.append(add_art(_draw_steam, -7))
+	_moving_art.append(add_art(_draw_flags, -6))
 	add_platform(LEFT_BANK, _paint_bank)
 	var ice := add_platform(ICE, _paint_ice)
 	ice.set_meta("traction", ICE_TRACTION)
@@ -133,8 +142,17 @@ func _process(delta: float) -> void:
 	_t += delta
 	_snow_art.queue_redraw()
 	_far_art.queue_redraw()
-	for art in _lights_art:   # twinkling lights, steam, waving flags
+	for art in _moving_art:   # steam, waving flags
 		art.queue_redraw()
+	var step := int(_t * 3.0)   # the lights chase in steps
+	var tree_state := [_tree_angle, _tree.hp, _tree.broken, _tree.flashing(), _tree.wobble()]
+	if step != _lights_step or tree_state[2] != _tree_state[2]:
+		for art in _lights_art:
+			art.queue_redraw()
+	elif tree_state != _tree_state:   # shaking, flashing, losing baubles, falling over
+		_tree_art.queue_redraw()
+	_lights_step = step
+	_tree_state = tree_state
 
 
 func _physics_process(delta: float) -> void:
@@ -230,7 +248,7 @@ func _refill_piles(delta: float) -> void:
 		Vfx.sparks(self, at, SNOW, 3, 50.0, Vector2(0, -1))
 
 
-func _draw_piles(ci: CanvasItem) -> void:
+func _draw_piles(ci) -> void:
 	for p: Vector2 in PILES:
 		var mound := PackedVector2Array([p + Vector2(-16, 0), p + Vector2(-12, -5), p + Vector2(-5, -8),
 				p + Vector2(4, -7), p + Vector2(11, -4), p + Vector2(16, 0)])
@@ -257,13 +275,13 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 	return canvas
 
 
 ## A flat, grey winter sky, a little brighter near the horizon.
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, Color("7d8aa0"), Color("b4bccb"), Color("ece2dc"), 90.0)
 	# The low winter sun, a pale disc behind the overcast.
 	SuburbArt.glow(ci, Vector2(470, -10), 200, Color(1.0, 0.93, 0.82, 0.55), 12)
@@ -286,7 +304,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 
 ## Venhuizen: brick houses with snowy roofs and the church spire on the left; the long greenhouses and the farm
 ## sheds on the right; flat snowy polder in between.
-func _draw_village(ci: CanvasItem) -> void:
+func _draw_village(ci) -> void:
 	# The flat snowy polder: lighter far off, with frozen ditches, rows of pollard willows and fence posts.
 	SuburbArt.gradient(ci, Rect2(-1600, 96, 3200, 140), [[0.0, Color("e2e6ec")], [1.0, Color("f0f3f6")]])
 	ci.draw_rect(Rect2(-1600, 236, 3200, 500), Color("f0f3f6"))
@@ -352,7 +370,7 @@ func _draw_village(ci: CanvasItem) -> void:
 
 
 ## The far end of the rink with little skaters gliding along it (from the photo), and the white flags.
-func _draw_far_rink(ci: CanvasItem) -> void:
+func _draw_far_rink(ci) -> void:
 	ci.draw_rect(Rect2(-1400, 100, 2800, 30), Color("cfdbe4"))
 	ci.draw_rect(Rect2(-1400, 98, 2800, 3), SNOW)
 	var rng := RandomNumberGenerator.new()
@@ -379,7 +397,7 @@ func _draw_far_rink(ci: CanvasItem) -> void:
 
 
 ## Rows of bare trees (birches and poplars) with snow on the branches.
-func _draw_far_trees(ci: CanvasItem) -> void:
+func _draw_far_trees(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8
 	for i in 22:
@@ -392,7 +410,7 @@ func _draw_far_trees(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(rng.randf_range(-1000, 1000), rng.randf_range(112, 160), rng.randf_range(8, 30), 1), Color("d4dde6"))
 
 
-func _bare_tree(ci: CanvasItem, base: Vector2, h: float, rng: RandomNumberGenerator) -> void:
+func _bare_tree(ci, base: Vector2, h: float, rng: RandomNumberGenerator) -> void:
 	var bark := Color("6a5e58")
 	ci.draw_line(base, base + Vector2(0, -h), bark, 3.0)
 	for k in 7:
@@ -408,7 +426,7 @@ func _bare_tree(ci: CanvasItem, base: Vector2, h: float, rng: RandomNumberGenera
 # --- Scenery in the playing field --------------------------------------------------
 
 ## Behind the fighters on the banks: benches with bags and sledges, the grey bin and the snowy edge of the field.
-func _draw_bank_back(ci: CanvasItem) -> void:
+func _draw_bank_back(ci) -> void:
 	for bank: Rect2 in [LEFT_BANK, RIGHT_BANK]:
 		SuburbArt.poly(ci, PackedVector2Array([Vector2(bank.position.x, bank.position.y), Vector2(bank.position.x, 92),
 				Vector2(bank.position.x + 30, 86), Vector2(bank.end.x - 30, 88), Vector2(bank.end.x, 96),
@@ -425,7 +443,7 @@ func _draw_bank_back(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(310, 93, 10, 5), Color("2f5fb8"))
 
 
-func _bench(ci: CanvasItem, r: Rect2) -> void:
+func _bench(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, Rect2(r.position.x, r.position.y, r.size.x, 3), WOOD_LIT)
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y - 1, r.size.x - 2, 1), SNOW)
 	SuburbArt.box(ci, Rect2(r.position.x + 3, r.position.y + 3, 3, r.size.y - 3), WOOD)
@@ -433,7 +451,7 @@ func _bench(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The ice club's clubhouse: dark wooden boards, a warm window, a wreath on the door, the club sign, lights.
-func _draw_clubhouse(ci: CanvasItem) -> void:
+func _draw_clubhouse(ci) -> void:
 	var r := CLUBHOUSE
 	SuburbArt.box(ci, r, WOOD)
 	var x := r.position.x + 4
@@ -469,7 +487,7 @@ func _draw_clubhouse(ci: CanvasItem) -> void:
 
 
 ## The koek-en-zopie stand: a wooden hut with a red-and-white canopy, steaming mugs, the price board, lights.
-func _draw_stand(ci: CanvasItem) -> void:
+func _draw_stand(ci) -> void:
 	var r := STAND
 	SuburbArt.box(ci, r, Color("8a5a3a"))
 	var hatch := Rect2(r.position.x + 8, r.position.y + 10, r.size.x - 16, 26)
@@ -486,9 +504,6 @@ func _draw_stand(ci: CanvasItem) -> void:
 	# A big pan of pea soup steaming.
 	var pan := Vector2(hatch.end.x - 26, hatch.end.y - 2)
 	SuburbArt.box(ci, Rect2(pan.x - 10, pan.y - 8, 20, 8), Color("9aa3ad"))
-	for k in 3:
-		var sway := sin(_t * 2.0 + k) * 2.0
-		ci.draw_line(pan + Vector2(-5 + k * 5, -10), pan + Vector2(-5 + k * 5 + sway, -20), Color(1, 1, 1, 0.5), 1.5)
 	# The counter with mugs of hot chocolate.
 	var counter := Rect2(r.position.x + 2, hatch.end.y, r.size.x - 4, 6)
 	SuburbArt.box(ci, counter, Color("c8935a"))
@@ -496,7 +511,6 @@ func _draw_stand(ci: CanvasItem) -> void:
 	for k in 4:
 		var mug := Vector2(counter.position.x + 14 + k * 12, counter.position.y)
 		SuburbArt.box(ci, Rect2(mug.x - 3, mug.y - 6, 6, 6), [Color("d83a34"), Color.WHITE, Color("3f8a3c"), Color.WHITE][k])
-		ci.draw_line(mug + Vector2(0, -8), mug + Vector2(sin(_t * 3.0 + k) * 1.5, -13), Color(1, 1, 1, 0.45), 1.0)
 	# The sign board on the front.
 	var board := Rect2(r.position.x + 14, counter.end.y + 3, r.size.x - 28, 14)
 	SuburbArt.box(ci, board, Color("2a3a2e"))
@@ -505,10 +519,24 @@ func _draw_stand(ci: CanvasItem) -> void:
 			5.0, 2)
 
 
+## The steam off the pea soup and the mugs on the stand (drawn over it, every frame).
+func _draw_steam(ci) -> void:
+	var r := STAND
+	var hatch := Rect2(r.position.x + 8, r.position.y + 10, r.size.x - 16, 26)
+	var pan := Vector2(hatch.end.x - 26, hatch.end.y - 2)
+	for k in 3:
+		var sway := sin(_t * 2.0 + k) * 2.0
+		ci.draw_line(pan + Vector2(-5 + k * 5, -10), pan + Vector2(-5 + k * 5 + sway, -20), Color(1, 1, 1, 0.5), 1.5)
+	var counter := Rect2(r.position.x + 2, hatch.end.y, r.size.x - 4, 6)
+	for k in 4:
+		var mug := Vector2(counter.position.x + 14 + k * 12, counter.position.y)
+		ci.draw_line(mug + Vector2(0, -8), mug + Vector2(sin(_t * 3.0 + k) * 1.5, -13), Color(1, 1, 1, 0.45), 1.0)
+
+
 ## The Christmas tree in the middle of the rink, frozen into the snow ridge: snowy layers and blinking lights.
 ## It shakes when it's hit and loses baubles as it takes a beating; smashed, it tips over about the corner of its
 ## bottom tier on the side it falls to, and its lights go out.
-func _draw_tree(ci: CanvasItem) -> void:
+func _draw_tree(ci) -> void:
 	var cx := STAR.get_center().x
 	var foot := RIDGE.position.y
 	var down := _tree.broken
@@ -564,13 +592,10 @@ func _draw_tree(ci: CanvasItem) -> void:
 
 
 ## The flagpoles carrying the banners, and the floodlight masts at the outer ends with fairy lights strung down.
-func _draw_poles(ci: CanvasItem) -> void:
+func _draw_poles(ci) -> void:
 	var foot := ICE.position.y
 	for x: float in [BANNER_L.end.x + 2, BANNER_R.position.x - 2]:   # (the outer ends tie to the floodlight masts)
 		SuburbArt.box(ci, Rect2(x - 1.5, BANNER_L.position.y - 40, 3, foot - BANNER_L.position.y + 40), POLE)
-		var wave := sin(_t * 3.0 + x) * 2.5
-		SuburbArt.poly(ci, PackedVector2Array([Vector2(x + 1.5, BANNER_L.position.y - 40), Vector2(x + 18, BANNER_L.position.y - 37 + wave),
-				Vector2(x + 17, BANNER_L.position.y - 26 + wave), Vector2(x + 1.5, BANNER_L.position.y - 28)]), Color("f4f6f8"))
 	for lamp: Rect2 in [LAMP_L, LAMP_R]:
 		var mx := lamp.get_center().x
 		SuburbArt.box(ci, Rect2(mx - 2, lamp.end.y, 4, foot - lamp.end.y), Color("5a5e66"))
@@ -584,8 +609,16 @@ func _draw_poles(ci: CanvasItem) -> void:
 	_string_lights(ci, Vector2(STAR.end.x, STAR.end.y + 6), Vector2(BANNER_R.position.x, BANNER_R.position.y + 2), 6.0, 3, 12.0)
 
 
+## The white flags waving on the flagpoles (drawn over them, every frame).
+func _draw_flags(ci) -> void:
+	for x: float in [BANNER_L.end.x + 2, BANNER_R.position.x - 2]:
+		var wave := sin(_t * 3.0 + x) * 2.5
+		SuburbArt.poly(ci, PackedVector2Array([Vector2(x + 1.5, BANNER_L.position.y - 40), Vector2(x + 18, BANNER_L.position.y - 37 + wave),
+				Vector2(x + 17, BANNER_L.position.y - 26 + wave), Vector2(x + 1.5, BANNER_L.position.y - 28)]), Color("f4f6f8"))
+
+
 ## A sagging string of coloured bulbs from `a` to `b`, `gap` px apart. They chase along in steps.
-func _string_lights(ci: CanvasItem, a: Vector2, b: Vector2, gap: float, offset: int, sag := 4.0) -> void:
+func _string_lights(ci, a: Vector2, b: Vector2, gap: float, offset: int, sag := 4.0) -> void:
 	var count := maxi(2, int(a.distance_to(b) / gap))
 	var pts := PackedVector2Array()
 	for i in count + 1:
@@ -602,7 +635,7 @@ func _string_lights(ci: CanvasItem, a: Vector2, b: Vector2, gap: float, offset: 
 
 
 ## Snow drifting down over everything, a little sideways.
-func _draw_snowfall(ci: CanvasItem) -> void:
+func _draw_snowfall(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var area := view_rect.grow(40)
@@ -619,7 +652,7 @@ func _draw_snowfall(ci: CanvasItem) -> void:
 # --- Platforms ----------------------------------------------------------------------
 
 ## A snowy bank: deep snow on top, frozen earth below.
-func _paint_bank(ci: CanvasItem, r: Rect2) -> void:
+func _paint_bank(ci, r: Rect2) -> void:
 	SuburbArt.soil(ci, r, int(r.position.x), Color("6a5e56"), true)
 	# Frost creeping down into the top of the frozen earth.
 	SuburbArt.gradient(ci, Rect2(r.position.x, r.position.y + 9, r.size.x, 14), [[0.0, Color(0.85, 0.9, 0.96, 0.6)],
@@ -637,7 +670,7 @@ func _paint_bank(ci: CanvasItem, r: Rect2) -> void:
 
 ## The rink: pale blue-grey ice criss-crossed with skate scratches, a few shiny patches, and a dark edge of
 ## frozen water below.
-func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ice(ci, r: Rect2) -> void:
 	# Deep, dark water under the ice, lit greenish-blue near the top, with the tree's lights glimmering in it.
 	SuburbArt.gradient(ci, r, [[0.0, Color("5a7a8c")], [0.35, Color("34505e")], [1.0, Color("16242e")]])
 	var cx := STAR.get_center().x - r.get_center().x
@@ -687,7 +720,7 @@ func _paint_ice(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The ploughed snow ridge: a lumpy white hump.
-func _paint_ridge(ci: CanvasItem, r: Rect2) -> void:
+func _paint_ridge(ci, r: Rect2) -> void:
 	var hump := PackedVector2Array([Vector2(r.position.x - 6, r.end.y), Vector2(r.position.x + 4, r.position.y + 3),
 			Vector2(r.position.x + 20, r.position.y), Vector2(r.end.x - 24, r.position.y + 1),
 			Vector2(r.end.x - 6, r.position.y + 3), Vector2(r.end.x + 6, r.end.y)])
@@ -696,7 +729,7 @@ func _paint_ridge(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The clubhouse's flat roof under a thick layer of snow with icicles hanging off the edge.
-func _paint_snow_roof(ci: CanvasItem, r: Rect2) -> void:
+func _paint_snow_roof(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, Rect2(r.position.x, r.position.y + 3, r.size.x, r.size.y - 3), Color("3a2a22"))
 	var cap := PackedVector2Array([Vector2(r.position.x - 2, r.position.y + 4), Vector2(r.position.x + 4, r.position.y - 2),
 			Vector2(r.end.x - 6, r.position.y - 2), Vector2(r.end.x + 2, r.position.y + 4)])
@@ -712,7 +745,7 @@ func _paint_snow_roof(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The koek-en-zopie stand's red-and-white striped canopy with snow on top.
-func _paint_canopy(ci: CanvasItem, r: Rect2) -> void:
+func _paint_canopy(ci, r: Rect2) -> void:
 	var x := r.position.x
 	var k := 0
 	while x < r.end.x:
@@ -727,7 +760,7 @@ func _paint_canopy(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## A cloth banner on a wire between two flagpoles; the wire on top is what you stand on.
-func _paint_banner(ci: CanvasItem, r: Rect2, text: String, col: Color) -> void:
+func _paint_banner(ci, r: Rect2, text: String, col: Color) -> void:
 	ci.draw_line(Vector2(r.position.x, r.position.y + 1), Vector2(r.end.x, r.position.y + 1), Color("3a3e44"), 1.0)
 	var cloth := Rect2(r.position.x + 8, r.position.y + 1, r.size.x - 16, 16)
 	SuburbArt.box(ci, cloth, col)
@@ -736,7 +769,7 @@ func _paint_banner(ci: CanvasItem, r: Rect2, text: String, col: Color) -> void:
 	ci.draw_rect(Rect2(cloth.position.x, cloth.position.y - 1, cloth.size.x, 1), SNOW)
 
 
-func _paint_lamp(ci: CanvasItem, r: Rect2) -> void:
+func _paint_lamp(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("5a5e66"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y - 1, r.size.x - 2, 1), SNOW)
 	for k in 3:
@@ -747,7 +780,7 @@ func _paint_lamp(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The gold star on the tree's tip (the little ledge under it is the platform).
-func _paint_star_top(ci: CanvasItem, r: Rect2) -> void:
+func _paint_star_top(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, Rect2(r.position.x + 4, r.position.y, r.size.x - 8, r.size.y), Color("2f6a3a"))
 	var c := Vector2(0, r.position.y - 9)
 	var pulse := 0.5 + 0.5 * sin(_t * 3.0)

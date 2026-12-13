@@ -72,7 +72,7 @@ func build() -> void:
 		add_platform(desk, _paint_desk, -3, true)
 	add_platform(TEACHER_DESK, _paint_teacher_desk, -3)
 	add_platform(CUPBOARD, _paint_cupboard, -4)
-	var nothing := func(_ci: CanvasItem, _r: Rect2) -> void: pass
+	var nothing := func(_ci, _r: Rect2) -> void: pass
 	for i in LAMPS.size():
 		_lamp_bodies.append(add_platform(LAMPS[i], nothing, -3, true))
 		_lamp_state.append(LampState.UP)
@@ -228,13 +228,13 @@ func _build_backdrop() -> void:
 	sky.z_index = -30
 	add_child(sky)
 	var canvas := Node2D.new()
-	canvas.draw.connect(func() -> void:
-		SuburbArt.sky(canvas, SKY_TOP.darkened(0.08), Color("6fb0ea"), SKY_LOW, 0.0)
-		SuburbArt.glow(canvas, Vector2(380, -330), 170, Color(1.0, 0.98, 0.85, 0.5), 10)
+	BakedArt.connect_painter(canvas, func(ci) -> void:
+		SuburbArt.sky(ci, SKY_TOP.darkened(0.08), Color("6fb0ea"), SKY_LOW, 0.0)
+		SuburbArt.glow(ci, Vector2(380, -330), 170, Color(1.0, 0.98, 0.85, 0.5), 10)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 44
 		for i in 16:
-			SuburbArt.cloud(canvas, Vector2(rng.randf_range(-800, 800), rng.randf_range(-330, -60)).floor(), rng.randf_range(1.0, 1.8),
+			SuburbArt.cloud(ci, Vector2(rng.randf_range(-800, 800), rng.randf_range(-330, -60)).floor(), rng.randf_range(1.0, 1.8),
 					Color("bcd6ec")))
 	sky.add_child(canvas)
 	# Venhuizen's rooftops and the church spire, far off over the school.
@@ -244,7 +244,7 @@ func _build_backdrop() -> void:
 	add_child(village)
 	var village_canvas := Node2D.new()
 	village_canvas.material = SuburbArt.haze_material(SKY_LOW, 0.45, 0.3, -40.0, 100.0, 0.4)
-	village_canvas.draw.connect(func() -> void:
+	BakedArt.connect_painter(village_canvas, func(ci) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 71
 		var x := -1000.0
@@ -252,40 +252,40 @@ func _build_backdrop() -> void:
 			var w := rng.randf_range(50, 80)
 			var top := 70.0 - rng.randf_range(0, 18)
 			var wall: Color = [Color("8a5a48"), Color("9a6a52"), Color("a8a49a")][rng.randi() % 3]
-			village_canvas.draw_rect(Rect2(x, top, w, 200), wall)
-			SuburbArt.poly(village_canvas, PackedVector2Array([Vector2(x - 2, top), Vector2(x + w / 2.0, top - w * 0.45),
+			ci.draw_rect(Rect2(x, top, w, 200), wall)
+			SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 2, top), Vector2(x + w / 2.0, top - w * 0.45),
 					Vector2(x + w + 2, top)]), Color("3a4258") if rng.randf() < 0.6 else Color("a8503a"))
-			SuburbArt.window(village_canvas, Rect2(roundf(x + 10), roundf(top + 10), 10, 12))
+			SuburbArt.window(ci, Rect2(roundf(x + 10), roundf(top + 10), 10, 12))
 			x += w + rng.randf_range(6, 30)
 		# The church tower with its spire.
-		SuburbArt.box(village_canvas, Rect2(-150, -10, 34, 140), Color("8a5a48"))
-		SuburbArt.poly(village_canvas, PackedVector2Array([Vector2(-154, -10), Vector2(-133, -110), Vector2(-112, -10)]), Color("4a5260"))
-		village_canvas.draw_circle(Vector2(-133, 15), 6, Color("e8e4d8"))
-		village_canvas.draw_line(Vector2(-133, -126), Vector2(-133, -110), SuburbArt.OUTLINE, 1.0)
-		village_canvas.draw_line(Vector2(-137, -121), Vector2(-129, -121), SuburbArt.OUTLINE, 1.0))
+		SuburbArt.box(ci, Rect2(-150, -10, 34, 140), Color("8a5a48"))
+		SuburbArt.poly(ci, PackedVector2Array([Vector2(-154, -10), Vector2(-133, -110), Vector2(-112, -10)]), Color("4a5260"))
+		ci.draw_circle(Vector2(-133, 15), 6, Color("e8e4d8"))
+		ci.draw_line(Vector2(-133, -126), Vector2(-133, -110), SuburbArt.OUTLINE, 1.0)
+		ci.draw_line(Vector2(-137, -121), Vector2(-129, -121), SuburbArt.OUTLINE, 1.0))
 	village.add_child(village_canvas)
 	var trees := Parallax2D.new()
 	trees.scroll_scale = Vector2(0.6, 0.6)
 	trees.z_index = -28
 	add_child(trees)
 	var tree_canvas := Node2D.new()
-	tree_canvas.draw.connect(func() -> void:
+	BakedArt.connect_painter(tree_canvas, func(ci) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 6
 		for i in 18:
 			var tx := -1000.0 + i * 115.0 + rng.randf_range(-30, 30)
 			var s := rng.randf_range(40, 60)
 			# A trunk that forks into the crown, so the trees don't float over the roof.
-			SuburbArt.box(tree_canvas, Rect2(tx - 4, -50, 8, 190), Color("5a4a3a"))
-			SuburbArt.beam(tree_canvas, Vector2(tx, -30), Vector2(tx - s * 0.4, -60), 3.0, Color("5a4a3a"))
-			SuburbArt.beam(tree_canvas, Vector2(tx, -40), Vector2(tx + s * 0.35, -70), 3.0, Color("5a4a3a"))
-			SuburbArt.canopy(tree_canvas, Vector2(tx, -58 - s * 0.2), s, Color("4f8a3c"), rng))
+			SuburbArt.box(ci, Rect2(tx - 4, -50, 8, 190), Color("5a4a3a"))
+			SuburbArt.beam(ci, Vector2(tx, -30), Vector2(tx - s * 0.4, -60), 3.0, Color("5a4a3a"))
+			SuburbArt.beam(ci, Vector2(tx, -40), Vector2(tx + s * 0.35, -70), 3.0, Color("5a4a3a"))
+			SuburbArt.canopy(ci, Vector2(tx, -58 - s * 0.2), s, Color("4f8a3c"), rng))
 	trees.add_child(tree_canvas)
 
 
 # --- The building -----------------------------------------------------------------
 
-func _draw_building(ci: CanvasItem) -> void:
+func _draw_building(ci) -> void:
 	var r := ROOM
 	_draw_rooftop(ci, r.position.y - 22)
 	# The flat roof with the navy fascia, like outside.
@@ -409,7 +409,7 @@ func _draw_building(ci: CanvasItem) -> void:
 
 
 ## What's on the flat roof: the gravel edge, a row of solar panels, the air handler, a skylight and vent pipes.
-func _draw_rooftop(ci: CanvasItem, roof_y: float) -> void:
+func _draw_rooftop(ci, roof_y: float) -> void:
 	# Solar panels tilted toward the sun, on frames.
 	for k in 7:
 		var px := -150.0 + k * 40.0
@@ -450,7 +450,7 @@ func _draw_rooftop(ci: CanvasItem, roof_y: float) -> void:
 
 
 ## Little blue chairs at the desks (behind them).
-func _draw_furniture_back(ci: CanvasItem) -> void:
+func _draw_furniture_back(ci) -> void:
 	for desk in DESKS:
 		for side in [-1.0, 1.0]:
 			var cx: float = desk.get_center().x + side * 20.0
@@ -469,7 +469,7 @@ func _draw_furniture_back(ci: CanvasItem) -> void:
 # --- Platforms ----------------------------------------------------------------------
 
 ## Grey-blue lino in the hall, warm wood-look floor in the classroom.
-func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
+func _paint_floor(ci, r: Rect2) -> void:
 	# A concrete slab with the crawl space under it, on the earth.
 	SuburbArt.soil(ci, Rect2(r.position.x, r.position.y + 22, r.size.x, r.size.y - 22), 23, Color("7a5e44"), false)
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 7, r.size.x, 9), Color("a8a49c"))
@@ -504,7 +504,7 @@ func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
 
 
-func _paint_hat_shelf(ci: CanvasItem, r: Rect2) -> void:
+func _paint_hat_shelf(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("c8a46a"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("e0c48a"))
 	# A hat and a bike helmet left on it.
@@ -513,7 +513,7 @@ func _paint_hat_shelf(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_arc(Vector2(r.position.x + 80, r.position.y), 5, PI, TAU, 8, Color("3fbf5f"), 3.0)
 
 
-func _paint_lockers(ci: CanvasItem, r: Rect2) -> void:
+func _paint_lockers(ci, r: Rect2) -> void:
 	var cols := [Color("3f7fe0"), Color("e8c23a"), Color("3fbf5f"), Color("e04040")]
 	var w := r.size.x / 4.0
 	for k in 4:
@@ -526,7 +526,7 @@ func _paint_lockers(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2), Color("d8dee4"))
 
 
-func _paint_desk(ci: CanvasItem, r: Rect2) -> void:
+func _paint_desk(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("e8dcc0"))
 	ci.draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), Color("8a929c"))
 	var legs := FLOOR.position.y - DESKS[0].end.y
@@ -539,7 +539,7 @@ func _paint_desk(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.end.x - 26, r.position.y - 4, 2, 4), Color("e8c23a"))
 
 
-func _paint_teacher_desk(ci: CanvasItem, r: Rect2) -> void:
+func _paint_teacher_desk(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("c8a46a"))
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 3), Color("e0c48a"))
 	SuburbArt.frame(ci, Rect2(r.position.x + 4, r.position.y + 6, 30, r.size.y - 9), Color("8a6a4a"))
@@ -554,7 +554,7 @@ func _paint_teacher_desk(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.position.x + 8, r.position.y - 3, 14, 1), Color("b8bcc0"))
 
 
-func _paint_cupboard(ci: CanvasItem, r: Rect2) -> void:
+func _paint_cupboard(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("e8dcc0"))
 	ci.draw_rect(Rect2(r.get_center().x, r.position.y + 2, 1, r.size.y - 4), Color("8a929c"))
 	for x in [r.get_center().x - 4, r.get_center().x + 3]:
@@ -568,7 +568,7 @@ func _paint_cupboard(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The TL lamps: long white housings with diffuser panels, hanging on two chains each.
-func _paint_lamps(ci: CanvasItem) -> void:
+func _paint_lamps(ci) -> void:
 	var ceiling := ROOM.position.y
 	for i in LAMPS.size():
 		var r := LAMPS[i]
@@ -601,7 +601,7 @@ func _lamp_lit(i: int) -> bool:
 
 
 ## Cool light pools under the lamps and a faint glow from the digibord.
-func _paint_glow(ci: CanvasItem) -> void:
+func _paint_glow(ci) -> void:
 	for i in LAMPS.size():
 		if not _lamp_lit(i):
 			continue

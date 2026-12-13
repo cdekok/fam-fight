@@ -33,6 +33,8 @@ var _worn := {}                 # fighter -> its hat (a Node2D under the fighter
 var _known := {}                # fighters already handed a hat this round (and hooked up)
 var _loose: Array[RigidBody2D] = []
 var _tips := {}                 # hat art node -> TipState
+var _band_mesh: ArrayMesh   # the fur band and the pompom, baked once (see _paint_hat)
+var _pompom_mesh: ArrayMesh
 
 
 ## The tip pendulum of one hat: its angle off rest (local, + = up and over), and how the hat moved last tick.
@@ -255,7 +257,7 @@ func _update_loose(delta: float) -> void:
 ## A Santa hat drawn facing +x, the middle of its fur band at (0, 0): a red cone that bends over at the top
 ## into a floppy tip (swung by its TipState) with a pompom, and a fluffy fur band round the bottom.
 ## Everything gets an ink outline first and the colours over it, so the parts join without seams.
-func _paint_hat(ci: CanvasItem) -> void:
+func _paint_hat(ci) -> void:
 	var st: TipState = _tips.get(ci)
 	var angle := st.angle if st else 0.0
 	var tip := KNEE + TIP_REST.rotated(angle)
@@ -291,7 +293,19 @@ func _paint_hat(ci: CanvasItem) -> void:
 	ci.draw_polyline(tube_r.slice(0, tube_r.size() - 2), RED_DARK, 1.0, true)
 	ci.draw_polyline(_bezier(Vector2(4.6, -1.6), Vector2(3.4, -6.6), Vector2(0.4, -9.2), 6), RED_LIGHT, 1.1, true)
 	ci.draw_polyline(tube_l.slice(1, 5), RED_LIGHT.lerp(RED, 0.4), 0.8, true)
-	# The fur band: a row of puffs, outlined, with a shade along the bottom.
+	# The fur band and the pompom: dozens of little circles, each its own draw call if drawn one by one, so
+	# they're baked into a mesh once (the same triangles) and drawn in one go. The pompom rides on the tip.
+	if _band_mesh == null:
+		_band_mesh = BakedArt.mesh_of(_paint_band)
+		_pompom_mesh = BakedArt.mesh_of(_paint_pompom)
+	ci.draw_mesh(_band_mesh, null)
+	ci.draw_set_transform(tip)
+	ci.draw_mesh(_pompom_mesh, null)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## The fur band: a row of puffs, outlined, with a shade along the bottom.
+func _paint_band(ci) -> void:
 	var puffs: Array[Vector2] = []
 	for i in 7:
 		var x := lerpf(-7.2, 7.2, i / 6.0)
@@ -302,14 +316,17 @@ func _paint_hat(ci: CanvasItem) -> void:
 		ci.draw_circle(p, 1.8, FUR_SHADE)
 	for p in puffs:
 		ci.draw_circle(p + Vector2(-0.2, -0.45), 1.45, FUR)
-	# The pompom: a fluffy ball of puffs.
+
+
+## The pompom: a fluffy ball of puffs, around (0, 0).
+func _paint_pompom(ci) -> void:
 	var fluff := [Vector2(0, 0), Vector2(1.2, -0.7), Vector2(-1.1, -0.8), Vector2(-0.9, 1.0), Vector2(1.1, 0.9)]
 	for o: Vector2 in fluff:
-		ci.draw_circle(tip + o, 2.0, INK)
+		ci.draw_circle(o, 2.0, INK)
 	for o: Vector2 in fluff:
-		ci.draw_circle(tip + o, 1.35, FUR_SHADE)
+		ci.draw_circle(o, 1.35, FUR_SHADE)
 	for o: Vector2 in fluff:
-		ci.draw_circle(tip + o * 0.8 + Vector2(-0.3, -0.4), 1.15, FUR)
+		ci.draw_circle(o * 0.8 + Vector2(-0.3, -0.4), 1.15, FUR)
 
 
 ## A quadratic Bézier from a through control point c to b, as `steps` + 1 points.

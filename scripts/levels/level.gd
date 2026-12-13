@@ -58,17 +58,12 @@ func add_platform(rect: Rect2, painter: Callable, z := -4, one_way := false) -> 
 	body.add_child(collision)
 	var art := Node2D.new()
 	art.z_index = z
-	art.draw.connect(func() -> void: painter.call(art, Rect2(-rect.size / 2.0, rect.size)))
+	BakedArt.connect_painter(art, painter, [Rect2(-rect.size / 2.0, rect.size)])
 	body.add_child(art)
 	add_child(body)
 	if one_way:
 		one_way_platforms.append(body)
 	return body
-
-
-## A wooden deck platform (the suburb's bridge, porches and planks).
-func add_deck(rect: Rect2, seed_value: int, cast_shadow := true) -> StaticBody2D:
-	return add_platform(rect, func(ci: CanvasItem, r: Rect2) -> void: SuburbArt.deck(ci, r, seed_value, cast_shadow))
 
 
 ## A smashable prop standing on the floor at `base` (the middle of its bottom edge).
@@ -103,7 +98,7 @@ func blast(at: Vector2, radius: float, amount: float, by: Node = null) -> void:
 func add_art(painter: Callable, z: int) -> Node2D:
 	var art := Node2D.new()
 	art.z_index = z
-	art.draw.connect(func() -> void: painter.call(art))
+	BakedArt.connect_painter(art, painter)
 	add_child(art)
 	return art
 

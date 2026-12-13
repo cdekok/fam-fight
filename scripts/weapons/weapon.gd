@@ -9,6 +9,8 @@ signal hit_landed(strength: float, at: Vector2, color: Color)
 
 const WEAPON_LAYER := 4
 const HOLD_POSE := Vector3(0.6, 1.4, 25.0)   # upper arm, forearm, drive gain
+const OUTLINE_INK := Color("1e1820")
+const GLINT_PART := 0.18   # the twinkle takes the first 18% of each glint cycle
 
 @export var weapon_name := "Weapon"
 @export var throw_damage := 8.0
@@ -44,6 +46,7 @@ var _glint: Node2D
 var _glint_t := 0.0
 var _glint_at := Vector2.ZERO
 var _shadow: Node2D
+var _shape_layers := {}   # z -> {canvas, shapes}: see _add_poly
 
 
 func _ready() -> void:
@@ -308,11 +311,13 @@ func _process(delta: float) -> void:
 	_glint.visible = lying
 	if not lying:
 		return
+	var was_twinkling := _glint_t < GLINT_PART
 	_glint_t += delta / 1.6
 	if _glint_t >= 1.0:
 		_glint_t = 0.0
 		_glint_at = tip * randf_range(0.3, 1.0) + Vector2(randf_range(-2, 2), 0)
-	_glint.queue_redraw()
+	if was_twinkling or _glint_t < GLINT_PART:   # between twinkles there's nothing to redraw
+		_glint.queue_redraw()
 
 
 ## A small contact shadow on the floor below while it isn't held, so a falling weapon shows where it'll land.
@@ -342,7 +347,7 @@ func _paint_shadow() -> void:
 
 
 func _paint_glint() -> void:
-	var k := _glint_t / 0.18   # the twinkle takes the first 18% of each cycle
+	var k := _glint_t / GLINT_PART
 	if k >= 1.0:
 		return
 	var s := sin(k * PI) * 5.0
@@ -361,22 +366,29 @@ func _add_shape(shape: Shape2D, at: Vector2) -> void:
 	add_child(collision)
 
 
-func _add_poly(points: PackedVector2Array, col: Color, z := 0, outlined := true) -> Polygon2D:
-	var poly := Polygon2D.new()
-	poly.polygon = points
-	poly.color = col
-	poly.z_index = z
-	add_child(poly)
-	if not outlined:
-		return poly
-	var outline := Line2D.new()
-	outline.points = points
-	outline.closed = true
-	outline.width = 1.0
-	outline.default_color = Color("1e1820")
-	outline.z_index = z
-	add_child(outline)
-	return poly
+## A flat shape with a 1 px ink outline. All of a weapon's shapes at one z are drawn together, baked into
+## one mesh (BakedArt): a Polygon2D and a Line2D per shape cost two draw calls each, dozens per weapon.
+func _add_poly(points: PackedVector2Array, col: Color, z := 0, outlined := true) -> void:
+	var layer: Dictionary = _shape_layers.get(z, {})
+	if layer.is_empty():
+		var canvas := Node2D.new()
+		canvas.z_index = z
+		add_child(canvas)
+		layer = {"canvas": canvas, "shapes": []}
+		_shape_layers[z] = layer
+		BakedArt.connect_painter(canvas, _paint_shapes, [layer.shapes])
+	layer.shapes.append([points, col, outlined])
+	(layer.canvas as Node2D).queue_redraw()
+
+
+func _paint_shapes(ci, shapes: Array) -> void:
+	for shape: Array in shapes:
+		var points: PackedVector2Array = shape[0]
+		ci.draw_colored_polygon(points, shape[1])
+		if shape[2]:
+			var closed := points.duplicate()
+			closed.append(points[0])
+			ci.draw_polyline(closed, OUTLINE_INK, 1.0)   # the same strip as a closed 1 px Line2D
 
 
 static func rect_points(from: Vector2, to: Vector2) -> PackedVector2Array:

@@ -186,7 +186,7 @@ func _ball_contacts() -> void:
 			_ball_vel.y = -BALL_BOUNCE
 
 
-func _paint_ball(ci: CanvasItem) -> void:
+func _paint_ball(ci) -> void:
 	if _ball == Ball.IDLE:
 		return
 	if _ball == Ball.WARN:
@@ -223,17 +223,17 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> v
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 
 
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, SKY_TOP.darkened(0.08), Color("6fb0ea"), SKY_LOW, 80.0)
 	SuburbArt.glow(ci, Vector2(-380, -300), 160, Color(1.0, 0.98, 0.85, 0.5), 10)   # the sun, off to the upper left
 	ci.draw_circle(Vector2(-380, -300), 16, Color("fffbe8"))
 
 
-func _draw_clouds(ci: CanvasItem) -> void:
+func _draw_clouds(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 33
 	for i in 8:   # a thin far bank low down, hazed into the sky
@@ -245,7 +245,7 @@ func _draw_clouds(ci: CanvasItem) -> void:
 
 
 ## Venhuizen behind the school: low brick houses with dark tiled roofs.
-func _draw_village(ci: CanvasItem) -> void:
+func _draw_village(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	var base := 120.0
@@ -281,7 +281,7 @@ func _draw_village(ci: CanvasItem) -> void:
 
 
 ## The tall trees around the playground (the photos are framed by them).
-func _draw_far_trees(ci: CanvasItem) -> void:
+func _draw_far_trees(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 16:
@@ -309,7 +309,7 @@ func _draw_far_trees(ci: CanvasItem) -> void:
 
 # --- The school -------------------------------------------------------------------
 
-func _draw_school(ci: CanvasItem) -> void:
+func _draw_school(ci) -> void:
 	# The low wing: brick, the navy band under the roof, and the long window strip.
 	var w := WING
 	_brick_wall(ci, Rect2(w.position.x, w.position.y + 12, w.size.x, w.size.y - 12))
@@ -365,7 +365,7 @@ func _draw_school(ci: CanvasItem) -> void:
 		SuburbArt.bush(ci, Vector2(w.position.x + 16 + k * 26, FLOOR.position.y), 30, Color("3f7a32"))
 
 
-func _brick_wall(ci: CanvasItem, r: Rect2) -> void:
+func _brick_wall(ci, r: Rect2) -> void:
 	ci.draw_rect(r, BRICK)
 	var y := r.position.y + 3
 	var row := 0
@@ -380,7 +380,7 @@ func _brick_wall(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
 
 
-func _cladding(ci: CanvasItem, r: Rect2) -> void:
+func _cladding(ci, r: Rect2) -> void:
 	ci.draw_rect(r, NAVY)
 	var y := r.position.y + 3
 	while y < r.end.y:
@@ -389,12 +389,12 @@ func _cladding(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
 
 
-func _downpipe(ci: CanvasItem, x: float, top: float) -> void:
+func _downpipe(ci, x: float, top: float) -> void:
 	SuburbArt.box(ci, Rect2(x - 2, top, 5, FLOOR.position.y - top), PIPE_BLUE)
 	ci.draw_rect(Rect2(x - 1, top + 1, 1, FLOOR.position.y - top - 2), PIPE_BLUE.lightened(0.3))
 
 
-func _puzzle_piece(ci: CanvasItem, at: Vector2, col: Color) -> void:
+func _puzzle_piece(ci, at: Vector2, col: Color) -> void:
 	ci.draw_rect(Rect2(at, Vector2(6, 6)), col)
 	ci.draw_circle(at + Vector2(3, -1), 1.6, col)
 	ci.draw_circle(at + Vector2(7, 3), 1.6, col)
@@ -403,7 +403,7 @@ func _puzzle_piece(ci: CanvasItem, at: Vector2, col: Color) -> void:
 # --- The playground ---------------------------------------------------------------
 
 ## Behind the play area: the arch's wall, the kiln tower's cone, the yellow-roofed playhouse.
-func _draw_playground_back(ci: CanvasItem) -> void:
+func _draw_playground_back(ci) -> void:
 	# The ruined wall: two stubby piers and the arch between them (its top is the ARCH platform).
 	for pier: Rect2 in [Rect2(ARCH.position.x, ARCH.end.y, 18, FLOOR.position.y - ARCH.end.y),
 			Rect2(ARCH.end.x - 18, ARCH.end.y, 18, FLOOR.position.y - ARCH.end.y)]:
@@ -434,7 +434,7 @@ func _draw_playground_back(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(ph.position.x + 6, ph.position.y + 10, 10, 22), Color("3a2a22"))
 
 
-func _ruin_bricks(ci: CanvasItem, r: Rect2, seed_value: int) -> void:
+func _ruin_bricks(ci, r: Rect2, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	ci.draw_rect(r, Color("8a7466"))
@@ -453,7 +453,7 @@ func _ruin_bricks(ci: CanvasItem, r: Rect2, seed_value: int) -> void:
 
 
 ## The climbing frame from the photo: dark round posts, the slide, the rope net and a fireman's pole.
-func _draw_climbing_frame(ci: CanvasItem) -> void:
+func _draw_climbing_frame(ci) -> void:
 	var base := FLOOR.position.y
 	var posts := [LOW_DECK.position.x + 2, LOW_DECK.end.x - 4, HIGH_DECK.position.x + 2, HIGH_DECK.end.x - 4,
 			NET_DECK.end.x - 4]
@@ -496,7 +496,7 @@ func _draw_climbing_frame(ci: CanvasItem) -> void:
 
 
 ## In front of the fighters: the red bike racks with bikes, and the big tree's leaves at the top-left.
-func _draw_front(ci: CanvasItem) -> void:
+func _draw_front(ci) -> void:
 	var base := FLOOR.position.y
 	for k in 4:
 		var bx := -232.0 + k * 20.0
@@ -505,7 +505,7 @@ func _draw_front(ci: CanvasItem) -> void:
 	SuburbArt.canopy(ci, Vector2(-520, -150), 70, Color("4f8a3c"), 3)
 
 
-func _bike(ci: CanvasItem, at: Vector2, frame_col: Color) -> void:
+func _bike(ci, at: Vector2, frame_col: Color) -> void:
 	var rear := at + Vector2(-7, -6)
 	var front := at + Vector2(7, -6)
 	ci.draw_arc(rear, 5.5, 0, TAU, 12, INK, 1.0)
@@ -522,7 +522,7 @@ func _bike(ci: CanvasItem, at: Vector2, frame_col: Color) -> void:
 # --- Platforms ----------------------------------------------------------------------
 
 ## Grey square schoolyard tiles on the left, sand on the right with a grassy edge, earth below.
-func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
+func _paint_floor(ci, r: Rect2) -> void:
 	SuburbArt.soil(ci, Rect2(r.position.x, r.position.y + 8, r.size.x, r.size.y - 8), 17, Color("7a5e44"))
 	# The tiles sit on a bed of sand under the schoolyard.
 	var bed_cut := SAND_X - r.get_center().x
@@ -553,18 +553,18 @@ func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
 
 
-func _paint_roof_edge(ci: CanvasItem, r: Rect2) -> void:
+func _paint_roof_edge(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("e8ecf0"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.end.y - 2, r.size.x - 2, 1), Color("9aa3ad"))
 
 
-func _paint_canopy(ci: CanvasItem, r: Rect2) -> void:
+func _paint_canopy(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, NAVY)
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), NAVY_LIT)
 	ci.draw_rect(Rect2(r.get_center().x - 3, r.end.y, 6, 2), Color("f4f1c8"))   # the lamp under it
 
 
-func _paint_bars(ci: CanvasItem, r: Rect2) -> void:
+func _paint_bars(ci, r: Rect2) -> void:
 	# Three blue bars at falling heights; the top one is the platform.
 	var down := FLOOR.position.y - BARS.get_center().y
 	for k in 3:
@@ -575,20 +575,20 @@ func _paint_bars(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.box(ci, Rect2(r.position.x + r.size.x / 2.0, 12, r.size.x / 2.0, 3), BAR_BLUE)
 
 
-func _paint_arch(ci: CanvasItem, r: Rect2) -> void:
+func _paint_arch(ci, r: Rect2) -> void:
 	_ruin_bricks(ci, r.grow_individual(0, 2, 0, 0), 7)
 	# A ragged, broken top edge.
 	for k in 6:
 		ci.draw_rect(Rect2(r.position.x + 4 + k * 13, r.position.y - 4 + (k % 2) * 2, 7, 3), BRICK.darkened(0.1))
 
 
-func _paint_deck(ci: CanvasItem, r: Rect2, col: Color) -> void:
+func _paint_deck(ci, r: Rect2, col: Color) -> void:
 	SuburbArt.box(ci, r, Color("4a4e56"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("7a7e86"))
 	ci.draw_rect(Rect2(r.position.x + 4, r.end.y, r.size.x - 8, 2), col.darkened(0.2))
 
 
-func _paint_kiln_ring(ci: CanvasItem, r: Rect2) -> void:
+func _paint_kiln_ring(ci, r: Rect2) -> void:
 	_ruin_bricks(ci, r, 11)
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 3), Color("9a8476"))
 	# Its rounded ends.
@@ -596,6 +596,6 @@ func _paint_kiln_ring(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_circle(Vector2(r.end.x, r.get_center().y + 4), 6, Color("8a7466"))
 
 
-func _paint_kiln_top(ci: CanvasItem, r: Rect2) -> void:
+func _paint_kiln_top(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("7a5a4a"))
 	ci.draw_rect(Rect2(r.position.x + 2, r.position.y - 3, r.size.x - 4, 3), Color("6a4a3e"))
