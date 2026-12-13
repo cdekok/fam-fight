@@ -25,10 +25,6 @@ const ROSTER := [
 
 ## The stages, in the order the select screen cycles through them. "random" picks one per match.
 const LEVELS := [
-	{"id": "suburb", "name": "Suburb Street", "blurb": "Bridge brawl over the street",
-	 "script": preload("res://scripts/levels/suburb_street.gd")},
-	{"id": "backyard", "name": "Backyard BBQ", "blurb": "Trampoline, pool and a hot grill",
-	 "script": preload("res://scripts/levels/backyard_bbq.gd")},
 	{"id": "mizo", "name": "Restaurant Mizo", "blurb": "Sushi belt and a flambé wok",
 	 "script": preload("res://scripts/levels/restaurant_mizo.gd")},
 	{"id": "padland", "name": "'t Padland", "blurb": "Schoolyard ruins and a recess football",
@@ -56,7 +52,7 @@ var level_id := "random"
 
 
 func _ready() -> void:
-	# Debug: `-- --level backyard` (after the scene args) forces a stage.
+	# Debug: `-- --level thuis` (after the scene args) forces a stage.
 	var args := OS.get_cmdline_user_args()
 	var at := args.find("--level")
 	if at >= 0 and at + 1 < args.size():

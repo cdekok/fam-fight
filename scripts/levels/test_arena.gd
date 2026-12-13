@@ -354,7 +354,7 @@ func _achievement_columns() -> int:
 
 ## The achievements earned this match, as cards under the winner (up to three rows, filled left to right),
 ## sliding in one after another.
-func _draw_match_achievements(ci: CanvasItem, t: float) -> void:
+func _draw_match_achievements(ci, t: float) -> void:
 	var list := Achievements.match_awards
 	var font := SuburbArt.heading_font()
 	var cols := _achievement_columns()

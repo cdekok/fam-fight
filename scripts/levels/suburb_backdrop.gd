@@ -27,13 +27,13 @@ func _ready() -> void:
 		var front := Node2D.new()
 		front.z_index = 22
 		front.modulate = Color(0.55, 0.62, 0.55)
-		front.draw.connect(_draw_foreground.bind(front))
+		BakedArt.connect_painter(front, _draw_foreground)
 		add_child(front)
 
 
 ## Bushes and fence tops right in front of the camera along the bottom edge, darker and moving faster than
 ## the stage, for depth.
-func _draw_foreground(ci: CanvasItem) -> void:
+func _draw_foreground(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 55
 	for j in 26:
@@ -53,7 +53,7 @@ func _process(delta: float) -> void:
 func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> Node2D:
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	if parallax:
 		var layer := Parallax2D.new()
 		layer.scroll_scale = Vector2(scroll, scroll)
@@ -66,12 +66,12 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> N
 	return canvas
 
 
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, Color("4ea6e4"), Color("86c8f0"), Color("cdeefa"), 60.0)
 	SuburbArt.glow(ci, Vector2(-560, -330), 220, Color(1.0, 0.98, 0.86, 0.5), 12)
 
 
-func _draw_clouds(ci: CanvasItem) -> void:
+func _draw_clouds(ci) -> void:
 	# Drawn twice, 400 px apart, so the slow drift can wrap around.
 	for repeat in [-800.0, -400.0, 0.0, 400.0]:
 		SuburbArt.cloud(ci, Vector2(repeat - 120, -120), 1.0)
@@ -80,7 +80,7 @@ func _draw_clouds(ci: CanvasItem) -> void:
 		SuburbArt.cloud(ci, Vector2(repeat + 330, -60), 0.6)
 
 
-func _draw_far(ci: CanvasItem) -> void:
+func _draw_far(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var haze := Color("cdeefa")
@@ -106,7 +106,7 @@ func _draw_far(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(-1000, HORIZON + 30, 2000, 600), Color("8cc47a").lerp(haze, 0.25))
 
 
-func _lamp(ci: CanvasItem, x: float, base: float) -> void:
+func _lamp(ci, x: float, base: float) -> void:
 	ci.draw_rect(Rect2(x - 6, base, 14, 2), Color(0, 0, 0, 0.15))
 	SuburbArt.box(ci, Rect2(x - 1, base - 46, 3, 46), Color("3d4450"))
 	ci.draw_rect(Rect2(x, base - 45, 1, 44), Color("5d6470"))
@@ -116,7 +116,7 @@ func _lamp(ci: CanvasItem, x: float, base: float) -> void:
 	ci.draw_rect(Rect2(x + 7, base - 46, 5, 2), Color("fff1b0"))
 
 
-func _mailbox(ci: CanvasItem, x: float, base: float, i: int) -> void:
+func _mailbox(ci, x: float, base: float, i: int) -> void:
 	SuburbArt.box(ci, Rect2(x, base - 12, 2, 12), SuburbArt.WOOD_DARK)
 	var col: Color = [Color("3a5a8a"), Color("c0392b"), Color("2f4a3a"), Color("3a3a40")][i % 4]
 	SuburbArt.box(ci, Rect2(x - 4, base - 18, 10, 7), col)
@@ -125,7 +125,7 @@ func _mailbox(ci: CanvasItem, x: float, base: float, i: int) -> void:
 		SuburbArt.box(ci, Rect2(x + 5, base - 22, 2, 6), Color("e04040"))   # the flag is up
 
 
-func _hydrant(ci: CanvasItem, x: float, base: float) -> void:
+func _hydrant(ci, x: float, base: float) -> void:
 	ci.draw_rect(Rect2(x - 5, base, 12, 2), Color(0, 0, 0, 0.15))
 	SuburbArt.box(ci, Rect2(x - 3, base - 10, 7, 10), Color("d8402e"))
 	SuburbArt.box(ci, Rect2(x - 4, base - 12, 9, 3), Color("d8402e"))
@@ -134,7 +134,7 @@ func _hydrant(ci: CanvasItem, x: float, base: float) -> void:
 	ci.draw_rect(Rect2(x - 2, base - 9, 1, 8), Color("ff7a5e"))
 
 
-func _draw_street(ci: CanvasItem) -> void:
+func _draw_street(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
 	var base := STREET_Y - 30.0   # where the houses stand

@@ -24,6 +24,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _points.is_empty() and not emitting:
+		return   # nothing to show (most of the time): don't redraw an empty trail every tick
 	for i in _ages.size():
 		_ages[i] += delta
 	while not _ages.is_empty() and _ages[0] > POINT_LIFE:

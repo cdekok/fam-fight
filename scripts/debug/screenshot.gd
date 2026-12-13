@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a scene and saves screenshots, to check the art without playing. Run (not headless) with:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- <scene> <out_prefix> [seconds] [mode]
-## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (suburb, backyard, mizo, padland, klas, ijsbaan, oma, speeltuin, thuis) for the stage. Saves <out_prefix>.png after `seconds`.
+## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (mizo, padland, klas, ijsbaan, oma, speeltuin, thuis) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
@@ -14,7 +14,7 @@ extends SceneTree
 ## mode "join" (select): P1 and P2 join, P2 moves right twice, P1 locks in (shot at 1.5 s or later).
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
-## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level suburb`.
+## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level thuis`.
 ## `zoom=<z>` changes the close-up's zoom (default 3; the ice rink's Christmas tree, prop=0, needs about 1.4).
 ## mode "sled" (`--level oma`): P1 is put next to the sled on the snow heap, climbs on and rides it down toward
 ## P2; saves a burst of frames through the ride.

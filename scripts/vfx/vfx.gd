@@ -663,7 +663,7 @@ static func draw_note(ci: CanvasItem, at: Vector2, heads: int, col: Color, size 
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-static func draw_star(ci: CanvasItem, at: Vector2, r: float, col: Color, outline := false) -> void:
+static func draw_star(ci, at: Vector2, r: float, col: Color, outline := false) -> void:
 	var pts := PackedVector2Array()
 	for i in 10:
 		pts.append(at + Vector2.from_angle(-PI / 2.0 + TAU * i / 10.0) * (r if i % 2 == 0 else r * 0.45))

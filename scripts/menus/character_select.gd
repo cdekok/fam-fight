@@ -738,31 +738,6 @@ class StagePanel extends Control:
 	## A tiny painted preview of each stage.
 	func _paint_thumb(id: String, r: Rect2) -> void:
 		match id:
-			"suburb":
-				SuburbArt.bands(self, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.6)), Color("63b7ea"), Color("cdeefa"), 5)
-				draw_rect(Rect2(r.position.x, r.position.y + r.size.y * 0.55, r.size.x, r.size.y * 0.45), Color("7cc36a"))
-				for i in 4:
-					var hx := r.position.x + 6 + i * 27
-					var base := r.position.y + 36
-					SuburbArt.house(self, hx, base, 18, 12, i, i, 0.5)
-				draw_rect(Rect2(r.position.x, r.position.y + 40, r.size.x, 12), Color("5d6068"))
-				for i in 6:
-					draw_rect(Rect2(r.position.x + 3 + i * 19, r.position.y + 45, 8, 1), Color("e8c84a"))
-				SuburbArt.deck(self, Rect2(r.position.x + 18, r.position.y + 47, r.size.x - 36, 6), 1)
-				SuburbArt.deck(self, Rect2(r.position.x + 40, r.position.y + 18, 32, 4), 2)
-			"backyard":
-				SuburbArt.bands(self, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45)), Color("2e2f6e"), Color("f59a55"), 5)
-				draw_circle(r.position + Vector2(r.size.x * 0.7, r.size.y * 0.36), 9, Color("fff4c8"))
-				draw_rect(Rect2(r.position.x, r.position.y + 32, r.size.x, r.size.y - 32), Color("a86a42"))
-				for i in 16:
-					draw_rect(Rect2(r.position.x + i * 8, r.position.y + 32, 1, r.size.y - 32), Color("8a5232"))
-				draw_rect(Rect2(r.position.x, r.position.y + 57, r.size.x * 0.42, 15), Color("5e9e44"))
-				draw_rect(Rect2(r.position.x + r.size.x * 0.58, r.position.y + 57, r.size.x * 0.42, 15), Color("c4b49a"))
-				draw_rect(Rect2(r.position.x + r.size.x * 0.42, r.position.y + 60, r.size.x * 0.16, 12), Color("38b6e0"))
-				draw_rect(Rect2(r.position.x + 70, r.position.y + 49, 12, 8), Color("c0392b"))
-				for i in 9:
-					var p := r.position + Vector2(6 + i * 13, 26 + sin(i * 0.9) * 3)
-					draw_circle(p, 1.5, Color.from_hsv(fmod(i * 0.17, 1.0), 0.5, 1.0))
 			"mizo":
 				draw_rect(r, Color("8fc4ec"))
 				# The orange tiled roof, the white facade on the left and the red dining room cut open on the right.

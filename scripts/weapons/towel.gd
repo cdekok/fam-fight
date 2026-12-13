@@ -34,6 +34,7 @@ const STRIPE_GAP := 6.5
 var _points: Array[Vector2] = []
 var _previous: Array[Vector2] = []
 var _art: Node2D
+var _ci   # what _paint draws on: the art node, or a BakedArt while the towel lies still
 var _last_anchor := Vector2.ZERO
 var _cracked := false
 var _crack_flash := 0.0
@@ -61,7 +62,7 @@ func _build() -> void:
 	capsule.height = SEGMENT * (POINTS - 1)
 	_add_shape(capsule, Vector2(0, capsule.height * 0.5))
 	_art = Node2D.new()
-	_art.draw.connect(_paint)
+	BakedArt.connect_painter(_art, _paint)   # baked while it lies still
 	add_child(_art)
 	_reset_rope()
 
@@ -165,10 +166,15 @@ func _physics_process(delta: float) -> void:
 		_simulate(delta, false)    # flying: flaps behind the roll
 	else:
 		# At rest: settle back into a straight roll along the body.
+		var moved := 0.0
 		for i in POINTS:
-			_points[i] = _points[i].lerp(_rest_point(i), 0.25)
+			var settled := _points[i].lerp(_rest_point(i), 0.25)
+			moved = maxf(moved, settled.distance_squared_to(_points[i]))
+			_points[i] = settled
 			_previous[i] = _points[i]
 		_last_anchor = _points[0]
+		if moved < 0.0001 and _crack_flash < -0.05:
+			return   # lying still: the drawing hasn't changed (it moves along with the towel)
 	_art.queue_redraw()
 
 
@@ -258,7 +264,8 @@ func _smooth(points: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-func _paint() -> void:
+func _paint(ci) -> void:
+	_ci = ci
 	var raw := PackedVector2Array()
 	for p in _points:
 		raw.append(to_local(p) if is_inside_tree() else p)
@@ -283,12 +290,12 @@ func _paint() -> void:
 		var side := (k - 1.5) / 1.5
 		var from := fringe_end + normals[n - 1] * side * TIP_WIDTH * 0.4
 		var to := from + tip_dir.rotated(side * 0.45) * 3.5
-		_art.draw_line(from, to, INK, 2.2)
+		_ci.draw_line(from, to, INK, 2.2)
 	for k in 4:
 		var side := (k - 1.5) / 1.5
 		var from := fringe_end + normals[n - 1] * side * TIP_WIDTH * 0.4
 		var to := from + tip_dir.rotated(side * 0.45) * 3.0
-		_art.draw_line(from, to, STRIPE, 1.0)
+		_ci.draw_line(from, to, STRIPE, 1.0)
 
 	# Ink outline, then the cloth body.
 	_stroke(pts, widths, 1.6, INK)
@@ -305,8 +312,8 @@ func _paint() -> void:
 	for i in n:
 		shade.append(pts[i] + normals[i] * widths[i] * 0.3)
 		shine.append(pts[i] - normals[i] * widths[i] * 0.22)
-	_art.draw_polyline(shade, Color(0, 0, 0, 0.18), 1.4)
-	_art.draw_polyline(shine, Color(1, 1, 1, 0.35), 0.8)
+	_ci.draw_polyline(shade, Color(0, 0, 0, 0.18), 1.4)
+	_ci.draw_polyline(shine, Color(1, 1, 1, 0.35), 0.8)
 	# The twist: short diagonal creases running across the roll.
 	at = 2.5
 	while at < total - 1.0:
@@ -314,7 +321,7 @@ func _paint() -> void:
 		var j := _index_at(dist, minf(at + 2.2, total))
 		var a := pts[i] - normals[i] * widths[i] * 0.45
 		var b := pts[j] + normals[j] * widths[j] * 0.45
-		_art.draw_line(a, b, Color(INK, 0.2), 0.6)
+		_ci.draw_line(a, b, Color(INK, 0.2), 0.6)
 		at += 3.2
 	# A pop of light at the tip when it cracks.
 	if _crack_flash > 0.0:
@@ -322,17 +329,17 @@ func _paint() -> void:
 		var c := pts[n - 1] + tip_dir * 2.0
 		for r in 6:
 			var d := Vector2.from_angle(TAU * r / 6.0 + 0.3)
-			_art.draw_line(c + d * 2.0, c + d * (4.0 + 5.0 * (1.0 - k)), Color(1, 1, 0.9, k), 1.2)
-		_art.draw_circle(c, 2.5 * k, Color(1, 1, 1, k))
+			_ci.draw_line(c + d * 2.0, c + d * (4.0 + 5.0 * (1.0 - k)), Color(1, 1, 0.9, k), 1.2)
+		_ci.draw_circle(c, 2.5 * k, Color(1, 1, 1, k))
 
 
 ## Draw the rope as round-jointed segments `extra` wider than its width.
 func _stroke(pts: PackedVector2Array, widths: PackedFloat32Array, extra: float, col: Color) -> void:
 	for i in pts.size():
 		var w := widths[i] + extra
-		_art.draw_circle(pts[i], w * 0.5, col)
+		_ci.draw_circle(pts[i], w * 0.5, col)
 		if i > 0:
-			_art.draw_line(pts[i - 1], pts[i], col, (widths[i - 1] + widths[i]) * 0.5 + extra)
+			_ci.draw_line(pts[i - 1], pts[i], col, (widths[i - 1] + widths[i]) * 0.5 + extra)
 
 
 ## A band of colour across the towel between two arc lengths.
@@ -341,7 +348,7 @@ func _band(pts: PackedVector2Array, dist: PackedFloat32Array, widths: PackedFloa
 	var a := _point_at(pts, dist, from)
 	var b := _point_at(pts, dist, to)
 	var i := _index_at(dist, (from + to) * 0.5)
-	_art.draw_line(a, b, col, widths[i])
+	_ci.draw_line(a, b, col, widths[i])
 
 
 func _index_at(dist: PackedFloat32Array, at: float) -> int:

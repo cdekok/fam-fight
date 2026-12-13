@@ -223,11 +223,11 @@ func _layer(scroll: float, z: int, painter: Callable, mat: Material = null) -> v
 	add_child(layer)
 	var canvas := Node2D.new()
 	canvas.material = mat
-	canvas.draw.connect(painter.bind(canvas))
+	BakedArt.connect_painter(canvas, painter)
 	layer.add_child(canvas)
 
 
-func _draw_sky(ci: CanvasItem) -> void:
+func _draw_sky(ci) -> void:
 	SuburbArt.sky(ci, SKY_TOP.darkened(0.1), Color("62a8e4"), SKY_LOW, 80.0)
 	SuburbArt.glow(ci, Vector2(-420, -160), 170, Color(1.0, 0.97, 0.85, 0.5), 10)
 	# High streaks of cirrus.
@@ -240,7 +240,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(p + Vector2(w * 0.2, 3), Vector2(w * 0.6, 1)), Color(1, 1, 1, 0.2))
 
 
-func _draw_clouds(ci: CanvasItem) -> void:
+func _draw_clouds(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
 	for i in 18:
@@ -249,7 +249,7 @@ func _draw_clouds(ci: CanvasItem) -> void:
 
 
 ## A Dutch village street behind: gabled brick houses, bare winter trees and a church spire.
-func _draw_village(ci: CanvasItem) -> void:
+func _draw_village(ci) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8
 	var base := 120.0
@@ -288,7 +288,7 @@ func _draw_village(ci: CanvasItem) -> void:
 
 
 ## The canal past the quay on the left, and the gap past the kitchen wall on the right.
-func _draw_canal(ci: CanvasItem) -> void:
+func _draw_canal(ci) -> void:
 	var water := Rect2(-1200, 150, 700, 400)
 	ci.draw_rect(water, Color("3a6a80"))
 	for k in 10:
@@ -307,7 +307,7 @@ func _draw_canal(ci: CanvasItem) -> void:
 
 # --- The house --------------------------------------------------------------------
 
-func _draw_building(ci: CanvasItem) -> void:
+func _draw_building(ci) -> void:
 	_draw_roof(ci)
 	_draw_facade(ci)
 	_draw_interior(ci)
@@ -328,7 +328,7 @@ func _draw_building(ci: CanvasItem) -> void:
 	SuburbArt.frame(ci, back, SuburbArt.OUTLINE)
 
 
-func _draw_roof(ci: CanvasItem) -> void:
+func _draw_roof(ci) -> void:
 	var l := FACADE.position.x - 14.0
 	var r := INSIDE.end.x + 18.0
 	var top := -196.0
@@ -361,7 +361,7 @@ func _draw_roof(ci: CanvasItem) -> void:
 	_awning(ci, Rect2(d.position.x + 8, d.position.y + 6, 40, 6))
 
 
-func _draw_facade(ci: CanvasItem) -> void:
+func _draw_facade(ci) -> void:
 	var f := FACADE
 	SuburbArt.box(ci, f, PLASTER)
 	ci.draw_rect(Rect2(f.position.x + 1, f.position.y + 1, 4, f.size.y - 2), PLASTER.darkened(0.08))
@@ -408,7 +408,7 @@ func _draw_facade(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2(-190, 67), 2, Color("b03a2a"))
 
 
-func _draw_interior(ci: CanvasItem) -> void:
+func _draw_interior(ci) -> void:
 	var r := INSIDE
 	ci.draw_rect(r, WALL_RED)
 	SuburbArt.bands(ci, Rect2(r.position.x, r.position.y + 14, r.size.x, 40), WALL_RED.darkened(0.3), WALL_RED, 4)
@@ -471,7 +471,7 @@ func _draw_interior(ci: CanvasItem) -> void:
 
 ## The Mizo logo: "Miz" in one long brush stroke, a pair of chopsticks for the "o" holding an ebi shrimp, and
 ## "Sushi Asian Fusion" underneath. `width` is the whole logo's width; points are traced from the 1120x374 original.
-func _draw_logo(ci: CanvasItem, center: Vector2, width: float, ink: Color, tag_col := Color(0, 0, 0, 0)) -> void:
+func _draw_logo(ci, center: Vector2, width: float, ink: Color, tag_col := Color(0, 0, 0, 0)) -> void:
 	var s := width / 1120.0
 	var o := Vector2(560, 187)
 	var pen := maxf(22.0 * s, 1.5)
@@ -505,7 +505,7 @@ func _draw_logo(ci: CanvasItem, center: Vector2, width: float, ink: Color, tag_c
 				PackedStringArray(["Sushi Asian Fusion"]), tag_col, 8)
 
 
-func _awning(ci: CanvasItem, r: Rect2) -> void:
+func _awning(ci, r: Rect2) -> void:
 	ci.draw_rect(r, NAVY)
 	var n := maxi(int(r.size.x / 8.0), 2)
 	var w := r.size.x / n
@@ -519,7 +519,7 @@ func _awning(ci: CanvasItem, r: Rect2) -> void:
 
 # --- Scenery around the play area ------------------------------------------------------
 
-func _draw_scenery(ci: CanvasItem) -> void:
+func _draw_scenery(ci) -> void:
 	# The street lamp (its head is a platform) with the blue road signs on its pole.
 	var pole_x := LAMP_X
 	SuburbArt.box(ci, Rect2(pole_x - 2, LAMP_HEAD.end.y, 5, FLOOR.position.y - LAMP_HEAD.end.y), Color("8a929c"))
@@ -546,7 +546,7 @@ func _draw_scenery(ci: CanvasItem) -> void:
 		SuburbArt.box(ci, Rect2(sx - 8, 90, 17, 4), Color("4a4448"))
 
 
-func _road_sign(ci: CanvasItem, plate: Rect2, text: String, dir: float) -> void:
+func _road_sign(ci, plate: Rect2, text: String, dir: float) -> void:
 	var tip := plate.end.x + 5 if dir > 0.0 else plate.position.x - 5
 	var back := plate.position.x if dir > 0.0 else plate.end.x
 	var front := plate.end.x if dir > 0.0 else plate.position.x
@@ -556,7 +556,7 @@ func _road_sign(ci: CanvasItem, plate: Rect2, text: String, dir: float) -> void:
 	SuburbArt.sign_text(ci, plate.grow(-1), PackedStringArray([text]), Color.WHITE, 6)
 
 
-func _chair(ci: CanvasItem, x: float, facing: float) -> void:
+func _chair(ci, x: float, facing: float) -> void:
 	var col := Color("5a5f66")
 	SuburbArt.box(ci, Rect2(x - 7, 92, 14, 4), col)
 	SuburbArt.box(ci, Rect2(x - facing * 6 - 2, 70, 5, 24), col)   # the backrest
@@ -567,7 +567,7 @@ func _chair(ci: CanvasItem, x: float, facing: float) -> void:
 # --- Platforms ----------------------------------------------------------------------
 
 ## Brick pavers outside (and the quay wall into the canal), dark carpet inside, a brick foundation under it all.
-func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
+func _paint_floor(ci, r: Rect2) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6
 	# The old brick foundation: each brick its own shade, darker and damper toward the bottom, with moss.
@@ -611,21 +611,21 @@ func _paint_floor(ci: CanvasItem, r: Rect2) -> void:
 	SuburbArt.frame(ci, r, SuburbArt.OUTLINE)
 
 
-func _paint_gutter(ci: CanvasItem, r: Rect2) -> void:
+func _paint_gutter(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("3a3f4a"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("7a828e"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.end.y - 2, r.size.x - 2, 1), Color("2a2e36"))
 
 
-func _paint_awning(ci: CanvasItem, r: Rect2) -> void:
+func _paint_awning(ci, r: Rect2) -> void:
 	_awning(ci, r)
 
 
-func _paint_top_sign(ci: CanvasItem, r: Rect2) -> void:
+func _paint_top_sign(ci, r: Rect2) -> void:
 	_road_sign(ci, Rect2(r.position.x + 2, r.position.y - 4, r.size.x - 4, 9), "Broekerhaven", 1.0)
 
 
-func _paint_lamp_head(ci: CanvasItem, r: Rect2) -> void:
+func _paint_lamp_head(ci, r: Rect2) -> void:
 	# A curved arm from the pole top out to the lantern.
 	SuburbArt.box(ci, Rect2(r.position.x, r.position.y, r.size.x, 4), Color("6a727c"))
 	SuburbArt.poly(ci, PackedVector2Array([Vector2(r.end.x - 12, r.end.y - 1), Vector2(r.end.x, r.end.y - 1),
@@ -634,7 +634,7 @@ func _paint_lamp_head(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The wrought-iron bracket over the door, with the black oval Mizo sign hanging under it.
-func _paint_bracket(ci: CanvasItem, r: Rect2) -> void:
+func _paint_bracket(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("2a2a30"))
 	ci.draw_line(Vector2(r.position.x + 2, r.end.y), Vector2(r.position.x + 14, r.end.y + 12), Color("2a2a30"), 1.5)
 	ci.draw_arc(Vector2(r.position.x + 10, r.end.y + 4), 4, 0, TAU, 10, Color("2a2a30"), 1.0)
@@ -650,7 +650,7 @@ func _paint_bracket(ci: CanvasItem, r: Rect2) -> void:
 	_draw_logo(ci, c + Vector2(1, 0), 34.0, Color.WHITE)
 
 
-func _paint_table(ci: CanvasItem, r: Rect2) -> void:
+func _paint_table(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, OAK)
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), OAK.lightened(0.25))
 	for x in [r.position.x + 6.0, r.end.x - 9.0]:
@@ -664,7 +664,7 @@ func _paint_table(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.get_center().x - 2, r.position.y - 3, 5, 3), Color("c0392b"))   # a tealight
 
 
-func _paint_beam(ci: CanvasItem, r: Rect2) -> void:
+func _paint_beam(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("4a3024"))
 	ci.draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1), Color("7a5038"))
 	# Hung from the ceiling on two iron straps.
@@ -673,7 +673,7 @@ func _paint_beam(ci: CanvasItem, r: Rect2) -> void:
 		SuburbArt.box(ci, Rect2(x, ceiling, 2, r.position.y - ceiling), Color("2a2a30"))
 
 
-func _paint_shelf(ci: CanvasItem, r: Rect2) -> void:
+func _paint_shelf(ci, r: Rect2) -> void:
 	# Bottles of soy sauce, sake and oil along the back, then the steel shelf.
 	var cols := [Color("3a1c10"), Color("e8e0c8"), Color("2f6a3a"), Color("c8a040"), Color("3a1c10"), Color("8a2a2a")]
 	for k in cols.size():
@@ -687,7 +687,7 @@ func _paint_shelf(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_line(Vector2(x, r.end.y), Vector2(x + 8, r.end.y + 8), Color("6a727c"), 1.0)
 
 
-func _paint_stove(ci: CanvasItem, r: Rect2) -> void:
+func _paint_stove(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("b4bcc4"))
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 4), Color("d8dee4"))
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 4, r.size.x, 1), Color("6a727c"))
@@ -699,7 +699,7 @@ func _paint_stove(ci: CanvasItem, r: Rect2) -> void:
 
 
 ## The sushi bar: an oak counter with the aqua-lit glass front from the photos; the belt is drawn on top by _paint_belt.
-func _paint_bar(ci: CanvasItem, r: Rect2) -> void:
+func _paint_bar(ci, r: Rect2) -> void:
 	SuburbArt.box(ci, r, Color("3a2a22"))
 	var glass := Rect2(r.position.x + 4, r.position.y + 12, r.size.x - 8, r.size.y - 16)
 	ci.draw_rect(glass, Color("1f8a8a"))
@@ -712,7 +712,7 @@ func _paint_bar(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 8, r.size.x, 3), OAK)
 
 
-func _paint_belt(ci: CanvasItem) -> void:
+func _paint_belt(ci) -> void:
 	var r := BAR
 	var belt := Rect2(r.position.x + 2, r.position.y, r.size.x - 4, 8)
 	ci.draw_rect(belt, Color("8a929c"))
@@ -760,7 +760,7 @@ func _paint_belt(ci: CanvasItem) -> void:
 # --- Animated props ------------------------------------------------------------------
 
 ## The chef behind the stove (white jacket, tall hat), tossing the wok when it's about to flare up.
-func _paint_chef(ci: CanvasItem) -> void:
+func _paint_chef(ci) -> void:
 	var x := WOK_X + 26.0
 	var toss := 0.0
 	if _wok == Wok.HEAT:
@@ -804,7 +804,7 @@ func _paint_chef(ci: CanvasItem) -> void:
 
 
 ## The flambé pillar, roaring from the wok up to the hood (in front of the fighters).
-func _paint_flambe(ci: CanvasItem) -> void:
+func _paint_flambe(ci) -> void:
 	if _wok == Wok.HEAT:
 		# A telegraph: heat shimmer and stray flames licking out of the wok.
 		var k := 1.0 - _wok_timer / HEAT_TIME
@@ -842,7 +842,7 @@ func _paint_flambe(ci: CanvasItem) -> void:
 
 
 ## Woven rattan ball lamps on long cords; the light pokes through the weave.
-func _paint_lamps(ci: CanvasItem) -> void:
+func _paint_lamps(ci) -> void:
 	for i in LAMP_ANCHORS.size():
 		var anchor: Vector2 = LAMP_ANCHORS[i]
 		var c := _lamp_pos(i)
@@ -860,7 +860,7 @@ func _paint_lamps(ci: CanvasItem) -> void:
 
 
 ## Additive light: the lamps' warm pools, the window glow and the wok's heat.
-func _paint_glow(ci: CanvasItem) -> void:
+func _paint_glow(ci) -> void:
 	for i in LAMP_ANCHORS.size():
 		var c := _lamp_pos(i)
 		var flicker := 0.9 + 0.1 * sin(_t * 5.0 + i * 2.0)

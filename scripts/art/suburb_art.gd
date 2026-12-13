@@ -54,21 +54,21 @@ static func haze_material(col: Color, far: float, near: float, y_far: float, y_n
 
 # --- Primitives -------------------------------------------------------------
 
-static func box(ci: CanvasItem, r: Rect2, fill: Color, outline := OUTLINE) -> void:
+static func box(ci, r: Rect2, fill: Color, outline := OUTLINE) -> void:
 	ci.draw_rect(r, fill)
 	if outline.a > 0.0:
 		frame(ci, r, outline)
 
 
 ## A 1 px border drawn on the pixels just inside the rect.
-static func frame(ci: CanvasItem, r: Rect2, col: Color) -> void:
+static func frame(ci, r: Rect2, col: Color) -> void:
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), col)
 	ci.draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), col)
 	ci.draw_rect(Rect2(r.position, Vector2(1, r.size.y)), col)
 	ci.draw_rect(Rect2(r.end.x - 1, r.position.y, 1, r.size.y), col)
 
 
-static func poly(ci: CanvasItem, points: PackedVector2Array, fill: Color, outline := OUTLINE) -> void:
+static func poly(ci, points: PackedVector2Array, fill: Color, outline := OUTLINE) -> void:
 	ci.draw_colored_polygon(points, fill)
 	if outline.a > 0.0:
 		var closed := points.duplicate()
@@ -77,7 +77,7 @@ static func poly(ci: CanvasItem, points: PackedVector2Array, fill: Color, outlin
 
 
 ## Horizontal colour bands, like a pixel-art gradient.
-static func bands(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, count: int) -> void:
+static func bands(ci, r: Rect2, top: Color, bottom: Color, count: int) -> void:
 	var h := r.size.y / count
 	for i in count:
 		var col := top.lerp(bottom, float(i) / maxf(1.0, count - 1))
@@ -85,7 +85,7 @@ static func bands(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, count: in
 
 
 ## Text centred in `r` (one line per entry in `lines`), at the biggest font size up to `max_size` that fits.
-static func sign_text(ci: CanvasItem, r: Rect2, lines: PackedStringArray, col: Color, max_size := 8) -> void:
+static func sign_text(ci, r: Rect2, lines: PackedStringArray, col: Color, max_size := 8) -> void:
 	var font := heading_font()
 	var size := max_size
 	while size > 4:
@@ -109,7 +109,7 @@ static func sign_text(ci: CanvasItem, r: Rect2, lines: PackedStringArray, col: C
 
 ## A puffy cumulus: a shaded underside, a white body and sunlit tops (light from the upper left).
 ## `shade` is the underside's colour (pick it from the sky), `lit` the colour of the sunny tops.
-static func cloud(ci: CanvasItem, at: Vector2, s: float, shade := Color("cfe0ee"), lit := Color("ffffff"),
+static func cloud(ci, at: Vector2, s: float, shade := Color("cfe0ee"), lit := Color("ffffff"),
 		body := Color("f4f8fb")) -> void:
 	var puffs := [Vector2(-16, 0), Vector2(-6, -6), Vector2(6, -8), Vector2(16, -2), Vector2(0, 0), Vector2(-24, 3),
 			Vector2(24, 3)]
@@ -135,7 +135,7 @@ static func cloud(ci: CanvasItem, at: Vector2, s: float, shade := Color("cfe0ee"
 
 
 ## A smooth vertical gradient over `r` through `stops`, an array of [t (0..1), Color] pairs.
-static func gradient(ci: CanvasItem, r: Rect2, stops: Array) -> void:
+static func gradient(ci, r: Rect2, stops: Array) -> void:
 	for i in stops.size() - 1:
 		var y0: float = r.position.y + r.size.y * float(stops[i][0])
 		var y1: float = r.position.y + r.size.y * float(stops[i + 1][0])
@@ -147,14 +147,14 @@ static func gradient(ci: CanvasItem, r: Rect2, stops: Array) -> void:
 
 ## A whole sky for a backdrop layer: `top` far overhead, fading through `mid` to `low` at the horizon
 ## (world y ≈ `horizon`), flat below. Drawn wide enough for any zoom.
-static func sky(ci: CanvasItem, top: Color, mid: Color, low: Color, horizon := 60.0) -> void:
+static func sky(ci, top: Color, mid: Color, low: Color, horizon := 60.0) -> void:
 	ci.draw_rect(Rect2(-1600, -1400, 3200, 900), top)
 	gradient(ci, Rect2(-1600, -500, 3200, horizon + 500), [[0.0, top], [0.55, mid], [1.0, low]])
 	ci.draw_rect(Rect2(-1600, horizon - 1, 3200, 1400), low)
 
 
 ## A soft round glow (a sun, a lamp, a window at night): `rings` circles fading out to `radius`.
-static func glow(ci: CanvasItem, at: Vector2, radius: float, col: Color, rings := 8) -> void:
+static func glow(ci, at: Vector2, radius: float, col: Color, rings := 8) -> void:
 	for i in rings:
 		var t := float(i) / rings
 		ci.draw_circle(at, radius * (1.0 - t), Color(col, col.a * (0.25 + t * t) / rings * 2.0))
@@ -163,7 +163,7 @@ static func glow(ci: CanvasItem, at: Vector2, radius: float, col: Color, rings :
 ## The ground cut away under a floor, like a slice of earth in a diorama: `top` is the surface material's
 ## colour band (grass, sand, tiles...) already drawn above `r`; this fills `r` with soil strata that get
 ## darker with depth, pebbles, roots and the odd buried thing.
-static func soil(ci: CanvasItem, r: Rect2, seed_value := 0, dirt := Color("7a5a3e"), roots := true) -> void:
+static func soil(ci, r: Rect2, seed_value := 0, dirt := Color("7a5a3e"), roots := true) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var deep := dirt.darkened(0.55)
@@ -204,7 +204,7 @@ static func soil(ci: CanvasItem, r: Rect2, seed_value := 0, dirt := Color("7a5a3
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 2), dirt.darkened(0.35))
 
 
-static func tree(ci: CanvasItem, x: float, base_y: float, size: float, leaf := LEAF, seed_value := 0) -> void:
+static func tree(ci, x: float, base_y: float, size: float, leaf := LEAF, seed_value := 0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var trunk_w := maxf(2.0, roundf(size * 0.22))
@@ -214,7 +214,7 @@ static func tree(ci: CanvasItem, x: float, base_y: float, size: float, leaf := L
 
 ## A leafy crown of overlapping blobs around `center`, with no trunk (for big trees drawn by hand).
 ## `rng` is a RandomNumberGenerator or an int seed.
-static func canopy(ci: CanvasItem, center: Vector2, size: float, leaf := LEAF, rng: Variant = 0) -> void:
+static func canopy(ci, center: Vector2, size: float, leaf := LEAF, rng: Variant = 0) -> void:
 	if rng is int:
 		var seeded := RandomNumberGenerator.new()
 		seeded.seed = rng
@@ -235,7 +235,7 @@ static func canopy(ci: CanvasItem, center: Vector2, size: float, leaf := LEAF, r
 			ci.draw_circle(Vector2(b.x - b.z * 0.35, b.y - b.z * 0.45), b.z * 0.32, leaf.lightened(0.22))
 
 
-static func bush(ci: CanvasItem, at: Vector2, w: float, leaf := LEAF) -> void:
+static func bush(ci, at: Vector2, w: float, leaf := LEAF) -> void:
 	var count := maxi(2, int(w / 7.0))
 	for i in count:
 		var p := at + Vector2(-w / 2.0 + (i + 0.5) * w / count, -3.0 - (i % 2) * 2.0)
@@ -246,7 +246,7 @@ static func bush(ci: CanvasItem, at: Vector2, w: float, leaf := LEAF) -> void:
 		ci.draw_circle(p + Vector2(-1, -2), w / count * 0.45, leaf.lightened(0.1))
 
 
-static func picket_fence(ci: CanvasItem, x0: float, x1: float, base_y: float, h := 10.0, col := TRIM) -> void:
+static func picket_fence(ci, x0: float, x1: float, base_y: float, h := 10.0, col := TRIM) -> void:
 	var shade := col.darkened(0.25)
 	ci.draw_rect(Rect2(x0, base_y - h * 0.75, x1 - x0, 2), shade)
 	ci.draw_rect(Rect2(x0, base_y - h * 0.3, x1 - x0, 2), shade)
@@ -258,7 +258,7 @@ static func picket_fence(ci: CanvasItem, x0: float, x1: float, base_y: float, h 
 		x += 5.0
 
 
-static func window(ci: CanvasItem, r: Rect2, trim := TRIM, shutters := Color(0, 0, 0, 0)) -> void:
+static func window(ci, r: Rect2, trim := TRIM, shutters := Color(0, 0, 0, 0)) -> void:
 	if shutters.a > 0.0:
 		box(ci, Rect2(r.position.x - 4, r.position.y, 4, r.size.y), shutters, shutters.darkened(0.5))
 		box(ci, Rect2(r.end.x, r.position.y, 4, r.size.y), shutters, shutters.darkened(0.5))
@@ -275,7 +275,7 @@ static func window(ci: CanvasItem, r: Rect2, trim := TRIM, shutters := Color(0, 
 
 ## A two-storey clapboard house standing on base_y, with x as its left edge.
 ## `palette` is an index into HOUSE_COLORS. `scale` shrinks the details for distant houses.
-static func house(ci: CanvasItem, x: float, base_y: float, w: float, h: float, palette: int, seed_value := 0,
+static func house(ci, x: float, base_y: float, w: float, h: float, palette: int, seed_value := 0,
 		s := 1.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -355,7 +355,7 @@ static func house(ci: CanvasItem, x: float, base_y: float, w: float, h: float, p
 
 ## A deck seen from the side: a lit plank surface on top and a fascia board below it.
 ## `cast_shadow`: shade what's right under it (off for decks hanging in open air, like the swing).
-static func deck(ci: CanvasItem, r: Rect2, seed_value := 0, cast_shadow := true) -> void:
+static func deck(ci, r: Rect2, seed_value := 0, cast_shadow := true) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var top_h := minf(4.0, r.size.y)
@@ -396,32 +396,15 @@ static func deck(ci: CanvasItem, r: Rect2, seed_value := 0, cast_shadow := true)
 		ci.draw_rect(Rect2(g.floor(), Vector2(rng.randi_range(3, 7), 1)), WOOD_DARK.darkened(0.1))
 
 
-## A vertical wooden post.
-static func post(ci: CanvasItem, x: float, y0: float, y1: float, w := 4.0, col := WOOD_DARK) -> void:
-	box(ci, Rect2(x - w / 2.0, y0, w, y1 - y0), col, OUTLINE)
-	ci.draw_rect(Rect2(x - w / 2.0 + 1, y0 + 1, 1, y1 - y0 - 2), col.lightened(0.18))
-
-
 ## A diagonal beam between two points.
-static func beam(ci: CanvasItem, a: Vector2, b: Vector2, w := 3.0, col := WOOD_DARK) -> void:
+static func beam(ci, a: Vector2, b: Vector2, w := 3.0, col := WOOD_DARK) -> void:
 	ci.draw_line(a, b, OUTLINE, w + 2.0)
 	ci.draw_line(a, b, col, w)
 
 
-## A simple porch railing: posts and two rails.
-static func railing(ci: CanvasItem, x0: float, x1: float, base_y: float, h := 14.0, col := TRIM) -> void:
-	var shade := col.darkened(0.2)
-	box(ci, Rect2(x0, base_y - h, x1 - x0, 3), col, OUTLINE)
-	var x := x0 + 3
-	while x < x1 - 2:
-		ci.draw_rect(Rect2(x, base_y - h + 3, 2, h - 3), shade)
-		ci.draw_rect(Rect2(x, base_y - h + 3, 1, h - 3), col)
-		x += 6.0
-
-
 ## A parked car seen from the side, nose to the right (mirror with `facing` = -1). `r` is its whole
 ## outline: the lower body fills the bottom 20 px and the cabin the top, inset from both ends.
-static func car(ci: CanvasItem, r: Rect2, paint: Color, facing := 1.0) -> void:
+static func car(ci, r: Rect2, paint: Color, facing := 1.0) -> void:
 	var body := Rect2(r.position.x, r.end.y - 22, r.size.x, 16)
 	var cabin_l := r.position.x + (14.0 if facing > 0.0 else 26.0)
 	var cabin_r := r.end.x - (26.0 if facing > 0.0 else 14.0)

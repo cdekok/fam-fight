@@ -10,7 +10,7 @@ extends SceneTree
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## `-- ult_snowball maul`: the snow tiger walks up and holds the bite: a maul, then the fling.
-## Props: `-- props --level suburb`: punches, a crash through a bin and the edge fence, and the round reset.
+## Props: `-- props --level thuis`: punches a crate to bits, launches P2 through the props, then the round reset.
 ## 't Padland: `-- school --level padland` (the recess football) and `-- school --level klas` (a falling TL lamp);
 ## both also smash an extinguisher / brick pile next to a fighter.
 ## IJsbaan Venhuizen: `-- ijs --level ijsbaan`: both walk off their roofs onto the ice and let go (they should glide on),
@@ -229,8 +229,8 @@ func _combat_scenario(scenario: String) -> void:
 		print(line)
 
 
-## Destructible props (run with `--level suburb`): P1 (Kai) walks up to the first prop (the bridge crate) and punches it to bits; at 5 s
-## P2 (Chris) is launched right through the trash bin (onto the car), and at 6.5 s through the edge fence; at 8 s the round resets the props.
+## Destructible props (run with `--level thuis`): P1 (Kai) walks up to the first prop (a crate) and punches it to bits; at 5 s
+## P2 (Chris) is launched right through the props beside them, and at 6.5 s launched again, low and flat; at 8 s the round resets the props.
 func _props_scenario() -> void:
 	_arena.spawn_weapons = false
 	var kai = _arena.fighters[0]
@@ -241,7 +241,7 @@ func _props_scenario() -> void:
 	_hold("p1_attack", _t > 1.0 and _t < 4.8 and reached and fmod(_t, 0.35) < 0.05)
 	if absf(_t - 5.0) < 0.009:
 		chris.take_hit(0.0, Vector2(720, -60), chris.torso, true, null, 0)   # (no class names here: the autoloads aren't up when this compiles)
-	if absf(_t - 6.5) < 0.009:   # from the car roof, at the edge fence
+	if absf(_t - 6.5) < 0.009:
 		chris.take_hit(0.0, Vector2(500, 0), chris.torso, true, null, 0)
 		chris.set_velocity(Vector2(1000, 250))   # a low, flat launch
 	if absf(_t - 8.0) < 0.009:
@@ -502,7 +502,7 @@ func _mizo_scenario() -> void:
 
 ## Every fighter wanders about at random (walking, jumping, double-jumping) and the log flags anyone hung up on
 ## the level: not standing on anything, yet hardly moving for 1.5 s, though it keeps trying to jump (a hang it can't get out of).
-## `-- stuck --level backyard` (any level; walker=<id> for the fighter). It should print "stuck: 0".
+## `-- stuck --level thuis` (any level; walker=<id> for the fighter). It should print "stuck: 0".
 var _wander := {}
 var _hang := {}
 var _stuck_count := 0
