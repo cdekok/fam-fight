@@ -6,7 +6,8 @@ extends Ultimate
 ## Counterplay: the aim line telegraphs the throw (jump or drop off it), platforms block it, and standing
 ## apart stops the chain. Afterwards she hops on one shoe for a moment, wide open.
 
-const WINDUP := 0.45
+const WINDUP := 1.4            # she aims this long (attack throws early)
+const MIN_AIM := 0.15          # attack can't throw before the aim line has been up this long
 const THROW_SPEED := 820.0
 const AIM_LENGTH := 420.0
 const AIM_UP := 0.55          # radians, holding up
@@ -64,7 +65,7 @@ func _active(_delta: float, move: float, vertical: float) -> bool:
 	_line.from = from
 	_line.to = _ray(from, from + dir * AIM_LENGTH)
 	_line.k = t / WINDUP
-	if t >= WINDUP:
+	if t >= WINDUP or (t >= MIN_AIM and Input.is_action_just_pressed(fighter._act("attack"))):
 		_throw()
 		return true
 	return false

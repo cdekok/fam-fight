@@ -12,7 +12,9 @@ extends Ultimate
 
 const DROP_TIME := 0.3          # the ball falls onto his foot
 const JUGGLE_TIME := 0.3        # one keepy-uppy, up to hip height
-const WINDUP := 0.45            # the leg swings back while the ball drops
+const WINDUP := 1.4             # he aims this long with the leg back (attack shoots early)
+const SWING := 0.45             # the leg swings back while the ball drops, then holds
+const MIN_AIM := 0.15           # attack can't shoot before the aim line has been up this long
 const STRIKE_TIME := 0.12       # the leg whips through
 const AIM_UP := 0.5             # radians, holding up
 const AIM_DOWN := -0.3          # holding down: a low drive that skims off the floor
@@ -82,14 +84,14 @@ func _active(_delta: float, move: float, vertical: float) -> bool:
 				_line.visible = true
 		Step.WINDUP:
 			# The ball drops a little while the leg swings back; the line shows the shot.
-			var k := clampf(t / WINDUP, 0.0, 1.0)
+			var k := clampf(t / SWING, 0.0, 1.0)
 			_ball.global_position = rest + Vector2(fighter.facing * 2.0, -_juggle_height() * (1.0 - 0.35 * k * k))
 			fighter._set_face("angry", 0.1)
 			fighter._drive(fighter.torso, fighter.facing * -0.22 * k, 20.0, 0.45)   # leaning back for power
 			_line.from = _ball.global_position
 			_line.to = _ray(_line.from, _line.from + _aim_dir() * AIM_LENGTH)
-			_line.k = k
-			if t >= WINDUP:
+			_line.k = t / WINDUP
+			if t >= WINDUP or (t >= MIN_AIM and Input.is_action_just_pressed(fighter._act("attack"))):
 				_next(Step.STRIKE)
 		Step.STRIKE:
 			fighter._drive(fighter.torso, fighter.facing * 0.15, 30.0, 0.6)
@@ -152,7 +154,7 @@ func pose_overrides() -> Dictionary:
 						"UpperArmR": [1.1, 26.0], "LowerArmR": [0.6, 26.0]}
 			Step.WINDUP:
 				# The kicking leg swung far back with the knee bent, the standing knee loaded, arms flung out.
-				var k: float = ease(clampf(t / WINDUP, 0.0, 1.0), 0.6)
+				var k: float = ease(clampf(t / SWING, 0.0, 1.0), 0.6)
 				return {"Upper" + kick: [lerpf(0.2, -1.35, k), 55.0], "Lower" + kick: [lerpf(-0.6, -2.2, k), 55.0],
 						"Upper" + other: [0.25, 30.0], "Lower" + other: [-0.45, 30.0],
 						"UpperArmL": [lerpf(0.9, 1.9, k), 30.0], "LowerArmL": [0.3, 30.0],
