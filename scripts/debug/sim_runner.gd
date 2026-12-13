@@ -10,6 +10,8 @@ extends SceneTree
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## `-- ult_johan [jump|block]`: Kai stands under the piano, jumps as it comes down, or guards.
+## `-- ult_johan near [run|guard]`: Philas is put next to the landed piano: he is blown up, walks out of the
+## blast, or faces it and guards.
 ## `-- ult_snowball maul`: the snow tiger walks up and holds the bite: a maul, then the fling.
 ## Props: `-- props --level thuis`: punches a crate to bits, launches P2 through the props, then the round reset.
 ## 't Padland: `-- school --level padland` (the recess football) and `-- school --level klas` (a falling TL lamp);
@@ -622,6 +624,22 @@ func _ult_scenario(caster: String) -> void:
 		var since: float = _t - _pressed.get("johan_drop_t", 999.0)
 		_hold("p2_jump", "jump" in args and since > 0.12 and since < 0.4)
 		_hold("p2_block", "block" in args and _pressed.has("johan_victim") and since < 1.0)
+		# `near [run|guard]`: Philas is put right next to the landed piano (inside the blast). He stays, walks
+		# away before it goes off, or turns to face it and guards.
+		var philas = _arena.fighters[3]
+		if "near" in args and since > 0.5 and _pressed.has("johan_piano") and not _pressed.has("johan_near"):
+			_pressed["johan_near"] = true
+			print("near: Philas put next to the piano at ", _pressed["johan_piano"])
+			var piano: Vector2 = _pressed.get("johan_piano", Vector2.ZERO)
+			var to: Vector2 = piano + Vector2(55.0, -26.0) - philas.torso.global_position
+			for part in philas.parts.values():
+				part.global_position += to
+			philas.set_velocity(Vector2.ZERO)
+		if ult._piano and is_instance_valid(ult._piano):
+			_pressed["johan_piano"] = ult._piano._ground
+		_hold("p4_right", "near" in args and "run" in args and since > 0.55 and since < 1.1)
+		_hold("p4_left", "near" in args and "guard" in args and since > 0.55 and since < 0.6)
+		_hold("p4_block", "near" in args and "guard" in args and since > 0.65 and since < 1.8)
 	if caster == "snowball" and "maul" in OS.get_cmdline_user_args():
 		# The tiger walks up to the next fighter and bites, holding the button: the maul, then the fling.
 		# Chris (the third pick) is put right in front of the tiger, then she holds the bite.
