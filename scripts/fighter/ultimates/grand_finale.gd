@@ -17,11 +17,12 @@ extends Ultimate
 ## that one. Afterwards he takes a bow, wide open.
 
 const CONJURE := 0.35           # the wand comes out and twirls
-const AIM_TIME := 0.95          # the circle can be steered; the shadow grows
+const AIM_TIME := 1.9           # the circle can be steered; the shadow grows (attack drops it early)
 const AIM_SPEED := 300.0        # px/s the circle moves with the stick
 const AIM_START := 110.0        # where the circle starts, in front of him
 const AIM_RANGE := 340.0        # how far from him it may go
-const LOCK_TIME := 0.35         # the circle stops following the stick for the end of the aim: the escape window
+const MIN_AIM := 0.2            # attack can't drop it before the circle has been up this long
+const LOCK_TIME := 0.45        # the circle stops following the stick for the end of the aim: the escape window
 const BOW := 0.9
 
 enum Step { CONJURE, AIM, DROP }
@@ -86,7 +87,9 @@ func _active(delta: float, move: float, _vertical: float) -> bool:
 			if randf() < 0.6:
 				var p := _wand.tip().lerp(_circle.global_position + Vector2(0, -8), randf())
 				Vfx.sparks(arena(), p, _sparkle_color(), 1, 30.0)
-			if t >= AIM_TIME:
+			# Attack drops it right away, wherever the circle is now (after a moment, so the circle is seen).
+			var early := t >= MIN_AIM and Input.is_action_just_pressed(fighter._act("attack"))
+			if t >= AIM_TIME or early:
 				_drop()
 				return true
 	return false
@@ -284,17 +287,17 @@ class Piano extends Node2D:
 	const FALL_SPEED := 260.0       # starting speed ...
 	const GRAVITY := 2400.0         # ... speeding up fast
 	const CRUSH_DAMAGE := 22.0
-	const CRUSH_KNOCKBACK := 1000.0
+	const CRUSH_KNOCKBACK := 420.0
 	const WAVE_RADIUS := 95.0
 	const WAVE_DAMAGE := 7.0
-	const WAVE_KNOCKBACK := 520.0
+	const WAVE_KNOCKBACK := 220.0
 	const PROP_DAMAGE := 60.0
 	const FUSE_TIME := 1.0          # after landing it shakes and glows this long, then explodes
 	const BLAST_RADIUS := 85.0       # small: a couple of steps away from the piano and you are clear
 	const BLAST_DAMAGE := 30.0
 	const BLAST_EDGE := 0.4         # damage and knockback at the edge of the blast, as a fraction
-	const BLAST_KNOCKBACK := 900.0
-	const BLAST_LIFT := 380.0
+	const BLAST_KNOCKBACK := 380.0
+	const BLAST_LIFT := 160.0
 	const BLAST_PROP_DAMAGE := 999.0   # every breakable in range is smashed
 	## A fighter whose middle is higher than this above the floor under them (or with no floor in reach) is in
 	## the air: the piano and the shockwave miss them. Standing is about 22-27, lying down less.
