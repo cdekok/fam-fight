@@ -9,6 +9,7 @@ extends SceneTree
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
+## `-- ult_johan [jump|block]`: Kai stands under the piano, jumps as it comes down, or guards.
 ## `-- ult_snowball maul`: the snow tiger walks up and holds the bite: a maul, then the fling.
 ## Props: `-- props --level thuis`: punches a crate to bits, launches P2 through the props, then the round reset.
 ## 't Padland: `-- school --level padland` (the recess football) and `-- school --level klas` (a falling TL lamp);
@@ -613,6 +614,14 @@ func _ult_scenario(caster: String) -> void:
 			for part in kai.parts.values():
 				part.global_position += to
 			kai.set_velocity(Vector2.ZERO)
+		# `jump`: Kai jumps as the piano comes down (it should miss him); `block`: he guards (half the launch).
+		var args := OS.get_cmdline_user_args()
+		var ult = _arena.fighters[0].ultimate
+		if ult._piano and is_instance_valid(ult._piano) and not _pressed.has("johan_drop_t"):
+			_pressed["johan_drop_t"] = _t
+		var since: float = _t - _pressed.get("johan_drop_t", 999.0)
+		_hold("p2_jump", "jump" in args and since > 0.12 and since < 0.4)
+		_hold("p2_block", "block" in args and _pressed.has("johan_victim") and since < 1.0)
 	if caster == "snowball" and "maul" in OS.get_cmdline_user_args():
 		# The tiger walks up to the next fighter and bites, holding the button: the maul, then the fling.
 		# Chris (the third pick) is put right in front of the tiger, then she holds the bite.
