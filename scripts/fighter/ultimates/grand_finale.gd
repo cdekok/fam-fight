@@ -6,15 +6,18 @@ extends Ultimate
 ## the sky onto the circle: "KLANG!" Anyone under it is flattened and sent flying with a terrible chord.
 ## Anyone near the landing is knocked off their feet by the shockwave. The piano then falls apart in a shower
 ## of keys and splinters.
-## Counterplay: the circle and the growing shadow show exactly where it lands, the piano is slow to arrive, and
-## Johan isn't invulnerable: a heavy hit while he is conjuring makes the wand fizzle ("poof"). Once the
-## piano is falling it can't be stopped, but a guard halves the launch. Afterwards he takes a bow, wide open.
+## Counterplay: the circle and the growing shadow show exactly where it lands, and the circle locks in place
+## (it flashes) for the last moment before the drop, so you can run or jump out. The piano and its shockwave only
+## hurt fighters on the ground: be in the air when it comes down and it misses you. Johan isn't invulnerable: a
+## heavy hit while he is conjuring makes the wand fizzle ("poof"). Once the piano is falling it can't be stopped,
+## but a guard (facing either way) halves the launch. Afterwards he takes a bow, wide open.
 
 const CONJURE := 0.35           # the wand comes out and twirls
 const AIM_TIME := 0.95          # the circle can be steered; the shadow grows
 const AIM_SPEED := 300.0        # px/s the circle moves with the stick
 const AIM_START := 110.0        # where the circle starts, in front of him
 const AIM_RANGE := 340.0        # how far from him it may go
+const LOCK_TIME := 0.35         # the circle stops following the stick for the end of the aim: the escape window
 const BOW := 0.9
 
 enum Step { CONJURE, AIM, DROP }
@@ -66,7 +69,11 @@ func _active(delta: float, move: float, _vertical: float) -> bool:
 				_place_circle(delta, 0.0)
 				Audio.play_at("sparkle", _circle.global_position, -4.0, 0.8)
 		Step.AIM:
-			_place_circle(delta, move)
+			if t < AIM_TIME - LOCK_TIME:
+				_place_circle(delta, move)
+			elif not _circle.locked:
+				_circle.locked = true
+				Audio.play_at("tick", _circle.global_position, -2.0, 1.4)
 			var k := clampf(t / AIM_TIME, 0.0, 1.0)
 			_circle.k = k
 			fighter.facing = 1 if _target_x >= torso_pos().x else -1
@@ -219,6 +226,7 @@ class Wand extends Node2D:
 class MagicCircle extends Node2D:
 	var color := Color("36d6c3")
 	var k := 0.0            # 0..1: how close the piano is (the shadow grows, the ring speeds up)
+	var locked := false     # it no longer moves: the ring flashes white
 	var _fade := -1.0
 	var _t := 0.0
 
@@ -245,7 +253,10 @@ class MagicCircle extends Node2D:
 		draw_circle(Vector2.ZERO, w * (0.25 + 0.85 * k), Color(0.1, 0.05, 0.15, 0.2 + 0.4 * k))
 		var spin := _t * (2.0 + 6.0 * k)
 		var pulse := 0.75 + 0.25 * sin(_t * 18.0)
-		draw_arc(Vector2.ZERO, w + 4.0, 0.0, TAU, 40, Color(color, 0.8 * pulse), 2.0)
+		var ring := color
+		if locked:   # locked in: a fast white flash
+			ring = color.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 40.0))
+		draw_arc(Vector2.ZERO, w + 4.0, 0.0, TAU, 40, Color(ring, 0.8 * pulse), 2.0 if not locked else 3.0)
 		draw_arc(Vector2.ZERO, w - 3.0, 0.0, TAU, 40, Color(color, 0.5 * pulse), 1.0)
 		for i in 8:   # runes around the ring
 			var a := spin + i * TAU / 8.0
@@ -275,6 +286,9 @@ class Piano extends Node2D:
 	const WAVE_KNOCKBACK := 520.0
 	const PROP_DAMAGE := 60.0
 	const SIT_TIME := 0.75
+	## A fighter whose middle is higher than this above the floor under them (or with no floor in reach) is in
+	## the air: the piano and the shockwave miss them. Standing is about 22-27, lying down less.
+	const AIR_CLEARANCE := 36.0
 	const BREAK_TIME := 0.5
 
 	var caster: Fighter = null
@@ -323,7 +337,7 @@ class Piano extends Node2D:
 		var x := global_position.x
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == caster or not f.alive or f.torso == null or f in _hit:
+			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f):
 				continue
 			for part: RigidBody2D in f.parts.values():
 				var p := part.global_position
@@ -341,7 +355,7 @@ class Piano extends Node2D:
 		var kb := Vector2(side * 0.75, -0.65).normalized() * CRUSH_KNOCKBACK
 		if by:
 			by.ignore_collisions_with(other, 0.5)
-		if other.take_hit(CRUSH_DAMAGE, kb, part, true, by, Fighter.Guard.HALF):
+		if other.take_hit(CRUSH_DAMAGE, _guarded(other, kb), part, true, by, Fighter.Guard.NONE):
 			return
 		other.daze(1.6)
 		var at := other.torso.global_position
@@ -379,7 +393,7 @@ class Piano extends Node2D:
 		var by := _by()
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == caster or not f.alive or f.torso == null or f in _hit:
+			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f):
 				continue
 			var d := f.torso.global_position - (at + Vector2(0, -12))
 			if d.length() > WAVE_RADIUS + HALF_WIDTH:
@@ -389,7 +403,7 @@ class Piano extends Node2D:
 			var kb := Vector2(signf(d.x) if absf(d.x) > 1.0 else 1.0, -0.8).normalized() * WAVE_KNOCKBACK * falloff
 			if by:
 				by.ignore_collisions_with(f, 0.4)
-			if not f.take_hit(WAVE_DAMAGE, kb, f.torso, true, by, Fighter.Guard.HALF):
+			if not f.take_hit(WAVE_DAMAGE, _guarded(f, kb), f.torso, true, by, Fighter.Guard.NONE):
 				f.daze(0.8)
 
 	func _smash_props(at: Vector2) -> void:
@@ -407,6 +421,15 @@ class Piano extends Node2D:
 
 	func _by() -> Fighter:
 		return caster if is_instance_valid(caster) else null
+
+	## It comes from above, so a raised guard halves the launch whichever way the fighter faces (the usual
+	## guard check wants them facing the hit).
+	static func _guarded(f: Fighter, kb: Vector2) -> Vector2:
+		return kb * Fighter.BLOCK_KNOCKBACK if f.blocking else kb
+
+	## Jumping clear: the piano comes down past them (or under them) and misses.
+	static func _airborne(f: Fighter) -> bool:
+		return f._ground_dist < 0.0 or f._ground_dist > AIR_CLEARANCE * f._s
 
 	func _draw() -> void:
 		# Drawn standing on its feet at the origin, side on: a grand piano, lid propped open, keys facing us.
