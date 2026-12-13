@@ -1317,6 +1317,78 @@ def janna_portrait():
 
 
 # =====================================================================================
+# Johan: short blond hair combed over, receding at the temples, blue eyes, a navy zip jacket worn open over a
+# grey tee, and his magic wand. Only his portrait is pixelled; in game he is drawn by the 3D puppet.
+# =====================================================================================
+
+JOHAN = {
+    "skin": ["#ffe4d0", "#f4c9ac", "#e2a888", "#c4886a", "#946050"],
+    "hair": ["#f6e4a8", "#dcbf72", "#c2a258", "#9e8244", "#76602e"],
+    "navy": ["#4a6090", "#2c4070", "#23345c", "#1a2848", "#121c34"],
+    "tee": ["#c8c8cc", "#a0a0a4", "#88888e", "#6e6e74"],
+}
+
+
+def johan_portrait():
+    c = Canvas(64, 58, JOHAN)
+    front_shadow = (0.6, 0.8)
+    # The jacket: navy, worn open over a grey tee, with a turn-down collar.
+    c.poly([(-25, 29), (-24, 15), (-16, 10), (-7, 8.5), (7, 8.5), (16, 10), (24, 15), (25, 29)], ("navy", 1))
+    c.poly([(-7, 8.5), (7, 8.5), (5, 29), (-5, 29)], ("tee", 1))
+    jacket = c.region(["navy", "tee"]) | {(x, y) for x in range(-25, 26) for y in range(29, 34)}
+    c.band(jacket, front_shadow, 4, +1)
+    c.band(jacket, (-0.6, -0.8), 1, -1)
+    for side in (-1, 1):                                      # the open zip edges
+        c.dots([(side * (6 - (y - 9) // 10), y) for y in range(10, 34)], ("navy", 3))
+        c.dots([(side * (7 - (y - 9) // 10), y) for y in range(12, 34, 3)], ("navy", 0))
+    c.rect(-5, 2, 5, 10, ("skin", 2))
+    c.ellipse(0, 9.2, 5.4, 2.0, ("tee", 2))                   # the tee's crew neck
+    c.ellipse(0, 8.6, 4.4, 1.6, ("skin", 3))
+    for side in (-1, 1):                                      # the collar points, turned down
+        c.poly([(side * 5, 7), (side * 12, 8.5), (side * 10, 13), (side * 6, 14)], ("navy", 0))
+        c.dots([(side * 9, 12), (side * 8, 13)], ("navy", 2))
+    # Ears, the head, then short hair combed over, pulled back at the temples.
+    for side in (-1, 1):
+        c.ellipse(side * 10.6, -3.5, 2.3, 3.2, ("skin", 2))
+        c.dots([(side * 10 - (1 if side > 0 else 0), y) for y in (-4, -3)], ("skin", 3))
+    c.ellipse(0, -6, 10.3, 11.6, ("skin", 1))
+    c.poly([(-9.8, -4), (9.8, -4), (9, 1), (6, 5.4), (2.2, 7), (-2.2, 7), (-6, 5.4), (-9, 1)], ("skin", 1))
+    head = {(x, y) for (x, y) in c.region(["skin"]) if y < 8 and abs(x) <= 9.8 or y < -2 and abs(x) <= 10.3}
+    c.band(head, front_shadow, 3, +1)
+    c.band(head, (-0.6, -0.8), 1, -1)
+    c.poly([(-10.8, -4), (-11, -10), (-8.5, -15.5), (-4, -18.6), (1, -19), (5, -18), (9, -15), (11, -10), (10.8, -4),
+            (9.8, -8), (8, -13), (5, -13.4), (2, -12.6), (-2, -13.2), (-6, -12.6), (-8, -13), (-9.8, -8)], ("hair", 1))
+    hair = c.region(["hair"])
+    c.band(hair, front_shadow, 2, +1)
+    c.band(hair, (-0.6, -0.8), 1, -1)
+    strands(c, [(-7, -15, 1, -17), (-2, -14, 6, -16), (3, -14, 8, -14)], 0)
+    strands(c, [(-8, -12, -4, -14), (6, -12, 9, -10)], 3)
+    c.dots([(-1, -12), (0, -12), (1, -12)], ("skin", 2))      # a forehead line
+    # Light brows, friendly blue eyes with smile lines, a straight nose, a warm half-smile.
+    for ex in (-5, 4):
+        c.dots([(ex - 1, -9), (ex, -10), (ex + 1, -10), (ex + 2, -9)], ("hair", 3))
+        c.dots([(ex - 1, -7), (ex, -7), (ex + 1, -7), (ex + 2, -7)], INK)
+        c.dots([(ex - 1, -6), (ex + 2, -6), (ex - 1, -5), (ex + 2, -5)], EYE_WHITE)
+        c.dots([(ex, -6), (ex + 1, -6), (ex, -5), (ex + 1, -5)], raw("#3f74b8"))
+        c.dots([(ex + 1, -5) if ex < 0 else (ex, -5)], PUPIL)
+        c.dots([(ex, -6) if ex < 0 else (ex + 1, -6)], raw("#ffffff"))
+        c.dots([(ex - 2, -4) if ex < 0 else (ex + 3, -4)], ("skin", 3))   # smile lines
+    c.dots([(0, -3), (0, -2), (1, -1)], ("skin", 2))
+    c.dots([(-1, 0), (0, 0), (1, 0)], ("skin", 3))
+    c.dots([(-3, 3), (-2, 4), (-1, 4), (0, 4), (1, 4), (2, 4), (3, 3)], raw("#b06058"))
+    c.dots([(-5, 2), (5, 2)], ("skin", 3))
+    c.dots([(-7, -1), (-6, -1), (6, -1), (7, -1)], raw("#f2a08e"))
+    # The magic wand poking up in the corner, its tip twinkling.
+    for k in range(10):
+        c.dots([(20 + k // 3, 26 - k)], raw("#2a2630"))
+    c.dots([(23, 17), (23, 16), (24, 16)], raw("#f4f2ee"))
+    c.dots([(24, 13), (24, 14), (23, 14), (25, 14), (24, 15)], raw("#fff2a0"))
+    c.outline(width=1)
+    c.dots([(21, 11), (27, 12), (20, 15)], raw("#ffffff"))
+    return c
+
+
+# =====================================================================================
 # Snowball: a small white kitten with a grey patch on her head, pink ears and odd eyes
 # (amber and blue). Her in-game body is pixelled too (see "Snowball's body" below).
 # =====================================================================================
@@ -1973,8 +2045,12 @@ def janna():
     return {"portrait": janna_portrait()}
 
 
+def johan():
+    return {"portrait": johan_portrait()}
+
+
 FIGHTERS = {"chris": chris, "kai": kai, "philas": philas, "snowball": snowball, "snowball_tiger": snowball_tiger,
-           "grandma": grandma, "jan": jan, "ivar": ivar, "janna": janna}
+           "grandma": grandma, "jan": jan, "ivar": ivar, "janna": janna, "johan": johan}
 
 if __name__ == "__main__":
     for fid in sys.argv[1:] or FIGHTERS:

@@ -6,8 +6,8 @@ const VIEW_SIZE := Vector2(640, 360)
 const MAX_PLAYERS := 4
 const MIN_PLAYERS := 2
 const START_DELAY := 1.2
-const CARD_SIZE := Vector2(72, 92)
-const CARD_GAP := 6.0
+const CARD_SIZE := Vector2(64, 92)
+const CARD_GAP := 5.0
 const SLOT_SIZE := Vector2(148, 92)
 const SLOT_GAP := 8.0
 const GOLD := Color("f2c94c")
@@ -122,9 +122,15 @@ func _build() -> void:
 		name_label.size = Vector2(CARD_SIZE.x, 14)
 		card.add_child(name_label)
 
-		var role := _label("COMING SOON" if entry.get("locked", false) else entry.role, 8,
-				Color("a8d8ff"), Color.BLACK, 2)
+		var role_text: String = "COMING SOON" if entry.get("locked", false) else entry.role
+		var role_size := 8
+		var role_font := get_theme_default_font()
+		while role_size > 6 and role_font.get_string_size(role_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				role_size).x > CARD_SIZE.x - 4:
+			role_size -= 1   # long roles shrink to fit the narrow card
+		var role := _label(role_text, role_size, Color("a8d8ff"), Color.BLACK, 2)
 		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		role.clip_text = true
 		role.position = Vector2(0, 77)
 		role.size = Vector2(CARD_SIZE.x, 12)
 		card.add_child(role)

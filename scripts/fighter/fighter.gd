@@ -1796,7 +1796,7 @@ func hush_voice(time: float) -> void:
 
 ## The towel-snapped fighter's "AAAH!", a beat after the crack, pitched to suit who got hit.
 func towel_yelp() -> void:
-	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "jan": 0.7, "ivar": 1.18, "janna": 1.25, "snowball": 1.55}.get(fighter_id(), 1.0)
+	var pitch: float = {"chris": 0.62, "kai": 1.12, "philas": 1.2, "grandma": 1.0, "jan": 0.7, "ivar": 1.18, "janna": 1.25, "johan": 0.75, "snowball": 1.55}.get(fighter_id(), 1.0)
 	get_tree().create_timer(0.07).timeout.connect(func() -> void:
 		if is_instance_valid(self) and alive:
 			Audio.play_at("towel_aah", face_point(), -1.0, pitch, 0.05))
@@ -2370,6 +2370,20 @@ func _paint_torso(ci: Node2D) -> void:
 			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.12)))          # ribbed hem
 			for x in [-4, -2, 0]:
 				ci.draw_rect(Rect2(x, 3, 1, 3), _c(top.darkened(0.25)))
+		"jacket":
+			# A short zip jacket open over a tee (`accent`): a turn-down collar, the zip edge, a slanted pocket
+			# and a ribbed waistband.
+			_fill(ci, shirt, top)
+			ci.draw_rect(Rect2(2, -8, 3, 11), _c(accent))                      # the tee
+			ci.draw_rect(Rect2(4, -8, 1, 11), _c(accent.darkened(0.12)))
+			ci.draw_rect(Rect2(1, -8, 1, 12), _c(top.darkened(0.35)))          # zip edge
+			ci.draw_line(Vector2(-3, -1), Vector2(-1, 2), _c(top.darkened(0.35)), 0.8)   # slanted pocket
+			ci.draw_rect(Rect2(-5, -6, 1, 9), _c(top.lightened(0.12)))         # light on the back
+			_fill(ci, PackedVector2Array([Vector2(-5, -10), Vector2(1, -10), Vector2(3, -7), Vector2(0, -7),
+					Vector2(-5, -8)]), top.lightened(0.06))                    # the collar
+			ci.draw_rect(Rect2(-5, 3, 10, 3), _c(top.darkened(0.2)))           # ribbed waistband
+			for x in [-4, -2, 0, 2]:
+				ci.draw_rect(Rect2(x, 3, 1, 3), _c(top.darkened(0.32)))
 		"jumper", "crewneck":
 			# A plain knit crew neck: a soft rounded body, ribbed collar and hem (`accent`).
 			_fill(ci, PackedVector2Array([Vector2(-5, -9), Vector2(5, -9), Vector2(6.5, -6), Vector2(6.5, 3),
@@ -2528,6 +2542,14 @@ func _paint_head(ci: Node2D) -> void:
 					Vector2(-6.4, -3.5), Vector2(-6.6, 1), Vector2(-4.5, 2.5), Vector2(-3, -1), Vector2(0, -2.5),
 					Vector2(3, -3.2)]), hair)
 			ci.draw_rect(Rect2(-2, -6, 4, 1), _c(hair.lightened(0.25)))
+			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.15)))   # eyebrow
+		"short":
+			# Short and combed over, the hairline pulled back at the temple and thin on the crown.
+			_fill(ci, PackedVector2Array([Vector2(4.5, -4.5), Vector2(4, -6.5), Vector2(1, -7.2), Vector2(-3, -6.8),
+					Vector2(-6.4, -3.5), Vector2(-6.6, 1), Vector2(-4.5, 2.5), Vector2(-3, -1), Vector2(-0.5, -3),
+					Vector2(2, -4)]), hair)
+			ci.draw_rect(Rect2(-1, -6.5, 4, 1), _c(hair.lightened(0.25)))
+			ci.draw_rect(Rect2(-4.5, -6, 2, 1), _c(skin.lightened(0.1)))   # the thin crown
 			ci.draw_rect(Rect2(2, -4, 3, 1), _c(hair.darkened(0.15)))   # eyebrow
 		"ponytail":
 			# Swept back from a side-parted fringe, tied up high at the back with a red scrunchie.

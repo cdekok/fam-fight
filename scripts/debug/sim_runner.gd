@@ -7,7 +7,7 @@ extends SceneTree
 ## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
-## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna): P1 fires their special
+## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## `-- ult_snowball maul`: the snow tiger walks up and holds the bite: a maul, then the fling.
 ## Props: `-- props --level thuis`: punches a crate to bits, launches P2 through the props, then the round reset.
@@ -29,7 +29,7 @@ var _pressed := {}
 var _min_y := 1000.0
 
 
-const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar", "janna"]
+const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar", "janna", "johan"]
 
 
 func _initialize() -> void:
@@ -603,6 +603,16 @@ func _ult_scenario(caster: String) -> void:
 		_hold("p1_right", _t > 2.2 and _t < 2.4)
 	if caster == "kai":
 		_hold("p1_right", _t > 2.3 and _t < 4.0)
+	if caster == "johan":   # steer the magic circle right a little, then Kai walks right under it
+		_hold("p1_right", _t > 2.4 and _t < 2.7)
+		var circle = _arena.fighters[0].ultimate._circle
+		if circle and circle.k > 0.6 and _t > 2.75 and not _pressed.get("johan_victim", false):
+			_pressed["johan_victim"] = true
+			var kai = _arena.fighters[1]
+			var to: Vector2 = circle.global_position + Vector2(0, -20) - kai.torso.global_position
+			for part in kai.parts.values():
+				part.global_position += to
+			kai.set_velocity(Vector2.ZERO)
 	if caster == "snowball" and "maul" in OS.get_cmdline_user_args():
 		# The tiger walks up to the next fighter and bites, holding the button: the maul, then the fling.
 		# Chris (the third pick) is put right in front of the tiger, then she holds the bite.
