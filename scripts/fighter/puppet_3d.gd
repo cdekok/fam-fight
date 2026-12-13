@@ -393,6 +393,22 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(3.9, 1.4, 0), Vector3(1.7, 6.6, 2.2), _mat(st.top_accent))   # the tee
 			for z in [-2.4, 2.4]:   # the open zip
 				_ball(node, Vector3(4.0, 1.2, z), Vector3(1.6, 6.8, 0.5), _mat(st.top_color.darkened(0.08)))
+		"jacket":
+			# A short zip jacket worn open over a tee (`top_accent`): a turn-down collar, the open zip edges,
+			# slanted side pockets and a ribbed waistband.
+			var tee := _mat(st.top_accent)
+			_ball(node, Vector3(3.9, 1.6, 0), Vector3(1.75, 6.8, 2.3), tee)                  # the tee
+			_add(node, _mesh("torus", 1.6, 2.6), tee, Vector3(0.6, 8.3, 0))                  # its crew neck
+			var edge := _mat(st.top_color.darkened(0.1))
+			for z in [-2.5, 2.5]:   # the open zip
+				_ball(node, Vector3(4.05, 1.0, z), Vector3(1.6, 6.6, 0.55), edge)
+				_ball(node, Vector3(4.2, -1.8, z * 1.45), Vector3(0.4, 1.6, 0.3), _mat(st.top_color.darkened(0.35), {"outline": false}),
+						Vector3(z * 0.08, 0, 0))   # slanted pocket
+			var collar := _mat(st.top_color.lightened(0.06))
+			_ball(node, Vector3(-1.2, 8.6, 0), Vector3(3.6, 1.6, 4.6), collar)               # collar round the back
+			for z in [-1.0, 1.0]:   # its points turned down at the front
+				_ball(node, Vector3(2.6, 7.6, z * 3.0), Vector3(2.0, 1.4, 1.2), collar, Vector3(0, z * 0.3, -0.4))
+			_ball(node, Vector3(0, -4.0, 0), Vector3(5.35, 1.6, 4.6), _mat(st.top_color.darkened(0.2)))   # ribbed waistband
 		"jumper":
 			_add(node, _mesh("torus", 1.8, 3.1), _mat(st.top_accent), Vector3(0.4, 8.3, 0))   # ribbed crew neck
 			_ball(node, Vector3(0, -3.9, 0), Vector3(5.35, 1.6, 4.6), _mat(st.top_accent))   # ribbed hem
@@ -613,6 +629,19 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 				_ball(node, Vector3(1.2, 0.6, z * 5.0), Vector3(1.2, 1.8, 0.8), hair)
 			_ball(node, Vector3(-1.4, 6.0, 2.4), Vector3(2.6, 0.9, 1.8), lit, Vector3(0, 0, 0.3))   # sheen
 			_ball(node, Vector3(-4.6, 3.6, 2.8), Vector3(1.3, 1.0, 1.0), lit)
+		"short":
+			# Short, combed-over hair: a snug cap, a soft side-swept front, and a thinning patch on the crown
+			# (bare skin with a shine).
+			var cap := Vector3(-1.1, 1.6, 0)
+			var cap_r := Vector3(6.3, 5.8, 6.0)
+			_ball(node, cap, cap_r, hair)
+			_ball(node, Vector3(2.8, 4.6, 0.6), Vector3(2.6, 1.7, 3.6), hair, Vector3(0, 0, -0.4))   # the front, swept
+			_ball(node, Vector3(3.2, 5.6, 1.4), Vector3(1.4, 0.7, 2.0), lit, Vector3(0, 0, -0.4))
+			for z in [-1.0, 1.0]:   # short sideburns
+				_ball(node, Vector3(1.0, 0.8, z * 5.0), Vector3(1.3, 1.9, 0.8), hair)
+			_ball(node, Vector3(-4.4, 5.4, 0), Vector3(2.4, 1.2, 2.4), _mat(st.skin_color, {"gloss": 0.5, "outline": false}),
+					Vector3(0, 0, 0.7))   # the thin crown
+			_ball(node, Vector3(-1.0, 6.4, 2.6), Vector3(2.2, 0.8, 1.4), lit, Vector3(0, 0, 0.3))   # sheen
 		"ponytail":
 			# Swept back from a side fringe and tied up high at the back with a red scrunchie; the tail falls
 			# down behind in a few tapering lobes.

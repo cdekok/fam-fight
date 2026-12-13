@@ -10,6 +10,7 @@
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
     python3 tools/audio/gen_audio.py jan      # only Grandpa Jan's voice and motorbike sounds
     python3 tools/audio/gen_audio.py janna    # only Janna's voice and her kitty's meows
+    python3 tools/audio/gen_audio.py johan    # only Johan's voice and the piano crash
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
     python3 tools/audio/gen_audio.py playground  # only the playground's zipline and swing sounds
     python3 tools/audio/gen_audio.py home        # only Thuis's reversing beeper and duck quacks
@@ -1233,6 +1234,62 @@ def janna_sounds():
     sfx("meow_3", meow([560, 760, 500], ["u", "a", "o"], 0.38), 0.7)
 
 
+# --- Johan and his piano ----------------------------------------------------------
+
+def piano_note(freq, d, hard=1.0):
+    """A piano string struck by a hammer: slightly stretched harmonics that die away, the high ones faster,
+    with a felt thump at the start."""
+    t = secs(d)
+    out = np.zeros(len(t))
+    for h in range(1, 9):
+        fh = freq * h * (1 + 0.0004 * h * h)
+        out += np.sin(2 * np.pi * fh * t) * (0.9 ** h) * np.exp(-t * (1.2 + 1.1 * h * hard))
+    out *= np.clip(t / 0.003, 0, 1)
+    hammer = lp(noise(d), 1800) * env(d, 0.0005, 0.02) * 0.3 * hard
+    return out + hammer
+
+
+def piano_crash():
+    """A grand piano dropped from the sky: every key hit at once in a horrible cluster, the wooden case
+    splintering, strings snapping, then a long jangling ring dying away."""
+    d = 2.6
+    out = np.zeros(int(SR * d))
+    place(out, thud(0.5, 90, 0.25, 0.9, 1400) * 1.4, 0.0)
+    place(out, bp(noise(0.35), 250, 4000) * env(0.35, 0.0005, 0.1) * 0.9, 0.0)   # the case cracking
+    for i, m in enumerate([33, 36, 40, 41, 47, 50, 53, 56, 59, 61, 66, 70, 73, 78]):
+        f = midi_hz(m) * (1 + 0.012 * rng.uniform(-1, 1))
+        place(out, piano_note(f, d - 0.004 * i, 1.4) * 0.35, 0.004 * i)
+    for at, f0 in [(0.04, 900), (0.11, 1500), (0.2, 650), (0.33, 1200)]:   # snapping strings
+        sp = sine(glide(f0, f0 * 2.4, 0.16)) * env(0.16, 0.001, 0.08) * 0.25
+        place(out, sp, at)
+    for i in range(5):   # bits of wood clattering down
+        place(out, wood_clunk(i % 3) * 0.3, 0.18 + 0.09 * i + rng.uniform(0, 0.04))
+    return reverb(soft_clip(out, 1.6), 0.55, 0.35, 0.8)
+
+
+def abracadabra():
+    """A showman's "a-bra-ca-DAB-ra!": five quick syllables rising to a big one."""
+    d = 1.0
+    out = np.zeros(int(SR * d))
+    sylls = [(0.0, 190, 200, 0.1, "a", "a"), (0.12, 200, 215, 0.1, "a", "a"), (0.24, 210, 220, 0.1, "a", "a"),
+             (0.37, 250, 300, 0.2, "a", "a"), (0.6, 280, 200, 0.32, "a", "a")]
+    for at, p0, p1, sd, v0, v1 in sylls:
+        place(out, voice(p0, p1, sd, v0, v1, scale=1.0), at)
+    return out
+
+
+def johan_sounds():
+    global rng
+    rng = np.random.default_rng(48)
+    # Johan: a warm, mid-pitched man's voice, a little lighter than Chris.
+    sfx("voice_johan_1", voice(165, 190, 0.22, "uh", "a", rough=0.08))
+    sfx("voice_johan_2", voice(175, 140, 0.26, "o", "u", rough=0.08))
+    sfx("voice_johan_3", voice(160, 200, 0.2, "a", "e", rough=0.08))
+    sfx("voice_johan_launch", voice(230, 130, 0.6, "a", "o", rough=0.1))
+    sfx("ult_voice_johan", abracadabra())
+    sfx("piano_crash", piano_crash(), 0.95)
+
+
 def pluck(freq, d, bright=0.6, decay=0.996):
     """A plucked steel string (Karplus-Strong): a burst of noise in a delay line that rings and mellows."""
     n = int(SR * d)
@@ -1527,6 +1584,7 @@ def main():
     jan_sounds()
     ivar_sounds()
     janna_sounds()
+    johan_sounds()
     playground_sounds()
     home_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
@@ -1553,6 +1611,8 @@ if __name__ == "__main__":
         ivar_sounds()
     elif sys.argv[1:] == ["janna"]:
         janna_sounds()
+    elif sys.argv[1:] == ["johan"]:
+        johan_sounds()
     elif sys.argv[1:] == ["playground"]:
         playground_sounds()
     elif sys.argv[1:] == ["home"]:

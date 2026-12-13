@@ -14,6 +14,7 @@ const LOOKS := {
 	"jan": [Color("f5c542"), Color("f4c6a4"), Color("b5ad9e"), Color("33456b"), Color("293656")],
 	"ivar": [Color("6fcf4a"), Color("f8cdb0"), Color("ead9a0"), Color("6ea54f"), Color("36466e")],
 	"janna": [Color("ff5c80"), Color("f9d1b7"), Color("cf5426"), Color("e35473"), Color("faf2ee")],
+	"johan": [Color("36d6c3"), Color("f4c9ac"), Color("dcbf72"), Color("2c4070"), Color("a0a0a4")],
 }
 
 var fighter_id := "kai":
@@ -69,6 +70,7 @@ func _draw_code_portrait(look: Array) -> void:
 		"jan": _draw_jan(look)
 		"ivar": _draw_ivar(look)
 		"janna": _draw_janna(look)
+		"johan": _draw_johan(look)
 
 
 func _c(col: Color) -> Color:
@@ -373,3 +375,29 @@ func _draw_janna(look: Array) -> void:
 	draw_line(Vector2(-5, -15), Vector2(3, -16), _c(hair.lightened(0.3)), 1.0)
 	draw_circle(Vector2(11, -15), 2.6, _c(OUTLINE))   # the red scrunchie
 	draw_circle(Vector2(11, -15), 1.9, _c(Color("e0344a")))
+
+
+func _draw_johan(look: Array) -> void:
+	var skin: Color = look[1]
+	var hair: Color = look[2]
+	var jacket: Color = look[3]
+	var tee: Color = look[4]
+	_shoulders(jacket)
+	_blob([Vector2(-6, 5), Vector2(6, 5), Vector2(4, 26), Vector2(-4, 26)], tee)   # the grey tee
+	draw_arc(Vector2(0, 5), 4.0, 0.2, PI - 0.2, 8, _c(tee.darkened(0.2)), 1.0)    # its crew neck
+	draw_line(Vector2(-6, 6), Vector2(-4, 26), _c(jacket.darkened(0.35)), 1.0)     # the open zip
+	draw_line(Vector2(6, 6), Vector2(4, 26), _c(jacket.darkened(0.35)), 1.0)
+	for side in [-1.0, 1.0]:   # the collar points, turned down
+		_blob([Vector2(side * 5, 4), Vector2(side * 13, 6), Vector2(side * 10, 11), Vector2(side * 6, 11)],
+				jacket.lightened(0.1))
+	_head(skin, 10.5)
+	_eyes(Vector2(0, -5), Color("3f74b8"), false)
+	_smile(skin.darkened(0.45))
+	# Short blond hair combed over, pulled back at the temples.
+	_blob([Vector2(-10.5, -6), Vector2(-9, -13), Vector2(-4, -17.5), Vector2(2, -18), Vector2(8, -15), Vector2(10.5, -6),
+			Vector2(9, -11), Vector2(5, -12.5), Vector2(0, -11.5), Vector2(-5, -12.5), Vector2(-9, -11)], hair)
+	draw_line(Vector2(-6, -15), Vector2(2, -16.5), _c(hair.lightened(0.3)), 1.0)
+	# The magic wand with a twinkling tip.
+	draw_line(Vector2(17, 24), Vector2(21, 10), _c(OUTLINE), 2.4)
+	draw_line(Vector2(20.4, 12), Vector2(21, 10), _c(Color("f4f2ee")), 1.6)
+	Vfx.draw_star(self, Vector2(21.4, 8.5), 3.0, _c(Color("fff2a0")))

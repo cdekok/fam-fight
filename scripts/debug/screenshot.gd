@@ -25,7 +25,7 @@ extends SceneTree
 ## P2; rides the red car's roof as it backs out (it runs P2 over); bounces off the awning onto the roof; swings out
 ## over the pond on the rope swing and jumps off. A close-up following P1.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
-## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna): a 4-player match where P1 fires their
+## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
 ##   godot --path . --script res://scripts/debug/screenshot.gd -- arena out 5 ult_chris --full-meter
 
@@ -59,7 +59,7 @@ func _initialize() -> void:
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
 				2: load("res://data/fighters/philas.tres"), 3: load("res://data/fighters/snowball.tres")}
 	if _mode.begins_with("ult_"):
-		var ids := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar", "janna"]
+		var ids := ["kai", "chris", "philas", "snowball", "grandma", "jan", "ivar", "janna", "johan"]
 		var caster := _mode.trim_prefix("ult_")
 		var order: Array = ([caster] + ids.filter(func(id: String) -> bool: return id != caster)).slice(0, 4)
 		var picks := {}
@@ -155,7 +155,7 @@ func _process(delta: float) -> bool:
 		_hold("p1_attack", (_mode == "ult_snowball" and _t > 2.2 and fmod(_t, 0.3) < 0.05)
 				or (_mode == "ult_jan" and _t > 3.0 and _t < 3.05))   # a honk
 		_hold("p1_jump", _mode == "ult_jan" and _t > 4.2 and _t < 4.25)   # a hop
-		var frames: int = {"ult_kai": 60, "ult_snowball": 60, "ult_jan": 80, "ult_janna": 80}.get(_mode, 40)
+		var frames: int = {"ult_kai": 60, "ult_snowball": 60, "ult_jan": 80, "ult_janna": 80, "ult_johan": 50}.get(_mode, 40)
 		if _t > 1.5 and _t >= _next_frame and _frame < frames:
 			_next_frame = _t + 0.07
 			_save("%s_%02d.png" % [_out, _frame])
