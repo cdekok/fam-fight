@@ -28,6 +28,19 @@ const CAT_MOVES := {
 	"bite": {"windup": 0.17, "hold_end": 0.31, "total": 0.42, "cooldown": 0.07, "reach": 0.0,
 			"damage": 1.6, "knockback": 0.45, "lift": 25.0, "snap": 280.0},
 }
+## The snow tiger's bite (the CLOSE RELATIVE ultimate): the same pounce, but it hits much harder.
+const TIGER_BITE := {"windup": 0.17, "hold_end": 0.31, "total": 0.42, "cooldown": 0.07, "reach": 0.0,
+		"damage": 2.1, "knockback": 0.7, "lift": 60.0, "snap": 340.0}
+## Holding the bite button as a tiger bite lands latches on: the maul. She hangs on and shakes the victim,
+## a bite every MAUL_TICK, until the button is let go (or MAUL_MAX runs out), then flings them away.
+const MAUL_MAX := 1.2
+const MAUL_TICK := 0.2
+const MAUL_TICK_DAMAGE := 1.8
+const MAUL_TOSS_DAMAGE := 6.0
+const MAUL_TOSS := Vector2(560.0, -300.0)
+const MAUL_BREAK_DISTANCE := 70.0   # pulled this far apart (a wall, a ride...) and she lets go
+const MAUL_WORDS := ["GRRR!", "RRRAWR!", "SHAKE!", "GNASH!"]
+const ICE := Color("8fd8ff")
 const SCRATCH_WORDS := ["SCRATCH!", "SWIPE!", "MRROW!"]
 const BITE_WORDS := ["CHOMP!", "NOM!", "CRUNCH!"]
 const TIGER_WORDS := ["RAWR!", "MAUL!", "GRRR!"]
@@ -39,6 +52,10 @@ var _tail_phase := 0.0
 var _claws_out := false
 var _inks: Array[Node2D] = []
 var _blue_faces := {}   # face -> head texture with her blue eye (seen facing left); empty: same as _sprite_faces
+var _maul_victim: Fighter = null   # latched on (the tiger's held bite)
+var _maul_t := 0.0
+var _maul_tick := 0.0
+var _bite_target: Fighter = null    # the fighter the bite is landing on right now (for the maul)
 
 
 # --- Body ---------------------------------------------------------------------
@@ -127,6 +144,7 @@ func _lie_ride() -> float:
 
 
 func _reset_body() -> void:
+	_maul_victim = null
 	_joint_specs = []
 	_inks = []
 	_claws_out = false
@@ -214,6 +232,9 @@ func _apply_balance() -> void:
 			tilt = -facing * 0.08   # flying flat out, nose first
 		else:
 			tilt = facing * 0.15
+	if _maul_victim:
+		tilt = facing * (0.25 + 0.12 * sin(_maul_t * 38.0 + 1.0))   # dug in, the whole body yanking
+		gain = 0.7 * stiffness
 	if _sting_time > 0.0 and alive:
 		# Butt: the rump jumps up. Groin: hunched, the back arched.
 		tilt = facing * 0.35 * (1.0 - _sting_k()) if not _sting_front else -facing * 0.2
@@ -274,6 +295,8 @@ func _apply_pose(delta: float) -> void:
 	var overrides := {}
 	if _move_name != "":
 		_attack_pose(overrides)
+	if _maul_victim:
+		_maul_pose(overrides)
 	if weapon:
 		var arm := weapon.arm_pose()
 		overrides["UpperArmR"] = [arm.x, arm.z]
@@ -332,6 +355,10 @@ func _apply_pose(delta: float) -> void:
 			nod = 0.35
 		head_gain = 40.0
 		head_blend = stiffness
+	if _maul_victim:
+		nod = 0.3 + 0.55 * sin(_maul_t * 38.0)   # jaws clamped, thrashing the head side to side
+		head_gain = 60.0
+		head_blend = stiffness
 	elif _move_name == "scratch":
 		nod = -0.25 if _attack_elapsed < CAT_MOVES.scratch.windup else 0.3   # leaning into the swipe
 		head_gain = 30.0
@@ -357,6 +384,10 @@ func _apply_pose(delta: float) -> void:
 	elif _move_name == "bite":
 		up = -1.6   # streaming out behind the pounce
 		curl = 0.0
+	elif _maul_victim:
+		up = -2.0 + 0.6 * sin(_maul_t * 19.0)   # lashing hard
+		curl = 0.3
+		tail_gain = 35.0
 	elif _move_name == "scratch":
 		up = -3.0 + 0.12 * sin(_attack_elapsed * 70.0)   # bristling straight up, quivering
 		curl = 0.0
@@ -439,6 +470,8 @@ func _apply_cat_sting(base: float) -> void:
 # --- Moves --------------------------------------------------------------------
 
 func _start_move(move_name: String, vertical: float) -> void:
+	if _maul_victim:
+		return   # busy chewing
 	var was := _move_name
 	super({"punch": "scratch", "kick": "bite"}.get(move_name, move_name), vertical)
 	if _move_name != "" and was == "":
@@ -446,6 +479,8 @@ func _start_move(move_name: String, vertical: float) -> void:
 
 
 func _move_data(move_name: String) -> Dictionary:
+	if move_name == "bite" and _tiger():
+		return TIGER_BITE
 	return CAT_MOVES[move_name]
 
 
@@ -469,8 +504,14 @@ func _on_strike(move: Dictionary) -> void:
 	# Pounce: the head snaps out and the body throws itself after it in a little hop, kicking up dust.
 	var head: RigidBody2D = parts["Head"]
 	head.apply_central_impulse(aim_dir() * head.mass * float(move.snap))
+	if _tiger():
+		# The tiger's lunge: longer and lower, with a gust of snow off the back paws and an afterimage.
+		Vfx.afterimage(get_parent(), self, Color(ICE, 0.7))
+		Vfx.sparks(get_parent(), _feet(), Color("e8f6ff"), 6, 120.0, Vector2(-facing, -0.5))
+		Audio.play_at("roar", torso.global_position, -14.0, 1.5, 0.1)
 	if grounded:
-		torso.apply_central_impulse((aim_dir() * 125.0 + Vector2(0, -55.0)) * _total_mass)
+		var lunge := 165.0 if _tiger() else 125.0
+		torso.apply_central_impulse((aim_dir() * lunge + Vector2(0, -55.0)) * _total_mass)
 		Vfx.dust(get_parent(), _feet() - Vector2(facing * 8.0, 0) * _s, 3, 0.6)
 		Audio.play_at("boing", torso.global_position, -16.0, 1.6, 0.1)
 	else:
@@ -494,6 +535,13 @@ func _swing_sound(move_name: String) -> String:
 	return "hiss" if move_name == "bite" else "swipe"
 
 
+## Remember who the bite is landing on: the hit effects start the maul on them.
+func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
+	_bite_target = other if _move_name == "bite" else null
+	super(other, body, move)
+	_bite_target = null
+
+
 func _hit_sound() -> String:
 	return "bite" if _move_name == "bite" else "scratch"
 
@@ -506,7 +554,18 @@ func _hit_word(finisher: bool) -> String:
 
 func _on_hit_fx(at: Vector2, finisher: bool) -> void:
 	var parent := get_parent()
-	if _move_name == "bite":
+	if _move_name == "bite" and _tiger():
+		# The tiger's bite: big icy fangs, a frost burst and a proper jolt.
+		Vfx.fangs(parent, at, ICE, aim_dir(), 1.6 if finisher else 1.25)
+		Vfx.smoke(parent, at, 5, Color("eef8ff"))
+		Vfx.fur(parent, at, aim_dir(), 4)
+		hit_landed.emit(1.6 if finisher else 1.0, at, ICE)
+		Audio.play_at("crack", at, -8.0, 1.3)
+		if _bite_target and _bite_target.alive and Input.is_action_pressed(_act("kick")):
+			_start_maul(_bite_target)
+		elif not finisher:
+			Vfx.comic_word(parent, at + Vector2(0, -8), "CHOMP!", ICE, true)
+	elif _move_name == "bite":
 		Vfx.chomp(parent, at, stats.vfx_color, aim_dir(), 1.4 if finisher else 1.0)
 		Vfx.sparks(parent, at, Color.WHITE, 3 if not finisher else 7, 110.0, aim_dir())
 	else:
@@ -514,6 +573,120 @@ func _on_hit_fx(at: Vector2, finisher: bool) -> void:
 		if finisher:   # a crossed second rake: a proper cartoon scratch mark
 			Vfx.claws(parent, at + Vector2(facing * 4.0, -3.0), stats.vfx_color.lightened(0.3), -aim_dir())
 		Vfx.fur(parent, at, aim_dir(), 3 if not finisher else 6)
+
+
+# --- The maul (the tiger's held bite) ---------------------------------------------
+
+func _update_attack(delta: float) -> void:
+	super(delta)
+	if _maul_victim:
+		_update_maul(delta)
+
+
+func _start_maul(victim: Fighter) -> void:
+	_maul_victim = victim
+	_maul_t = 0.0
+	_maul_tick = MAUL_TICK
+	_combo_count = 0
+	ignore_collisions_with(victim, MAUL_MAX + 0.4)   # her body overlaps theirs while she hangs on
+	if victim.ride and is_instance_valid(victim.ride):
+		victim.ride.unseat(victim)
+	for p: RigidBody2D in victim.parts.values():
+		p.linear_velocity *= 0.2   # caught: the bite's knockback doesn't carry them off
+	victim.daze(MAUL_MAX)
+	Vfx.comic_word(get_parent(), _mouth() + Vector2(0, -14), "MAUL!", ICE, true)
+	Audio.play_at("roar", torso.global_position, -4.0, 1.1)
+
+
+func _update_maul(delta: float) -> void:
+	var v := _maul_victim
+	_maul_t += delta
+	var holding := Input.is_action_pressed(_act("kick"))
+	var lost := not is_instance_valid(v) or not v.alive or v.invulnerable or v.torso == null \
+			or not alive or not _tiger() or stun_time > 0.0 or stiffness < 0.5 \
+			or _mouth().distance_to(v.torso.global_position) > MAUL_BREAK_DISTANCE * _s
+	if lost:
+		_end_maul(false)
+		return
+	if not holding or _maul_t >= MAUL_MAX:
+		_end_maul(true)
+		return
+	if _move_name != "":     # the pounce is over: the maul has the body now
+		(_trails[_attack_limb] as SwingTrail).emitting = false
+	_move_name = ""
+	_attack_elapsed = -1.0
+	_attack_cooldown = maxf(_attack_cooldown, 0.1)
+	# Keep facing them and hang on: her mouth is pulled onto their torso, riding along with them.
+	var dx := v.torso.global_position.x - torso.global_position.x
+	if absf(dx) > 2.0:
+		facing = 1 if dx > 0.0 else -1
+	var grip := v.torso.global_position + Vector2(0, -2.0 * _s)
+	var pull := (grip - _mouth()) * 16.0
+	torso.linear_velocity = v.torso.linear_velocity + pull.limit_length(400.0)
+	(parts["Head"] as RigidBody2D).linear_velocity += pull.limit_length(300.0) * 0.3
+	# They're held helpless and limp-ish while she shakes them.
+	v.stun_time = maxf(v.stun_time, 0.3)
+	v._stun_floor = minf(v._stun_floor, 0.3)
+	v.stiffness = minf(v.stiffness, 0.3)
+	for p: RigidBody2D in v.parts.values():
+		p.linear_velocity *= 0.9
+	# A bite and a yank every tick.
+	_maul_tick -= delta
+	if _maul_tick <= 0.0:
+		_maul_tick = MAUL_TICK
+		_maul_bite(v)
+
+
+func _maul_bite(v: Fighter) -> void:
+	var parent := get_parent()
+	var at := v.torso.global_position
+	var side := 1.0 if int(_maul_t / MAUL_TICK) % 2 == 0 else -1.0
+	v.take_hit(MAUL_TICK_DAMAGE, Vector2(side * 90.0, -60.0), v.torso, false, self, Guard.NONE)
+	_set_face("shout", 0.2)
+	Vfx.chomp(parent, at + Vector2(randf_range(-4, 4), randf_range(-4, 4)), ICE, Vector2(facing, 0), 0.8)
+	Vfx.sparks(parent, at, Color("e8f6ff"), 4, 140.0, Vector2(side, -0.6))
+	Vfx.fur(parent, at, Vector2(side, 0), 2)
+	hit_landed.emit(0.35, at, ICE)
+	Audio.play_at("bite", at, -6.0, randf_range(0.8, 1.05))
+	if randf() < 0.3:
+		Vfx.comic_word(parent, at + Vector2(randf_range(-10, 10), -16), MAUL_WORDS.pick_random(),
+				ICE.lightened(0.3), false)
+
+
+## Let go. Released on purpose (the button, or the time ran out): a big shake-and-fling to finish it.
+func _end_maul(toss: bool) -> void:
+	var v := _maul_victim
+	_maul_victim = null
+	_attack_cooldown = maxf(_attack_cooldown, 0.3)
+	if not toss or not is_instance_valid(v) or not v.alive or v.torso == null:
+		return
+	var at := v.torso.global_position
+	var kb := Vector2(MAUL_TOSS.x * facing, MAUL_TOSS.y)
+	if v.take_hit(MAUL_TOSS_DAMAGE, kb, v.torso, true, self, Guard.NONE):
+		return
+	v.daze(1.0)
+	var parent := get_parent()
+	Vfx.fangs(parent, at, ICE, Vector2(facing, 0), 1.9)
+	Vfx.smoke(parent, at, 10, Color("eef8ff"))
+	Vfx.shockwave(parent, at, 1.2)
+	Vfx.comic_word(parent, at + Vector2(0, -10), TIGER_WORDS.pick_random(), ICE, true)
+	hit_landed.emit(3.0, at, ICE)
+	Audio.play_at("punch_heavy", at)
+	Audio.play_at("roar", torso.global_position, -2.0, 0.9)
+	_set_face("shout", 0.5)
+	var head: RigidBody2D = parts["Head"]
+	head.apply_central_impulse(Vector2(facing * 200.0, -120.0) * head.mass)
+
+
+## While mauling: front paws wrapped around the victim, hind legs dug in and kicking.
+func _maul_pose(overrides: Dictionary) -> void:
+	var kick := sin(_maul_t * 30.0)
+	for side: String in ["L", "R"]:
+		var sgn := 1.0 if side == "L" else -1.0
+		overrides["UpperArm" + side] = [1.9 + 0.25 * sgn * kick, 50.0]
+		overrides["LowerArm" + side] = [-0.9, 50.0]
+		overrides["UpperLeg" + side] = [0.5 + 0.35 * sgn * kick, 40.0]
+		overrides["LowerLeg" + side] = [-1.1, 40.0]
 
 
 func hand_offset() -> Vector2:

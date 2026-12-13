@@ -6,7 +6,7 @@ extends Node2D
 ## Effects run on game time, so a hit-stop freezes the burst on its brightest frame.
 
 enum Kind { BURST, DUST, STREAK, KO, RING, SNAP, SPARKS, WORD, SHOCKWAVE, AIR_RING, CONFETTI, SMOKE, FLASH, CLAWS,
-		LIGHTNING, GHOST, NOTES, SPLINTERS, CHOMP, FUR }
+		LIGHTNING, GHOST, NOTES, SPLINTERS, CHOMP, FUR, FANGS }
 
 const INK := Color("1e1820")
 const GRAVITY := 520.0
@@ -165,6 +165,17 @@ static func chomp(parent: Node, at: Vector2, col: Color, dir: Vector2, size := 1
 	fx.direction = Vector2(signf(dir.x) if dir.x != 0.0 else 1.0, 0.0)
 	fx.strength = size
 	fx.z_index = 23
+
+
+## A tiger's bite: four long icy fangs slam shut through `at` from above and below, leave two glowing
+## crescent bite marks and a frosty flash, then the marks crack apart and fade (Snowball's snow tiger).
+static func fangs(parent: Node, at: Vector2, col: Color, dir: Vector2, size := 1.0) -> void:
+	var fx := _make(parent, Kind.FANGS, at, col, 0.5)
+	fx.direction = Vector2(signf(dir.x) if dir.x != 0.0 else 1.0, 0.0)
+	fx.strength = size
+	fx.z_index = 24
+	sparks(parent, at, col, int(8 * size), 220.0 * size)
+	sparks(parent, at, Color.WHITE, int(5 * size), 160.0 * size, dir)
 
 
 ## Tufts of fur knocked loose by a scratch: they pop out and then drift down, swaying like feathers.
@@ -360,6 +371,8 @@ func _draw() -> void:
 			_draw_claws(k)
 		Kind.CHOMP:
 			_draw_chomp(k)
+		Kind.FANGS:
+			_draw_fangs(k)
 		Kind.FUR:
 			var fade := clampf((1.0 - k) / 0.4, 0.0, 1.0)
 			for part in _particles:
@@ -479,6 +492,42 @@ func _draw_chomp(k: float) -> void:
 			draw_colored_polygon(tooth, Color(1, 1, 1, fade))
 			tooth.append(tooth[0])
 			draw_polyline(tooth, Color(INK, fade), 0.8)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_fangs(k: float) -> void:
+	var s := strength
+	var snap := ease(clampf(k / 0.18, 0.0, 1.0), 2.8)   # the fangs drive in fast
+	var fade := clampf((1.0 - k) / 0.45, 0.0, 1.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(direction.x, 1.0))
+	# The frosty flash where the jaws meet.
+	var flash := maxf(0.0, 1.0 - absf(k - 0.18) / 0.14)
+	draw_circle(Vector2.ZERO, 16.0 * s * (0.6 + flash * 0.6), Color(color, 0.35 * flash))
+	draw_circle(Vector2.ZERO, 7.0 * s * flash, Color(1, 1, 1, 0.9 * flash))
+	# Two crescent bite marks, glowing once the fangs have met, then cracking apart.
+	if k > 0.15:
+		var split := ease(clampf((k - 0.3) / 0.7, 0.0, 1.0), 0.5) * 5.0 * s
+		for jaw: float in [-1.0, 1.0]:
+			var centre := Vector2(0, -jaw * (6.0 * s + split))
+			var start := 0.25 * PI if jaw < 0.0 else 1.25 * PI
+			draw_arc(centre, 9.0 * s, start, start + 0.5 * PI, 12, Color(INK, fade), 4.2 * s)
+			draw_arc(centre, 9.0 * s, start, start + 0.5 * PI, 12, Color(color, fade), 2.8 * s)
+			draw_arc(centre, 9.0 * s, start + 0.1, start + 0.5 * PI - 0.1, 10, Color(1, 1, 1, fade), 1.0 * s)
+	# The fangs: two up, two down, long and curved, sliding in and lingering a moment before fading.
+	var fang_fade := clampf((0.55 - k) / 0.25, 0.0, 1.0)
+	if fang_fade > 0.0:
+		for jaw: float in [-1.0, 1.0]:   # -1 = upper (comes down), 1 = lower (comes up)
+			var travel := (1.0 - snap) * 14.0 * s * jaw
+			for side: float in [-1.0, 1.0]:
+				var root := Vector2(side * 5.5 * s, jaw * 10.0 * s + travel)
+				var tip := Vector2(side * 4.0 * s + 1.5 * s, jaw * 1.0 * s + travel)
+				var bulge := Vector2(side * 2.4 * s, 0)
+				var fang := PackedVector2Array([root - bulge, root + bulge,
+						tip.lerp(root + bulge, 0.35) + Vector2(1.2 * s, 0), tip])
+				draw_colored_polygon(fang, Color(Color.WHITE.lerp(color, 0.25), fang_fade))
+				fang.append(fang[0])
+				draw_polyline(fang, Color(INK, fang_fade), 1.1)
+				draw_line(root.lerp(tip, 0.15) - bulge * 0.4, root.lerp(tip, 0.7), Color(1, 1, 1, fang_fade), 0.8)
 	draw_set_transform(Vector2.ZERO)
 
 
