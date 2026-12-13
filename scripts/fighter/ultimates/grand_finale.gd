@@ -4,13 +4,17 @@ extends Ultimate
 ## magic circle appears on the floor in front of him, and the shadow of something big grows inside it. He
 ## steers the circle left and right with the stick while the shadow grows. Then a grand piano crashes out of
 ## the sky onto the circle: "KLANG!" Anyone under it is flattened and sent flying with a terrible chord.
-## Anyone near the landing is knocked off their feet by the shockwave. The piano then falls apart in a shower
-## of keys and splinters.
+## Anyone near the landing is knocked off their feet by the shockwave. Then the piano starts to shake, glow and
+## hum, its strings snapping one by one, and EXPLODES: everyone around it takes a big hit and is blown away, and
+## every breakable thing nearby is smashed to pieces.
 ## Counterplay: the circle and the growing shadow show exactly where it lands, and the circle locks in place
 ## (it flashes) for the last moment before the drop, so you can run or jump out. The piano and its shockwave only
 ## hurt fighters on the ground: be in the air when it comes down and it misses you. Johan isn't invulnerable: a
 ## heavy hit while he is conjuring makes the wand fizzle ("poof"). Once the piano is falling it can't be stopped,
-## but a guard (facing either way) halves the launch. Afterwards he takes a bow, wide open.
+## but a guard (facing either way) halves the launch. The explosion comes a second after the landing (the piano
+## shakes and its ticking speeds up): take a couple of steps away (the blast is small), or turn to face the piano and guard: a blocked blast is
+## only chip damage and a shove, never a launch (and a well-timed guard parries it). Jumping won't save you from
+## that one. Afterwards he takes a bow, wide open.
 
 const CONJURE := 0.35           # the wand comes out and twirls
 const AIM_TIME := 0.95          # the circle can be steered; the shadow grows
@@ -271,7 +275,7 @@ class MagicCircle extends Node2D:
 
 
 ## The grand piano. It falls out of the sky onto a spot, flattening anyone it passes through, lands with a
-## crash and a shockwave, sits there for a moment, then falls apart. It isn't a physics body.
+## crash and a shockwave, then shakes and glows for a second and explodes. It isn't a physics body.
 class Piano extends Node2D:
 	const HALF_WIDTH := 40.0
 	const HEIGHT := 40.0
@@ -285,11 +289,16 @@ class Piano extends Node2D:
 	const WAVE_DAMAGE := 7.0
 	const WAVE_KNOCKBACK := 520.0
 	const PROP_DAMAGE := 60.0
-	const SIT_TIME := 0.75
+	const FUSE_TIME := 1.0          # after landing it shakes and glows this long, then explodes
+	const BLAST_RADIUS := 85.0       # small: a couple of steps away from the piano and you are clear
+	const BLAST_DAMAGE := 30.0
+	const BLAST_EDGE := 0.4         # damage and knockback at the edge of the blast, as a fraction
+	const BLAST_KNOCKBACK := 900.0
+	const BLAST_LIFT := 380.0
+	const BLAST_PROP_DAMAGE := 999.0   # every breakable in range is smashed
 	## A fighter whose middle is higher than this above the floor under them (or with no floor in reach) is in
 	## the air: the piano and the shockwave miss them. Standing is about 22-27, lying down less.
 	const AIR_CLEARANCE := 36.0
-	const BREAK_TIME := 0.5
 
 	var caster: Fighter = null
 	var circle: MagicCircle = null
@@ -299,6 +308,8 @@ class Piano extends Node2D:
 	var _timer := 0.0
 	var _squash := 0.0
 	var _hit: Array[Fighter] = []
+	var _tick_t := 0.0
+	var _exploded := false
 
 	func _ready() -> void:
 		z_index = 8
@@ -325,12 +336,71 @@ class Piano extends Node2D:
 				_land()
 		else:
 			_squash = maxf(0.0, _squash - delta * 4.0)
-			if _timer > SIT_TIME:
-				var k := (_timer - SIT_TIME) / BREAK_TIME
-				modulate.a = clampf(1.0 - k, 0.0, 1.0)
-				if k >= 1.0:
-					queue_free()
+			_fuse(delta)
+			if _timer >= FUSE_TIME and not _exploded:
+				_explode()
+				queue_free()
+				return
 		queue_redraw()
+
+	## 0..1: how close it is to going off.
+	func _heat() -> float:
+		return clampf(_timer / FUSE_TIME, 0.0, 1.0) if _landed else 0.0
+
+	## The warning: ticking faster and faster, strings snapping, sparks and smoke out of the lid.
+	func _fuse(delta: float) -> void:
+		var k := _heat()
+		_tick_t -= delta
+		if _tick_t <= 0.0:
+			_tick_t = lerpf(0.3, 0.06, k * k)
+			Audio.play_at("fuse_tick", global_position, -3.0, 1.0 + 0.5 * k, 0.0)
+		var arena := get_parent()
+		if randf() < 0.25 + 0.5 * k:
+			var p := global_position + Vector2(randf_range(-HALF_WIDTH, HALF_WIDTH) * 0.7, -HEIGHT * randf_range(0.6, 1.0))
+			Vfx.sparks(arena, p, [Color("ffe27a"), Color("ff9a3c"), Color.WHITE].pick_random(), 1, 90.0, Vector2.UP)
+		if randf() < 0.08 + 0.2 * k:
+			Vfx.smoke(arena, global_position + Vector2(0, -HEIGHT), 1, Color("5a5058"))
+
+	func _explode() -> void:
+		_exploded = true
+		var at := global_position + Vector2(0, -HEIGHT * 0.5)
+		var by := _by()
+		var arena := get_parent()
+		for node in get_tree().get_nodes_in_group("fighters"):
+			var f := node as Fighter
+			if f == null or f == caster or not f.alive or f.torso == null or f.invulnerable:
+				continue
+			var d := f.torso.global_position - at
+			var dist := d.length()
+			if dist > BLAST_RADIUS + 8.0 * f._s:
+				continue
+			var k := lerpf(1.0, BLAST_EDGE, clampf(dist / BLAST_RADIUS, 0.0, 1.0))
+			var away := d.normalized() if dist > 1.0 else Vector2(1.0 if randf() < 0.5 else -1.0, -1.0).normalized()
+			var kb := away * BLAST_KNOCKBACK * k + Vector2(0, -BLAST_LIFT * k)
+			if by:
+				by.ignore_collisions_with(f, 0.5)
+			# A normal guard facing the piano stops it: chip damage and a shove, no launch (or a parry).
+			if f.take_hit(BLAST_DAMAGE * k, kb, f.torso, true, by, Fighter.Guard.NORMAL):
+				continue
+			f.daze(1.8)
+			f.scorch(1.6)
+		var level = arena.get("level") if arena else null
+		if level:
+			level.blast(at, BLAST_RADIUS, BLAST_PROP_DAMAGE, by)   # every crate, fence, bin and pot in reach
+		if arena and arena.has_method("_on_hit_landed"):
+			arena._on_hit_landed(7.0, at, Color("ff9a3c"))
+		Vfx.burst(arena, at, Color("ff9a3c"), 5.0)
+		Vfx.shockwave(arena, _ground, 4.5)
+		Vfx.shockwave(arena, at, 2.6)
+		Vfx.smoke(arena, at, 26, Color("5a5058"))
+		Vfx.sparks(arena, at, Color("ffd34a"), 30, 420.0)
+		Vfx.splinters(arena, at, Color("221c26"), 18)                # black lacquered planks
+		Vfx.splinters(arena, at, Color("f4f2ea"), 12)                # flying keys
+		Vfx.notes(arena, at + Vector2(0, -HEIGHT), 10)
+		Vfx.dust(arena, _ground, 18, 3.0)
+		Vfx.comic_word(arena, at + Vector2(0, -30), "KA-BOOM!", Color("ff9a3c"), true)
+		Audio.play_at("kaboom", at, 3.0)
+		Audio.play_at("piano_crash", at, 0.0, 0.7, 0.03)
 
 	## Anyone in the piano's path between `top` and `bottom` this step is crushed.
 	func _crush_column(top: float, bottom: float) -> void:
@@ -437,7 +507,11 @@ class Piano extends Node2D:
 		var body := Color("221c26")
 		var shine := Color("4a4252")
 		var sq := 1.0 + _squash * 0.25
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(sq, 1.0 / sq) * ART_SCALE)
+		var heat := _heat()
+		# About to blow: it shakes harder and harder and swells a little.
+		var shake := Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5)) * heat * heat * 4.0
+		var swell := 1.0 + heat * heat * 0.08
+		draw_set_transform(shake, 0.0, Vector2(sq, 1.0 / sq) * ART_SCALE * swell)
 		var w := 30.0
 		var h := 30.0
 		# Legs and the pedals.
@@ -468,6 +542,13 @@ class Piano extends Node2D:
 		draw_polyline(lid_line, ink, 1.2)
 		draw_line(Vector2(-w + 12.0, -25.0), Vector2(w - 9.0, -h - 9.0), shine, 1.0)
 		draw_line(Vector2(w - 12.0, -24.0), Vector2(w - 11.0, -h - 6.0), Color("c9a646"), 1.0)   # the prop stick
+		if heat > 0.0:
+			# Glowing hot from inside: light spilling out under the lid, pulsing faster as it heats up.
+			var pulse := 0.5 + 0.5 * sin(_timer * lerpf(10.0, 40.0, heat))
+			var glow := Color("ff9a3c").lerp(Color("fff2a0"), heat)
+			draw_colored_polygon(case, Color(glow, heat * (0.25 + 0.35 * pulse)))
+			draw_colored_polygon(lid, Color(glow, heat * (0.2 + 0.3 * pulse)))
+			draw_line(Vector2(-w + 8.0, -24.0), Vector2(w - 2.0, -23.0), Color(glow, 0.4 + 0.6 * heat), 1.5)
 		if not _landed:
 			# Speed lines above it as it plummets.
 			for i in 4:
