@@ -109,6 +109,8 @@ const LIE_RIDE := 0.2           # ... and while lying down
 const DUCK_LEAN := 0.85         # ducking hunches the torso forward (radians), so the head drops under a punch
 const LIE_DELAY := 0.8          # keep holding down this long and the duck becomes lying down
 const POSTURE_SPEED := 10.0
+const DROP_TAP := 0.3           # tap down twice this quickly, standing on a one-way platform, to drop through it
+const DROP_MAX := 0.6           # the most time a drop-through ignores the platform (it ends once the torso is below)
 const LOW_AIM := -0.3           # an attack aimed lower than this (down + attack, a diving kick) still hits a ducker
 const DUCK_UNDER := 1.3         # ... and so does one from someone not this much taller than the ducker is now     # how fast the body sinks or rises (share of the standing height per second)
 
@@ -237,6 +239,9 @@ var _parry_cooldown := 0.0
 var posture := Posture.STAND
 var _down_time := 0.0                   # seconds down has been held on the ground
 var _crouch := 1.0                      # the ride height right now, as a share of the standing height
+var _down_tap := 0.0                    # > 0: down was just tapped, a second tap drops through the platform
+var _drop_time := 0.0                   # > 0: dropping through _drop_platform (see _try_drop)
+var _drop_platform: StaticBody2D
 
 
 func _ready() -> void:
@@ -592,6 +597,9 @@ func _physics_process(delta: float) -> void:
 		ult_running = true
 		ult_blocks = true
 	_update_block(can_act)
+	if can_act and not ult_running and Input.is_action_just_pressed(_act("down")):
+		_try_drop()
+	_update_drop()
 	_update_posture(can_act and not ult_running, vertical, delta)
 	if can_act and blocking:
 		_move(0.0, delta)   # planted: no walking or turning behind the guard
@@ -784,6 +792,8 @@ func _update_timers(delta: float) -> void:
 			_getup_time = GETUP_TIME   # back up: shake it off
 	_coyote -= delta
 	_jump_lock -= delta
+	_down_tap -= delta
+	_drop_time -= delta
 	_attack_cooldown -= delta
 	_parry_cooldown -= delta
 	if blocking:
@@ -836,6 +846,8 @@ func _check_ground() -> void:
 func _ground_ray(from: Vector2) -> Dictionary:
 	var query := PhysicsRayQueryParameters2D.create(
 			from, from + Vector2(0, _ride_height + GROUND_SNAP), WORLD_LAYER, _rids)
+	if _drop_time > 0.0 and is_instance_valid(_drop_platform):
+		query.exclude = _rids + [_drop_platform.get_rid()]
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	# Walking along the floor past a one-way platform at hip height (a table), the torso bobs across its top:
 	# don't hop up onto it, look past it to the floor. Jump to get onto it (in the air it still catches you).
@@ -1046,7 +1058,7 @@ func _pass_platforms(standing: bool) -> void:
 		return
 	var at := torso.global_position
 	for platform in level.one_way_platforms:
-		var pass_it := standing or not _above(platform, at)
+		var pass_it := standing or not _above(platform, at) or (_drop_time > 0.0 and platform == _drop_platform)
 		if pass_it == _passing.get(platform, false):
 			continue
 		_passing[platform] = pass_it
@@ -1055,6 +1067,36 @@ func _pass_platforms(standing: bool) -> void:
 				part.add_collision_exception_with(platform)
 			else:
 				part.remove_collision_exception_with(platform)
+
+
+## Down tapped: the second tap in quick succession, standing on a one-way platform, drops through it.
+func _try_drop() -> void:
+	if _down_tap <= 0.0:
+		_down_tap = DROP_TAP
+		return
+	_down_tap = 0.0
+	var level: Level = get_parent().get("level") if get_parent() else null
+	if not grounded or level == null or ground_body not in level.one_way_platforms:
+		return
+	_drop_platform = ground_body as StaticBody2D
+	_drop_time = DROP_MAX
+	_coyote = 0.0   # no jumping back up off the platform you just left
+	posture = Posture.STAND
+	_down_time = 0.0
+	_check_ground()   # the ground ray now looks past the platform: fall from this frame on
+
+
+## A drop-through ends once the torso is below the platform's top (it can't catch the body from there anyway).
+func _update_drop() -> void:
+	if _drop_time <= 0.0:
+		return
+	if not is_instance_valid(_drop_platform):
+		_drop_time = 0.0
+		return
+	var collision := _drop_platform.get_child(0) as CollisionShape2D
+	var top := collision.global_position.y - (collision.shape as RectangleShape2D).size.y / 2.0
+	if torso.global_position.y > top:
+		_drop_time = 0.0
 
 
 ## True if `at` is over a platform's top surface, or no further past its ends than the ground check's ledge rays
