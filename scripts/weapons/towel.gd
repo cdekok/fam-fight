@@ -175,7 +175,9 @@ func _physics_process(delta: float) -> void:
 		_last_anchor = _points[0]
 		if moved < 0.0001 and _crack_flash < -0.05:
 			return   # lying still: the drawing hasn't changed (it moves along with the towel)
-	_art.queue_redraw()
+	# Just dangling from a hand it is drawn every other frame; it moves along with the hand anyway.
+	if not holder or is_attacking() or _crack_flash > -0.05 or Engine.get_process_frames() % 2 == 0:
+		_art.queue_redraw()
 
 
 func _simulate(delta: float, gripped: bool) -> void:

@@ -83,6 +83,7 @@ func build() -> void:
 	light_dir = Vector2(0.4, -0.9)   # the low winter sun on the right
 	rim_color = Color(1.0, 0.9, 0.82)
 	rim_strength = 0.3
+	mood = "winter"
 	ambient = Color(0.92, 0.94, 1.0)
 	_build_backdrop()
 	add_art(_draw_neighbour, -9)
@@ -147,8 +148,7 @@ func reset_round() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_snow_art.queue_redraw()
-	for art in _live_art:   # the twinkling lights and the candle arch
-		art.queue_redraw()
+	redraw_ambient(_live_art)   # the twinkling lights and the candle arch
 
 
 func _physics_process(delta: float) -> void:

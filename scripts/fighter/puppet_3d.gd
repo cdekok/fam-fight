@@ -16,7 +16,9 @@ const SUPERSAMPLE := 1.4   # render texels per screen pixel: a little over 1 kee
 const MAX_TEXELS := 1800   # the render never gets bigger than this square (extreme close-ups)
 const MIN_DENSITY := 1.0   # ... or smaller than this many texels per game unit
 const OUTLINE := 0.45      # the outer ink outline, in game units
+const HALO := 0.55         # the light edge outside it, in the player's colour
 const INK_UNITS := 0.32    # each part's own ink edge, in game units per unit of a material's "ink"
+const CROP_MARGIN := 27.0  # how far hair, ears, hands and shoes stick out from the parts' centres, at body scale 1
 const TURN := 0.6          # radians: how far each part turns toward the camera
 const HEAD_TURN := 0.9     # ... and the head a bit more, so both eyes show
 const INK := Color("18141c")
@@ -108,11 +110,16 @@ func _ready() -> void:
 		_build_human()
 	_sprite = Sprite2D.new()
 	_sprite.texture = _viewport.get_texture()
+	_sprite.centered = false
+	_sprite.region_enabled = true
 	_sprite.scale = Vector2.ONE / _density
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_pixels = ShaderMaterial.new()
 	_pixels.shader = SMOOTH
 	_pixels.set_shader_parameter("ink", INK)
+	_pixels.set_shader_parameter("halo", Color(fighter.color.lightened(0.55), 0.8))
+	Settings.graphics_changed.connect(_apply_quality)
+	_apply_quality()
 	_sprite.material = _pixels
 	add_child(_sprite)
 	z_as_relative = true
@@ -123,6 +130,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_sync()
+
+
+func _apply_quality() -> void:
+	_viewport.msaa_3d = Viewport.MSAA_4X if Settings.effects == "high" else Viewport.MSAA_2X
 
 
 # --- Following the 2D body --------------------------------------------------------
@@ -139,6 +150,7 @@ func _sync() -> void:
 	var anchor := (fighter.torso.global_position * _density).round() / _density
 	global_position = anchor
 	var f := float(fighter.facing)
+	var reach := Rect2()          # the parts' centres, to crop the sprite to the body
 	var side_z: Dictionary = CAT_SIDE_Z if _cat else SIDE_Z
 	for part_name: String in _nodes:
 		var body: RigidBody2D = fighter.parts.get(part_name)
@@ -149,10 +161,12 @@ func _sync() -> void:
 		var k := sqrt(absf(g.x.cross(g.y)))
 		var basis := Basis(Vector3(g.x.x, -g.x.y, 0.0), Vector3(-g.y.x, g.y.y, 0.0), Vector3(0.0, 0.0, k))
 		var o := g.origin - anchor
+		reach = reach.expand(o)
 		# The far/near offset turns with the body too, so a shoulder stays on its side of the turned chest.
 		var z: float = side_z.get(part_name, 0.0) * k
 		var node: Node3D = _nodes[part_name]
 		node.transform = Transform3D(basis * (_head_yaw if part_name == "Head" else _yaw), Vector3(o.x - f * z * sin(TURN), -o.y, z * cos(TURN)))
+	_crop(reach)
 	_update_face()
 	_update_welt()
 	_update_sick()
@@ -166,11 +180,23 @@ func _sync() -> void:
 			claw.visible = claws_out
 
 
+## Shows only the part of the render the body is in. The outline shader takes dozens of samples for every pixel around
+## the figure, and most of the render is empty.
+func _crop(reach: Rect2) -> void:
+	var full := Rect2(Vector2.ONE * -EXTENT * 0.5, Vector2.ONE * EXTENT)
+	var r := reach.grow(CROP_MARGIN * maxf(fighter.stats.body_scale, fighter.stats.head_scale)).intersection(full)
+	var px := float(_viewport.size.x) / EXTENT
+	var from := ((r.position - full.position) * px).floor()
+	var to := ((r.end - full.position) * px).ceil()
+	_sprite.region_rect = Rect2(from, to - from)
+	_sprite.position = from / px + full.position
+
+
 ## Follows how many screen pixels a game unit covers (window size times camera zoom), in quarter-octave steps
 ## so a smooth camera zoom only rarely resizes the render: grows as soon as it is needed, shrinks lazily.
 func _update_resolution() -> void:
 	var px := (get_viewport().get_final_transform() * get_canvas_transform()).get_scale().x
-	var want := px * SUPERSAMPLE
+	var want := px * (SUPERSAMPLE if Settings.effects == "high" else 1.0)
 	var cap := MAX_TEXELS / EXTENT
 	var level := clampf(pow(2.0, ceilf(log(maxf(want, 0.01)) / log(2.0) * 4.0) / 4.0), MIN_DENSITY, cap)
 	if level > _density + 0.01 or level < _density / 1.7:
@@ -182,6 +208,7 @@ func _apply_density() -> void:
 	_viewport.size = Vector2i.ONE * int(ceilf(EXTENT * _density))
 	_sprite.scale = Vector2.ONE * (EXTENT / float(_viewport.size.x))
 	_pixels.set_shader_parameter("width", OUTLINE * _density)
+	_pixels.set_shader_parameter("halo_width", (OUTLINE + HALO) * _density)
 	for m in _materials:
 		m.set_shader_parameter("ink_scale", INK_UNITS * _density)
 

@@ -49,6 +49,10 @@ const ARENA_SCENE := "res://scenes/levels/test_arena.tscn"
 
 ## player_index -> FighterStats, filled in by the character select screen.
 var picks: Dictionary = {}
+## The player indexes the computer plays (see Bot).
+var bots: Array[int] = []
+## Play the match intro (the select screen turns this on; debug runs go straight to the fight).
+var show_intro := false
 ## The stage for the next match: an id from LEVELS, or "random".
 var level_id := "random"
 
@@ -76,6 +80,13 @@ func stage_ids() -> Array:
 	return ids
 
 
+func name_of_script(script: Script) -> String:
+	for entry: Dictionary in LEVELS:
+		if entry.script == script:
+			return entry.name
+	return ""
+
+
 func level_name(id: String) -> String:
 	for entry: Dictionary in LEVELS:
 		if entry.id == id:
@@ -93,8 +104,10 @@ func go_to_select() -> void:
 	get_tree().change_scene_to_file(SELECT_SCENE)
 
 
-func start_match(new_picks: Dictionary) -> void:
+func start_match(new_picks: Dictionary, computer: Array[int] = []) -> void:
 	picks = new_picks
+	bots = computer
+	show_intro = true
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(ARENA_SCENE)
 

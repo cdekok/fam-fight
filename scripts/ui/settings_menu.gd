@@ -9,10 +9,11 @@ extends Control
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(340, 240)
-const ROWS := ["stage", "music", "music_volume", "sfx_volume", "display", "resolution", "vsync", "quit", "back"]
-const ROW_TOP := 34.0
-const ROW_STEP := 17.0
+const PANEL_SIZE := Vector2(340, 290)
+const ROWS := ["stage", "music", "music_volume", "sfx_volume", "display", "resolution", "vsync", "effects",
+		"flashes", "shake", "rumble", "quit", "back"]
+const ROW_TOP := 32.0
+const ROW_STEP := 16.0
 const VOLUME_STEP := 0.1
 const GOLD := Color("f2c94c")
 const DIM := Color(1, 1, 1, 0.4)
@@ -43,6 +44,7 @@ func _ready() -> void:
 
 	var labels := {"stage": "Stage", "music": "Fight Music", "music_volume": "Music Volume",
 			"sfx_volume": "Sound Volume", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
+			"effects": "Effects", "flashes": "Screen Flashes", "shake": "Camera Shake", "rumble": "Vibration",
 			"quit": "Quit Game", "back": "Back"}
 	for i in ROWS.size():
 		var y := ROW_TOP + i * ROW_STEP
@@ -60,7 +62,7 @@ func _ready() -> void:
 
 	_note = _label("", 8, DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.position = Vector2(0, 194)
+	_note.position = Vector2(0, PANEL_SIZE.y - 42)
 	_note.size = Vector2(PANEL_SIZE.x, 12)
 	_card.add_child(_note)
 
@@ -148,6 +150,23 @@ func _change(dir: int) -> void:
 			Settings.resolution = list[clampi(i + dir, 0, list.size() - 1)]
 		"vsync":
 			Settings.vsync = not Settings.vsync
+		"effects", "flashes", "shake", "rumble":
+			match ROWS[_row]:
+				"effects":
+					var i := Settings.EFFECTS.find(Settings.effects_pick)
+					Settings.set_effects(Settings.EFFECTS[wrapi(i + dir, 0, Settings.EFFECTS.size())])
+				"flashes":
+					Settings.flashes = not Settings.flashes
+				"shake":
+					Settings.shake = snappedf(clampf(Settings.shake + dir * 0.25, 0.0, 1.0), 0.01)
+				"rumble":
+					Settings.rumble = not Settings.rumble
+					for p in InputManager.MAX_PLAYERS:
+						InputManager.rumble(p, 0.5, 0.5, 0.2)
+			Audio.play("ui_move", 0.0, 1.2)
+			Settings.save()
+			_refresh()
+			return
 		"music":
 			var picks: Array[String] = [Audio.SHUFFLE]
 			picks.append_array(Audio.fight_songs)
@@ -205,6 +224,10 @@ func _refresh() -> void:
 		"resolution": "%d x %d" % [native.x, native.y] if fullscreen
 				else "%d x %d" % [Settings.resolution.x, Settings.resolution.y],
 		"vsync": "On" if Settings.vsync else "Off",
+		"effects": Settings.effects_pick.capitalize(),
+		"flashes": "On" if Settings.flashes else "Off",
+		"shake": "%d%%" % roundi(Settings.shake * 100.0),
+		"rumble": "On" if Settings.rumble else "Off",
 		"music": Audio.song_title(Settings.fight_song),
 		"music_volume": "%d%%" % roundi(Settings.music_volume * 100.0),
 		"sfx_volume": "%d%%" % roundi(Settings.sfx_volume * 100.0),
@@ -225,6 +248,11 @@ func _refresh() -> void:
 	if ROWS[_row] in ["music", "music_volume", "sfx_volume"]:
 		_note.text = ("Fights rotate through all %d songs" % Audio.fight_songs.size()) \
 				if Settings.fight_song == Audio.SHUFFLE else "Every fight plays this song (previewing now)"
+		return
+	if ROWS[_row] in ["effects", "flashes", "shake", "rumble"]:
+		_note.text = {"effects": "Auto turns effects down by itself if the game can't hold 60 fps",
+				"flashes": "Turn off if bright flashes bother you", "shake": "How hard the camera shakes on big hits",
+				"rumble": "Gamepads shake when you hit or get hit"}[ROWS[_row]]
 		return
 	_note.text = "Fullscreen uses the monitor's resolution (F11 toggles)" if fullscreen \
 			else "Window size. F11 or Alt+Enter: fullscreen"

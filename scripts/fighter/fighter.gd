@@ -244,7 +244,20 @@ var _drop_time := 0.0                   # > 0: dropping through _drop_platform (
 var _drop_platform: StaticBody2D
 
 
+## The input slot that drives this fighter, if not their player's own (computer players: InputManager.BOT_SLOTS).
+var input_slot := -1
+## The "P1" tag over the head.
+var show_marker := true:
+	set(v):
+		show_marker = v
+		if _marker:
+			_marker.visible = v and alive
+var _actions := {}   # action -> its input action name, looked up dozens of times a tick
+
+
 func _ready() -> void:
+	for action: String in InputManager.ACTIONS:
+		_actions[action] = StringName(InputManager.action_for(input_slot if input_slot >= 0 else player_index, action))
 	if stats == null:
 		stats = FighterStats.new()
 	hp = stats.max_hp
@@ -277,7 +290,7 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 	var feet := _feet()
 	var velocity := torso.linear_velocity
 	for child in get_children():
-		if child != ultimate:
+		if child != ultimate and child is not Bot:
 			remove_child(child)
 			child.queue_free()
 	parts = {}
@@ -707,7 +720,7 @@ func _ride_now() -> float:
 
 
 func _act(action: String) -> String:
-	return "p%d_%s" % [player_index + 1, action]
+	return _actions[action]
 
 
 ## The Special button fires the ultimate (when the FAM meter is full).
@@ -2069,6 +2082,14 @@ func _paint_collar() -> void:
 
 ## Where the butt (or the groin) is, in global coordinates.
 ## The middle of the face, and how far it reaches (hair included), for keeping effects off it.
+## Whoever hit this fighter in the last few seconds, or null.
+func last_attacker() -> Fighter:
+	if _last_attacker and is_instance_valid(_last_attacker) \
+			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:
+		return _last_attacker
+	return null
+
+
 func face_point() -> Vector2:
 	return (parts["Head"] as RigidBody2D).global_position
 
@@ -2830,7 +2851,7 @@ func _paint_shadow() -> void:
 ## A "P1" tag with a little arrow above the head, in the player's colour.
 func _paint_marker() -> void:
 	var font := SuburbArt.heading_font()
-	var text := "P%d" % (player_index + 1)
+	var text := "CPU" if input_slot >= 0 else "P%d" % (player_index + 1)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 	var at := Vector2(-width / 2.0, -5)
 	_marker.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, OUTLINE)

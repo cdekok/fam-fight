@@ -14,6 +14,8 @@ fighters brawl across a pixel-art suburb and grab weapons that drop from the sky
 
 On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special.
 
+**Computer players:** on the character select, lock in and press Down to add a CPU fighter (Up removes one).
+
 ## Running from source
 
 Open the project in Godot 4.8 and press F5. Or run it from a terminal:
@@ -45,6 +47,14 @@ godot --headless --export-release "Web"                export/web/index.html
 
 On macOS, `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`. The `export/` folder is
 git-ignored.
+
+### Effects levels
+
+Settings → Effects is *Auto* by default: it starts on High and steps down to Medium (no glow, cheaper fighter
+outlines) and Low (no screen effects) when the game can't hold 60 fps. Measure with `scripts/debug/bench.gd`. After
+changing a stage's art, refresh its picture on the character select with `scripts/debug/stage_thumb.gd`.
+
+The heading font is Lilita One, under the SIL Open Font License (`assets/fonts/LilitaOne-OFL.txt`).
 
 ### Platform notes
 

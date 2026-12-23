@@ -69,8 +69,9 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(f) or _known.has(f) or f.torso == null:
 			continue
 		_known[f] = true
-		f.took_hit.connect(_on_hit)
-		f.died.connect(_on_died)
+		if not f.took_hit.is_connected(_on_hit):   # still the same fighters after a mid-round reset
+			f.took_hit.connect(_on_hit)
+			f.died.connect(_on_died)
 		_put_on(f)
 	_prune()
 	_update_loose(delta)

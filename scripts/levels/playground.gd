@@ -158,8 +158,7 @@ func reset_round() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_wheel_art.queue_redraw()
-	for art in _live_art:
-		art.queue_redraw()
+	redraw_ambient(_live_art)
 
 
 func _physics_process(delta: float) -> void:

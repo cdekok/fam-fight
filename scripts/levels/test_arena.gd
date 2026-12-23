@@ -39,10 +39,16 @@ const LOGO_BLUE := Color("1f4fa8")
 var level: Level
 var _camera: Camera2D
 var _cards: Array[PlayerCard] = []
-var _banner: Label
+var _announcer: Announcer
+var _combos: ComboCounter
+var _cinema: Cinema
 var _round := 0
 var _controls: ControlsPanel
-var _shake := 0.0
+var _shake := 0.0                 # pixels; fades out by itself
+var _shake_t := 0.0
+var _shake_noise := FastNoiseLite.new()
+var _kick := Vector2.ZERO         # a shove of the camera along a hit, springing back
+var _kick_v := Vector2.ZERO
 var _weapon_timer := 0.0
 var _sushi_timer := 0.0
 var _flash_rect: ColorRect
@@ -58,13 +64,27 @@ var _freezing := false            # a super-freeze is on
 var _freeze_id := 0               # which freeze is the latest (a second ultimate restarts the freeze)
 var _focus: Fighter = null        # the camera pushes in on the caster during the freeze
 var _last_ult_ms := -100000
+var _in_intro := false
+var _finisher: Fighter = null     # the camera closes in on whoever just got knocked out for the round
+var _last_real_us := 0
+
+const WIN_LINES := ["Dinner is on the loser", "Mum saw everything", "Not in the good living room!", "Somebody call Grandma",
+		"That's one for the family app", "Winner picks the film", "Loser does the dishes", "Back seat for you, then",
+		"Still welcome at Christmas", "Who taught you that?!"]
+const ROUND_LINES := ["No biting. (Snowball excepted)", "Mind the furniture", "Shoes off, gloves off", "Loser does the dishes",
+		"First one to cry loses", "Hugs afterwards", "Keep it in the family", "Not in the face! Okay, in the face"]
 
 
 func _ready() -> void:
 	level = (Game.level_script() as GDScript).new()
 	level.arena = self
 	add_child(level)
+	_shake_noise.frequency = 1.0
+	_cinema = Cinema.new()
+	add_child(_cinema)
+	_cinema.look(level.mood)
 	_camera = Camera2D.new()
+	_camera.ignore_rotation = false
 	add_child(_camera)
 	_camera.make_current()
 	_build_hud()
@@ -78,34 +98,30 @@ func _ready() -> void:
 		meters = [Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX, Fighter.METER_MAX]
 	Audio.play_music("fight")
 	Achievements.begin_match()
+	if Game.show_intro:
+		Game.show_intro = false
+		await _play_intro()
 	_start_round()
+
+
+func _play_intro() -> void:
+	_in_intro = true
+	var intro := MatchIntro.new()
+	intro.picks = Game.picks
+	intro.bots = Game.bots
+	intro.stage_name = Game.name_of_script(level.get_script())
+	_hud_layer.add_child(intro)
+	await intro.finished
+	_in_intro = false
 
 
 # --- HUD --------------------------------------------------------------------
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 2   # over the film pass (Cinema)
 	add_child(layer)
 	_hud_layer = layer
-	# A soft vignette pulls the eye to the middle, and a full-screen flash sells the big hits.
-	var vignette := TextureRect.new()
-	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0, 0, 0, 0))
-	gradient.set_color(1, Color(0.05, 0.03, 0.12, 0.38))
-	gradient.add_point(0.62, Color(0, 0, 0, 0))
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.08, 1.0)
-	texture.width = 160
-	texture.height = 90
-	vignette.texture = texture
-	vignette.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	vignette.size = VIEW_SIZE
-	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(vignette)
 	_flash_rect = ColorRect.new()
 	_flash_rect.size = VIEW_SIZE
 	_flash_rect.color = Color(1, 1, 1, 0)
@@ -118,22 +134,10 @@ func _build_hud() -> void:
 		card.visible = false
 		layer.add_child(card)
 		_cards.append(card)
-	_banner = Label.new()
-	_banner.add_theme_font_override("font", SuburbArt.heading_font())
-	_banner.add_theme_font_size_override("font_size", 30)
-	_banner.add_theme_color_override("font_color", GOLD)
-	_banner.add_theme_color_override("font_outline_color", LOGO_BLUE)
-	_banner.add_theme_constant_override("outline_size", 10)
-	_banner.add_theme_color_override("font_shadow_color", Color(0.05, 0.08, 0.2, 0.8))
-	_banner.add_theme_constant_override("shadow_offset_x", 0)
-	_banner.add_theme_constant_override("shadow_offset_y", 3)
-	_banner.add_theme_constant_override("shadow_outline_size", 10)
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_banner.position = Vector2(0, 120)
-	_banner.size = Vector2(VIEW_SIZE.x, 50)
-	_banner.pivot_offset = _banner.size / 2.0
-	layer.add_child(_banner)
+	_combos = ComboCounter.new()
+	layer.add_child(_combos)
+	_announcer = Announcer.new()
+	layer.add_child(_announcer)
 	var hint := Label.new()
 	hint.text = "Tab / Select: controls    Esc / Start: pause"
 	hint.add_theme_font_size_override("font_size", 8)
@@ -151,6 +155,8 @@ func _build_hud() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _in_intro:
+		return
 	var key := event as InputEventKey
 	var button := event as InputEventJoypadButton
 	if (key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE) \
@@ -167,19 +173,9 @@ func _update_hud() -> void:
 		_cards[i].wins = wins[i]
 
 
-## Pop a banner in the middle of the screen. It stays until replaced, unless `hold` > 0.
-func _show_banner(text: String, outline := LOGO_BLUE, hold := 0.0) -> void:
-	_banner.text = text
-	_banner.add_theme_color_override("font_outline_color", outline)
-	var tween := _banner.create_tween().set_ignore_time_scale()
-	tween.tween_property(_banner, "scale", Vector2.ONE, 0.25).from(Vector2(2.2, 2.2)) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(_banner, "rotation", 0.0, 0.35).from(randf_range(-0.25, 0.25)) \
-			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(_banner, "modulate:a", 1.0, 0.12).from(0.0)
-	if hold > 0.0:
-		tween.tween_interval(hold)
-		tween.tween_property(_banner, "modulate:a", 0.0, 0.2)
+## Slam a banner across the middle of the screen. It stays until replaced, unless `hold` > 0.
+func _show_banner(text: String, color := LOGO_BLUE, hold := 0.0, sub := "") -> void:
+	_announcer.say(text, color, hold, sub)
 
 
 # --- Round loop -------------------------------------------------------------
@@ -194,8 +190,10 @@ func _start_round() -> void:
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	level.reset_round()
 	round_over = false
+	_finisher = null
+	_combos.reset()
 	_round += 1
-	_banner.text = ""
+	_announcer.clear()
 	Engine.time_scale = 1.0
 	for card in _cards:
 		card.visible = false
@@ -214,9 +212,13 @@ func _start_round() -> void:
 		f.facing = 1 if level.spawns[i].x < 0.0 else -1
 		f.name = "Player%d" % (i + 1)
 		f.meter = meters[i]
+		if i in Game.bots:
+			f.input_slot = InputManager.MAX_PLAYERS + i
+			f.add_child(Bot.new())
 		add_child(f)
 		f.hit_landed.connect(_on_hit_landed)
 		f.died.connect(_on_fighter_died)
+		f.took_hit.connect(_on_took_hit)
 		f.meter_changed.connect(func(who: Fighter) -> void: meters[who.player_index] = who.meter)
 		f.ultimate_started.connect(_on_ultimate_started)
 		fighters.append(f)
@@ -227,7 +229,7 @@ func _start_round() -> void:
 
 func _announce_round() -> void:
 	var round_number := _round
-	_show_banner("ROUND %d" % round_number)
+	_show_banner("ROUND %d" % round_number, LOGO_BLUE, 0.0, _round_line())
 	Audio.play("round")
 	await get_tree().create_timer(0.8, true, false, true).timeout
 	if _round == round_number and not round_over:
@@ -235,6 +237,14 @@ func _announce_round() -> void:
 		Audio.play("fight")
 		Audio.play("bell", -6.0)
 		flash(Color(1, 0.95, 0.8), 0.25)
+
+
+## A line under the round number: match point if somebody is one win away, or else a house rule.
+func _round_line() -> String:
+	for i in wins.size():
+		if wins[i] == PlayerCard.WINS_TO_WIN - 1:
+			return "MATCH POINT!"
+	return ROUND_LINES.pick_random()
 
 
 func _physics_process(delta: float) -> void:
@@ -290,16 +300,22 @@ func _end_round(winner: Fighter) -> void:
 		if Time.get_ticks_msec() - _last_ult_ms < 4000:
 			var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
 			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winner.stats.vfx_color)
-		_show_banner("%s WINS!" % winner.stats.display_name.to_upper(), PLAYER_COLORS[winner.player_index].darkened(0.3))
 		Audio.play("win", -2.0)
 		_confetti(PLAYER_COLORS[winner.player_index])
 	else:
-		_show_banner("DRAW!")
 		Audio.play("draw")
-	# Slow-mo on the final KO, with the music muffled.
-	Engine.time_scale = 0.3
+	# Slow-mo on the final KO, with the music muffled: nearly stopped for the impact frame, then easing out of it.
+	Engine.time_scale = 0.06
 	Audio.muffle_music(true)
-	await get_tree().create_timer(0.8, true, false, true).timeout
+	await get_tree().create_timer(0.16, true, false, true).timeout
+	Engine.time_scale = 0.28
+	await get_tree().create_timer(0.4, true, false, true).timeout
+	# The banner waits until the knockout has been seen.
+	if winner:
+		_show_banner("%s WINS!" % winner.stats.display_name.to_upper(), PLAYER_COLORS[winner.player_index].darkened(0.1), 0.0, WIN_LINES.pick_random())
+	else:
+		_show_banner("DRAW!")
+	await get_tree().create_timer(0.35, true, false, true).timeout
 	Engine.time_scale = 1.0
 	Audio.muffle_music(false, 0.6)
 	if winner and wins[winner.player_index] >= PlayerCard.WINS_TO_WIN:
@@ -336,7 +352,7 @@ func _match_won(winner: Fighter) -> void:
 	finale.add_child(portrait)
 	portrait.create_tween().tween_property(portrait, "scale", Vector2.ONE, 0.5).from(Vector2(0.2, 0.2)) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_banner.text = ""
+	_announcer.clear()
 	Audio.play("win")
 	_confetti(col)
 	finale.create_tween().tween_method(func(v: float) -> void:
@@ -407,6 +423,10 @@ func _draw_match_achievements(ci, t: float) -> void:
 func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
 	_shake = maxf(_shake, 1.0 + strength * 2.0)
 	Vfx.burst(self, at, color, strength)
+	if strength >= 1.0:
+		_cinema.ripple(at, clampf(strength * 0.3, 0.25, 1.4))
+	if strength >= 2.0:
+		_cinema.punch(clampf(strength * 0.2, 0.3, 1.0))
 	if strength >= 2.0:
 		flash(Color.WHITE, clampf(strength * 0.06, 0.1, 0.3))
 		_zoom_kick = maxf(_zoom_kick, clampf(strength * 0.03, 0.04, 0.12))
@@ -417,6 +437,18 @@ func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
 	await get_tree().create_timer(0.04 + strength * 0.02, true, false, true).timeout
 	if not round_over and not _frozen():
 		Engine.time_scale = 1.0
+
+
+## A fighter took a hit: count the combo, shove the camera along with a hard one and buzz both players' pads.
+func _on_took_hit(victim: Fighter, damage: float, knockback: Vector2, _part: RigidBody2D, heavy: bool) -> void:
+	var attacker := victim.last_attacker()
+	_combos.hit(attacker, victim)
+	var k := clampf(damage / 25.0, 0.1, 1.0)
+	InputManager.rumble(victim.player_index, 0.3 + k * 0.5, k if heavy else 0.0, 0.12 + 0.22 * k)
+	if attacker and attacker != victim:
+		InputManager.rumble(attacker.player_index, 0.25 + 0.3 * k, 0.0, 0.08)
+	if heavy:
+		_kick_v += knockback.limit_length(900.0) * 0.35 * Settings.shake
 
 
 # --- Ultimates --------------------------------------------------------------
@@ -439,6 +471,9 @@ func _on_ultimate_started(f: Fighter, title: String) -> void:
 	_zoom_kick = maxf(_zoom_kick, 0.3)
 	flash(f.stats.vfx_color.lightened(0.6), 0.35, 0.25)
 	Vfx.burst(self, f.torso.global_position, f.stats.vfx_color, 3.0)
+	_cinema.focus_lines(f.torso.global_position, f.stats.vfx_color.lightened(0.75), Ultimate.FREEZE_TIME - 0.1)
+	_cinema.ripple(f.torso.global_position, 1.6)
+	InputManager.rumble(f.player_index, 0.6, 0.8, 0.4)
 	Audio.play("ult_start", -1.0, 1.0, 0.0)
 	var cut := UltCutIn.new()
 	cut.fighter_id = f.fighter_id()
@@ -479,6 +514,9 @@ func _ko_blast(f: Fighter) -> void:
 	var p := f.torso.global_position
 	var at := Vector2(clampf(p.x, view.position.x, view.end.x), clampf(p.y, view.position.y, view.end.y))
 	Vfx.ko_blast(self, at, view.get_center() - at, f.stats.vfx_color)
+	_cinema.ripple(at, 2.2)
+	_cinema.punch(1.0)
+	_finish_shot(f, at)
 	_shake = maxf(_shake, 6.0)
 	Audio.play_at("ko", at)
 	flash(f.stats.vfx_color.lightened(0.5), 0.35)
@@ -495,10 +533,28 @@ func _on_fighter_died(f: Fighter) -> void:
 	Audio.play_at("ko", at, -4.0)
 	_shake = maxf(_shake, 5.0)
 	flash(Color.WHITE, 0.3)
+	_cinema.ripple(at, 1.6)
+	_cinema.punch(0.8)
+	_finish_shot(f, at)
+
+
+## The knockout that decides the round gets the full treatment: an impact frame in the hitter's colour, focus lines
+## and a camera that closes in on the victim.
+func _finish_shot(f: Fighter, at: Vector2) -> void:
+	if round_over or fighters.filter(func(o: Fighter) -> bool: return o.alive and o != f).size() > 1:
+		return
+	var by := f.last_attacker()
+	var col: Color = by.stats.vfx_color if by else f.stats.vfx_color
+	_finisher = f
+	_cinema.impact_frame(at, col)
+	_cinema.focus_lines(at, col.lightened(0.7), 0.55)
+	Audio.play("kaboom", -8.0, 0.8, 0.0)
 
 
 ## Flash the whole screen a colour, fading out quickly.
 func flash(col: Color, alpha: float, time := 0.18) -> void:
+	if not Settings.flashes:
+		return
 	if _flash_tween:
 		_flash_tween.kill()
 	_flash_rect.color = Color(col, alpha)
@@ -546,6 +602,14 @@ func _update_camera(delta: float) -> void:
 		t = 1.0 - exp(-12.0 * real)
 		box = Rect2(_focus.torso.global_position, Vector2.ZERO)
 		zoom = clampf(_base_zoom + 0.35, 1.0, 2.2)
+	var now := Time.get_ticks_usec()
+	var real_delta := clampf((now - _last_real_us) / 1000000.0, 0.0, 0.05)
+	_last_real_us = now
+	if round_over and _finisher and is_instance_valid(_finisher) and Engine.time_scale < 1.0:
+		# The deciding knockout: a quick push toward the victim, on real time.
+		t = 1.0 - exp(-7.0 * real_delta)
+		box = Rect2(_finisher.torso.global_position, Vector2.ZERO)
+		zoom = 1.9
 	_base_zoom = lerpf(_base_zoom, zoom, t)
 	# A quick punch-in on big hits (on real time, so it still plays out during hit-stop).
 	_zoom_kick = move_toward(_zoom_kick, 0.0, delta / maxf(Engine.time_scale, 0.05) * 0.5)
@@ -556,5 +620,12 @@ func _update_camera(delta: float) -> void:
 	center.x = clampf(center.x, limits.position.x + half.x, limits.end.x - half.x)
 	center.y = clampf(center.y, limits.position.y + half.y, limits.end.y - half.y)
 	_camera.position = _camera.position.lerp(center, t)
-	_shake = move_toward(_shake, 0.0, delta * 30.0)
-	_camera.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))
+	# The shake: smooth noise rather than random jumps, with a little roll, fading fast at first. The kick is a spring.
+	_shake = maxf(_shake - (6.0 + _shake * 5.0) * real_delta, 0.0)
+	_shake_t += real_delta
+	_kick_v += (-_kick * 420.0 - _kick_v * 26.0) * real_delta
+	_kick += _kick_v * real_delta
+	var amount := _shake * Settings.shake
+	_camera.offset = _kick + Vector2(_shake_noise.get_noise_2d(_shake_t * 22.0, 0.0),
+			_shake_noise.get_noise_2d(0.0, _shake_t * 22.0 + 50.0)) * amount * 2.0
+	_camera.rotation = _shake_noise.get_noise_2d(_shake_t * 16.0, 90.0) * amount * 0.004

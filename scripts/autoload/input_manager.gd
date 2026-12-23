@@ -27,6 +27,8 @@ const PAD_AXES := {
 }
 
 const MAX_PLAYERS := 4
+## Computer players press actions of their own (p5_..p8_), so they never drive the menus.
+const BOT_SLOTS := 4
 
 ## The joypad device id driving each player slot, or -1 when that slot has no pad.
 var _slot_device: Array[int] = [-1, -1, -1, -1]
@@ -54,6 +56,10 @@ func _ready() -> void:
 				motion.axis_value = PAD_AXES[action][1]
 				motion.device = -2
 				InputMap.action_add_event(action_name, motion)
+	for p in range(MAX_PLAYERS, MAX_PLAYERS + BOT_SLOTS):
+		for action: String in ACTIONS:
+			if not InputMap.has_action(action_for(p, action)):
+				InputMap.add_action(action_for(p, action), 0.3)
 	var pads := Input.get_connected_joypads()
 	pads.sort()
 	for device in pads:
@@ -89,6 +95,12 @@ func _apply_pad(slot: int) -> void:
 ## Whether this player slot has a gamepad of its own.
 func has_pad(player_index: int) -> bool:
 	return _slot_device[player_index] != -1
+
+
+## Shake a player's gamepad: `weak` is the high buzz, `strong` the low thump (0..1).
+func rumble(player_index: int, weak: float, strong: float, time: float) -> void:
+	if Settings.rumble and player_index < MAX_PLAYERS and has_pad(player_index):
+		Input.start_joy_vibration(_slot_device[player_index], clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), time)
 
 
 static func action_for(player_index: int, action: String) -> String:

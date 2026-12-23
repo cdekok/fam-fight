@@ -1,0 +1,232 @@
+class_name Bot
+extends Node
+## A computer player. It drives its fighter the way a person does, by pressing that fighter's input actions (in an
+## input slot of its own, see InputManager.BOT_SLOTS), so it can use everything a player can and nothing they can't.
+## It looks around a few times a second, with a human sort of reaction time, and has moods: pushing forward, backing
+## off, going for a weapon. Add it as a child of the fighter.
+
+const REACT := Vector2(0.09, 0.22)     # seconds between decisions
+const PUNCH_REACH := 25.0              # at body scale 1, centre to centre
+const EDGE_LOOK := 34.0
+const DROP_OK := 260.0                 # a fall this deep still ends on something
+const STUCK_TIME := 0.35
+
+## Whether it may use its ultimate (the title screen's brawlers don't).
+var use_ultimate := true
+## 0..1: how often it takes an opening, blocks and goes for weapons.
+var skill := 0.6
+
+var fighter: Fighter
+var _think := 0.4
+var _walk := 0.0                       # -1, 0 or 1
+var _held := {}                        # action -> seconds left to hold it
+var _target: Fighter = null
+var _retreat := 0.0
+var _stuck := 0.0
+var _drop_tap := -1.0                  # time until the second tap of a double-tap down
+
+
+func _ready() -> void:
+	fighter = get_parent() as Fighter
+
+
+func _exit_tree() -> void:
+	for action: String in InputManager.ACTIONS:
+		Input.action_release(fighter._act(action))
+
+
+func _physics_process(delta: float) -> void:
+	for action: String in _held.keys():
+		_held[action] -= delta
+		if _held[action] <= 0.0:
+			_held.erase(action)
+			Input.action_release(fighter._act(action))
+	if not fighter.alive or fighter.torso == null:
+		_steer(0.0)
+		return
+	_retreat -= delta
+	if _drop_tap > 0.0:
+		_drop_tap -= delta
+		if _drop_tap <= 0.0:
+			_press("down", 0.05)
+	if absf(_walk) > 0.0 and absf(fighter.torso.linear_velocity.x) < 12.0 and fighter.stun_time <= 0.0:
+		_stuck += delta
+	else:
+		_stuck = 0.0
+	_think -= delta
+	if _think <= 0.0:
+		_think = randf_range(REACT.x, REACT.y)
+		_decide()
+
+
+func _decide() -> void:
+	var me := fighter.torso.global_position
+	if fighter.ride:
+		_steer(signf(sin(Time.get_ticks_msec() / 900.0)))
+		if randf() < 0.12:
+			_press("jump")
+		elif randf() < 0.25:
+			_press("kick")
+		return
+	_target = _pick_target(me)
+	if _target == null:
+		_steer(0.0)
+		if fighter.grounded and randf() < 0.12:
+			_press("jump")   # won: hop for joy
+		return
+	var to := _target.torso.global_position - me
+	var dist := to.length()
+	var side := signf(to.x) if absf(to.x) > 1.0 else float(fighter.facing)
+
+	if use_ultimate and fighter.meter_full() and dist < 230.0 and randf() < 0.25 + 0.3 * skill:
+		_face(side)
+		_press("special")
+		return
+	# Guard up when somebody is swinging at us from close by.
+	if dist < 46.0 and _target.is_attacking() and randf() < 0.45 * skill:
+		_face(side)
+		_press("block", randf_range(0.2, 0.45))
+		_steer(0.0)
+		return
+	var goal := to
+	if fighter.weapon == null and fighter.grounded:
+		var w := _weapon_nearby(me, dist)
+		if w:
+			goal = w.grab_point() - me
+			if goal.length() < 26.0 or (absf(goal.x) < 12.0 and absf(goal.y) < 40.0):
+				_steer(0.0)
+				_press("pickup")
+				return
+	elif fighter.weapon and _use_weapon(to, side):
+		return
+
+	if goal == to and _fight(to, side):
+		return
+	_travel(goal, me)
+
+
+## In reach: swing, and now and then back off afterwards. True if it did something about it.
+func _fight(to: Vector2, side: float) -> bool:
+	var reach := PUNCH_REACH * maxf(fighter.stats.body_scale, 0.7) + 7.0
+	if absf(to.x) > reach or absf(to.y) > 42.0 or _retreat > 0.0:
+		return false
+	_steer(0.0)
+	if signf(to.x) != float(fighter.facing) and absf(to.x) > 5.0:
+		_face(side)
+		return true
+	if randf() < 0.35 + 0.5 * skill:
+		if to.y < -16.0:
+			_press("up", 0.12)
+		elif to.y > 16.0 or _target.posture != Fighter.Posture.STAND:
+			_press("down", 0.12)
+		_press("kick" if randf() < 0.35 else "attack")
+		if randf() < 0.12:
+			_retreat = randf_range(0.3, 0.8)
+	return true
+
+
+func _use_weapon(to: Vector2, side: float) -> bool:
+	var level_with := absf(to.y) < 26.0
+	if fighter.weapon is Sushi:
+		_press("attack")   # hungry
+		return true
+	if fighter.weapon is NerfGun:
+		if level_with and absf(to.x) < 260.0 and absf(to.x) > 20.0:
+			_face(side)
+			if randf() < 0.55:
+				_press("attack")
+			return true
+		return false
+	var throws := fighter.weapon is Slipper or fighter.weapon is SnowballWeapon
+	if level_with and absf(to.x) > 60.0 and absf(to.x) < 220.0 and randf() < (0.3 if throws else 0.02):
+		_face(side)
+		_press("pickup")
+		return true
+	return false
+
+
+## Walk (or jump, or drop) toward `goal`, minding the edges.
+func _travel(goal: Vector2, me: Vector2) -> void:
+	var dir := 0.0
+	if absf(goal.x) > 10.0:
+		dir = signf(goal.x)
+	elif absf(goal.y) > 50.0:
+		dir = _walk if _walk != 0.0 else (1.0 if randf() < 0.5 else -1.0)   # right above or below: go around
+	if _retreat > 0.0:
+		dir = -dir
+	if fighter.grounded and dir != 0.0 and not _floor_ahead(me, dir):
+		if _retreat <= 0.0 and randf() < 0.6:
+			_press("jump", 0.35)   # over the gap
+		else:
+			dir = 0.0
+	_steer(dir)
+	if _stuck > STUCK_TIME:
+		_stuck = 0.0
+		_press("kick" if randf() < 0.4 else "jump", 0.3)   # a crate in the way, or a step up
+	elif goal.y < -45.0 and absf(goal.x) < 130.0 and randf() < 0.4:
+		_press("jump", 0.35)
+	elif goal.y > 50.0 and fighter.grounded and absf(goal.x) < 90.0 and randf() < 0.3:
+		_press("down", 0.05)
+		_drop_tap = 0.12
+	elif randf() < 0.03:
+		_press("jump", 0.2)
+
+
+func _floor_ahead(me: Vector2, dir: float) -> bool:
+	var from := me + Vector2(dir * EDGE_LOOK, -4.0)
+	var query := PhysicsRayQueryParameters2D.create(from, from + Vector2(0, DROP_OK), Fighter.WORLD_LAYER)
+	return not fighter.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _pick_target(me: Vector2) -> Fighter:
+	var best: Fighter = null
+	var best_score := INF
+	for node in get_tree().get_nodes_in_group("fighters"):
+		var f := node as Fighter
+		if f == null or f == fighter or not f.alive or f.torso == null:
+			continue
+		var score := me.distance_to(f.torso.global_position)
+		if f == _target:
+			score *= 0.75   # don't dither between two
+		if f == fighter.last_attacker():
+			score *= 0.7    # grudges
+		if score < best_score:
+			best = f
+			best_score = score
+	return best
+
+
+func _weapon_nearby(me: Vector2, enemy_distance: float) -> Weapon:
+	if enemy_distance < 45.0:
+		return null
+	for node in get_tree().get_nodes_in_group("weapons"):
+		var w := node as Weapon
+		if w == null or not w.can_pick_up():
+			continue
+		var at := w.grab_point()
+		if absf(at.y - me.y) < 60.0 and at.distance_to(me) < minf(enemy_distance * 1.3, 220.0):
+			return w
+	return null
+
+
+func _steer(dir: float) -> void:
+	if dir == _walk:
+		return
+	_walk = dir
+	for side: String in ["left", "right"]:
+		var on := (side == "left" and dir < 0.0) or (side == "right" and dir > 0.0)
+		if on:
+			Input.action_press(fighter._act(side))
+		else:
+			Input.action_release(fighter._act(side))
+
+
+func _face(side: float) -> void:
+	_steer(0.0)
+	_press("right" if side > 0.0 else "left", 0.04)
+
+
+func _press(action: String, time := 0.05) -> void:
+	if not _held.has(action):
+		Input.action_press(fighter._act(action))
+	_held[action] = time

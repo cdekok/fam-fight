@@ -118,7 +118,7 @@ func follow_hand(forearm: RigidBody2D) -> void:
 func release(velocity: Vector2, spin: float, thrower: Fighter) -> void:
 	holder = null
 	_attack_t = -1.0
-	freeze = false
+	_unfreeze.call_deferred(velocity, spin)   # often called from a collision, when bodies can't change mode
 	collision_layer = WEAPON_LAYER
 	collision_mask = Fighter.WORLD_LAYER
 	linear_velocity = velocity
@@ -131,6 +131,14 @@ func release(velocity: Vector2, spin: float, thrower: Fighter) -> void:
 			add_collision_exception_with(part)
 			_exceptions.append(part)
 	_on_released()
+
+
+func _unfreeze(velocity: Vector2, spin: float) -> void:
+	if holder:
+		return   # caught again right away
+	freeze = false
+	linear_velocity = velocity
+	angular_velocity = spin
 
 
 func _on_picked_up() -> void:

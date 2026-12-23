@@ -33,17 +33,23 @@ var locked := false:
 ## Knocked out: drawn grey.
 var knocked_out := false:
 	set(value):
-		knocked_out = value
-		queue_redraw()
+		if value != knocked_out:   # (the HUD sets it every frame)
+			knocked_out = value
+			queue_redraw()
+
+
+## Only the figure, no sunburst behind it.
+var bare := false
 
 
 func _draw() -> void:
 	var look: Array = LOOKS.get(fighter_id, LOOKS.kai)
 	# A sunburst background in the fighter's colour.
 	var bg: Color = look[0]
-	draw_rect(Rect2(Vector2.ZERO, size), _c(bg.darkened(0.35)))
+	if not bare:
+		draw_rect(Rect2(Vector2.ZERO, size), _c(bg.darkened(0.35)))
 	var c := size / 2.0 + Vector2(0, 3)
-	for i in 12:
+	for i in (0 if bare else 12):
 		var a := TAU * i / 12.0
 		draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a) * 60.0,
 				c + Vector2.from_angle(a + 0.26) * 60.0]), _c(bg.darkened(0.15)))

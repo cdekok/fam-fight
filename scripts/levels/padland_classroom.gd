@@ -61,6 +61,8 @@ func build() -> void:
 	light_dir = Vector2(0.4, -0.9)
 	rim_color = Color(0.95, 0.98, 1.0)
 	rim_strength = 0.3
+	mood = "cosy"
+	outdoors = false
 	ambient = Color(1.0, 0.98, 0.94)
 	_build_backdrop()
 	add_art(_draw_building, -8)

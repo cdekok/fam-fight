@@ -27,12 +27,13 @@ const HOUSE_COLORS := [
 static var _heading_font: Font
 
 
-## The chunky title font: the default font, emboldened.
+## The chunky cartoon font for titles, names and signs (Lilita One, SIL Open Font License).
 static func heading_font() -> Font:
 	if _heading_font == null:
 		var font := FontVariation.new()
-		font.base_font = ThemeDB.fallback_font
-		font.variation_embolden = 0.9
+		font.base_font = load(   # not preload: a fresh checkout compiles this before the font is imported
+				"res://assets/fonts/LilitaOne-Regular.ttf")
+		font.spacing_glyph = 0
 		_heading_font = font
 	return _heading_font
 

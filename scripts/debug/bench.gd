@@ -1,15 +1,17 @@
 extends SceneTree
-## Performance check: a 4-player match with P1 and P2 mashing random buttons for 20 seconds. Run (not headless) with:
-##   godot --path . --fixed-fps 60 --resolution 1280x800 --script res://scripts/debug/bench.gd -- --level <id> [stress]
+## Performance check: a 4-player match with P1 and P2 mashing random buttons for 16 seconds. Run (not headless) with:
+##   godot --path . --disable-vsync --fixed-fps 60 --resolution 1280x800 --script res://scripts/debug/bench.gd -- --level <id> [stress]
 ## `stress` smashes every prop each second and keeps ~14 weapons and a stream of hit effects around (the "lots of
 ## stuff flying around" moment). Prints the frame times (with --fixed-fps 60 the wall time per frame is the real
 ## cost of a frame), the draw calls, and then the draw calls each of the level's canvas items is responsible for
 ## (hiding them one by one), which is where to look when a stage gets slow.
+## With --disable-vsync the frame time is what the game could do, not the monitor's rate. "render cpu / gpu" is what the renderer reports for the root viewport and the
+## fighters' viewports together. `noprobe` skips the (slow) per-item list.
 ## Measure the whole process's CPU time with `/usr/bin/time -p` around it: that is the closest stand-in on a
 ## Mac for the Steam Deck's slower CPU.
 
-const DURATION := 20.0
-const WARMUP := 3.0
+const DURATION := 16.0
+const WARMUP := 2.0
 
 var _scene: Node
 var _t := 0.0
@@ -26,6 +28,8 @@ var _base_calls := 0.0
 var _item_calls := {}
 var _reported := false
 var _calls: Array[float] = []
+var _render_cpu: Array[float] = []
+var _render_gpu: Array[float] = []
 
 
 func _initialize() -> void:
@@ -44,20 +48,46 @@ func _initialize() -> void:
 
 func _process(delta: float) -> bool:
 	_t += delta
+	if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:   # the saved settings turn it back on
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if _t > WARMUP + DURATION:
 		if not _reported:
 			_reported = true
 			_report()
-		return _probe_items()
+		return true if "noprobe" in OS.get_cmdline_user_args() else _probe_items()
 	var now := Time.get_ticks_usec()
 	if _t > WARMUP and _last != 0:
 		_frames.append((now - _last) / 1000.0)
 		_calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		_measure()
 	_last = now
 	_mash()
 	if _stress and _scene.get("level"):
 		_make_a_mess(delta)
 	return false
+
+
+func _measure() -> void:
+	var cpu := RenderingServer.get_frame_setup_time_cpu()
+	var gpu := 0.0
+	var views: Array = [root] + root.find_children("*", "SubViewport", true, false)
+	for v: Viewport in views:
+		var rid := v.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	_render_cpu.append(cpu)
+	_render_gpu.append(gpu)
+
+
+func _stats(values: Array[float]) -> String:
+	var sorted := values.duplicate()
+	sorted.sort()
+	var sum := 0.0
+	for v in sorted:
+		sum += v
+	return "avg %.2f  p95 %.2f  p99 %.2f" % [sum / sorted.size(), sorted[int(sorted.size() * 0.95)],
+			sorted[int(sorted.size() * 0.99)]]
 
 
 func _mash() -> void:
@@ -97,6 +127,8 @@ func _report() -> void:
 	var n := sorted.size()
 	print("BENCH %d frames: avg %.2f ms  p50 %.2f  p95 %.2f  p99 %.2f  max %.2f" % [n, sum / n, sorted[n / 2],
 			sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[-1]])
+	print("render cpu ms: ", _stats(_render_cpu))
+	print("render gpu ms: ", _stats(_render_gpu))
 	var calls := 0.0
 	for c in _calls:
 		calls += c

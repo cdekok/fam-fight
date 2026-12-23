@@ -239,6 +239,8 @@ static func _make(parent: Node, k: Kind, at: Vector2, col: Color, duration: floa
 	fx.life = duration
 	fx.position = at
 	fx._seed = randi()
+	if k == Kind.DUST or k == Kind.SMOKE:
+		fx.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	parent.add_child(fx)
 	return fx
 
@@ -317,17 +319,13 @@ func _draw() -> void:
 		Kind.DUST:
 			for p in _puffs:
 				var r := 4.0 * (1.0 - k) + 1.5
-				draw_circle(Vector2(p.x, p.y), r + 1.0, Color(0.45, 0.38, 0.3, 0.5 * (1.0 - k)))
-				draw_circle(Vector2(p.x, p.y), r, Color(color, 1.0 - k * 0.8))
-				draw_circle(Vector2(p.x - r * 0.3, p.y - r * 0.3), r * 0.45, Color(1, 1, 1, 0.6 * (1.0 - k)))
+				_puff(Vector2(p.x, p.y), r + 1.2, Color(color, 1.0 - k * 0.9))
 		Kind.SMOKE:
 			for i in _puffs.size():
 				var p := _puffs[i]
 				var r := (3.0 + 6.0 * ease(k, 0.5) + (i % 3)) * strength
 				var a := 1.0 - k
-				draw_circle(Vector2(p.x, p.y + 1), r + 1.0, Color(0.35, 0.3, 0.32, 0.45 * a))
-				draw_circle(Vector2(p.x, p.y), r, Color(color, 0.9 * a))
-				draw_circle(Vector2(p.x - r * 0.3, p.y - r * 0.35), r * 0.5, Color(1, 1, 1, 0.5 * a))
+				_puff(Vector2(p.x, p.y), r + 1.2, Color(color, 0.95 * a))
 		Kind.SPARKS:
 			for part in _particles:
 				var v: Vector2 = part.v
@@ -412,6 +410,32 @@ func _draw() -> void:
 					draw_rect(Rect2(-w / 2.0 - 0.5, -1.2, w + 1.0, 2.4), Color(INK, fade))
 					draw_rect(Rect2(-w / 2.0, -0.7, w, 1.4), Color(part.c, fade))
 			draw_set_transform(Vector2.ZERO)
+
+
+## A cartoon puff: one textured quad (they all batch into a single draw call) with a soft ink rim, a shaded belly and
+## a lit top.
+func _puff(at: Vector2, r: float, col: Color) -> void:
+	draw_texture_rect(_puff_texture(), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+
+static var _puff_tex: ImageTexture
+
+static func _puff_texture() -> ImageTexture:
+	if _puff_tex == null:
+		var n := 64
+		var image := Image.create_empty(n, n, true, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / (n * 0.5) - Vector2.ONE
+				var d := p.length()
+				var shade := lerpf(1.0, 0.72, smoothstep(0.35, 0.95, (p + Vector2(0.28, 0.32)).length()))
+				var col := Color(shade, shade * 0.98, minf(shade * 1.04, 1.0))
+				col = col.lerp(Color(0.32, 0.26, 0.32), smoothstep(0.8, 0.9, d))
+				col.a = 1.0 - smoothstep(0.93, 1.0, d)
+				image.set_pixel(x, y, col)
+		image.generate_mipmaps()
+		_puff_tex = ImageTexture.create_from_image(image)
+	return _puff_tex
 
 
 func _draw_lightning(k: float) -> void:

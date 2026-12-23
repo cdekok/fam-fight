@@ -215,8 +215,7 @@ func _process(delta: float) -> void:
 	_awning_dip = move_toward(_awning_dip, 0.0, delta * 30.0)
 	_water_front.queue_redraw()
 	_car_art.queue_redraw()
-	for art in _live_art:
-		art.queue_redraw()
+	redraw_ambient(_live_art)
 
 
 func _physics_process(delta: float) -> void:

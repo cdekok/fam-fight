@@ -23,6 +23,9 @@ var music_volume := 1.0:
 		music_volume = clampf(v, 0.0, 1.0)
 		AudioServer.set_bus_volume_db(_music_bus, linear_to_db(music_volume))
 
+## Skips every sound with a position (the brawl behind the title screen is silent).
+var hush_world := false
+
 var _sounds := {}            # name -> Array[AudioStream]
 var _pool: Array[AudioStreamPlayer2D] = []
 var _flat_pool: Array[AudioStreamPlayer] = []
@@ -119,6 +122,8 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0, pitch_jitter := 0.06) -
 
 ## Play a sound at a world position (panned left/right by where it is on screen).
 func play_at(sound: String, at: Vector2, volume_db := 0.0, pitch := 1.0, pitch_jitter := 0.08) -> void:
+	if hush_world:
+		return
 	var stream := _pick(sound)
 	if stream == null or _too_many(sound):
 		return

@@ -6,6 +6,8 @@ render_mode blend_premul_alpha;
 // The render is premultiplied (MSAA resolves the edges against a clear, transparent background).
 
 uniform vec4 ink : source_color = vec4(0.094, 0.078, 0.11, 1.0);
+uniform vec4 halo : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // a light sticker edge around the ink
+uniform float halo_width = 3.0;
 uniform float width = 1.5;   // the outline, in texels of the render
 
 varying vec4 tint;
@@ -29,5 +31,16 @@ void fragment() {
 	// Ink behind the figure, the figure (premultiplied) over it.
 	vec3 rgb = c.rgb + ink.rgb * o * (1.0 - c.a);
 	float alpha = c.a + o * (1.0 - c.a);
+	if (halo.a > 0.0 && alpha < 0.999) {
+		// Outside the ink: a thin light edge that lifts the fighter off a busy background.
+		float h = 0.0;
+		for (int i = 0; i < 12; i++) {
+			float a = float(i) * 0.5235988;
+			h = max(h, texture(TEXTURE, UV + vec2(cos(a), sin(a)) * px * halo_width).a);
+		}
+		h *= halo.a;
+		rgb += halo.rgb * h * (1.0 - alpha);
+		alpha += h * (1.0 - alpha);
+	}
 	COLOR = vec4(rgb * tint.rgb * tint.a, alpha * tint.a);
 }

@@ -226,9 +226,9 @@ func _break(dir: Vector2) -> void:
 		if w and rect().grow(12.0).has_point(w.global_position):
 			w.sleeping = false
 	if randf() < float(spec.loot):
-		_drop_loot()
+		_drop_loot.call_deferred()   # not in the middle of a collision
 	for i in int(spec.get("snowballs", 0)):
-		_drop_snowball(i)
+		_drop_snowball.call_deferred(i)
 	if spec.has("burst"):
 		_burst(spec.burst)
 	smashed.emit(dir, _breaker)
@@ -357,7 +357,7 @@ func _process(delta: float) -> void:
 		_flash -= delta
 		_art.queue_redraw()
 	elif not broken and SPECS[kind].get("animated", false):
-		_art.queue_redraw()
+		level.redraw_ambient([_art])
 	if not _chunks.is_empty():
 		_update_debris(delta)
 

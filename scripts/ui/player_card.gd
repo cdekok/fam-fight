@@ -9,7 +9,9 @@ const GOLD := Color("f2c94c")
 const WINS_TO_WIN := 5
 const BAR := Rect2(32, 13, 116, 8)
 ## The FAM meter strip, beside the round-win pips under the HP bar.
-const METER := Rect2(72, 24, 76, 4)
+const METER := Rect2(72, 24, 74, 4)
+const PORTRAIT_AT := Vector2(2, 2)
+const SLANT := 7.0          # the card leans, like the match intro's panels
 
 var player_index := 0
 var fighter: Fighter
@@ -19,6 +21,7 @@ var _portrait: FighterPortrait
 var _shown_hp := 1.0     # 0..1, follows the real HP
 var _trail_hp := 1.0     # 0..1, lags behind to show recent damage
 var _shake := 0.0
+var _state := []
 var _shown_meter := 0.0  # 0..1, eases toward the real meter
 
 
@@ -26,7 +29,7 @@ func _ready() -> void:
 	custom_minimum_size = SIZE
 	size = SIZE
 	_portrait = FighterPortrait.new()
-	_portrait.position = Vector2(2, 2)
+	_portrait.position = PORTRAIT_AT
 	_portrait.size = Vector2(26, 26)
 	_portrait.clip_contents = true
 	add_child(_portrait)
@@ -37,6 +40,7 @@ func set_fighter(f: Fighter, fighter_id: String) -> void:
 	_portrait.fighter_id = fighter_id
 	_shown_hp = 1.0
 	_trail_hp = 1.0
+	_state = []
 	queue_redraw()
 
 
@@ -53,8 +57,15 @@ func _process(delta: float) -> void:
 	_shake = maxf(_shake - delta, 0.0)
 	_shown_meter = move_toward(_shown_meter, fighter.meter / Fighter.METER_MAX, delta * 1.5)
 	_portrait.knocked_out = not fighter.alive
-	_portrait.position = Vector2(2, 2) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 10.0)
-	queue_redraw()
+	if _shake > 0.0 or _portrait.position != PORTRAIT_AT:
+		_portrait.position = PORTRAIT_AT + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 10.0)
+	# Redrawn only when something on it changed or pulses: text is the slowest thing the HUD draws.
+	var state := [_shown_hp, _trail_hp, _shown_meter, wins, fighter.alive, fighter.weapon,
+			fighter.ultimate != null and fighter.ultimate.is_running()]
+	var pulsing := (fighter.alive and _shown_hp <= 0.25) or fighter.meter_full()
+	if pulsing or state != _state:
+		_state = state
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -62,20 +73,16 @@ func _draw() -> void:
 	if fighter == null:
 		return
 	var font := SuburbArt.heading_font()
-	# panel: a gradient from the player's colour into dark navy, a glossy top edge and a slanted stripe
-	var dark := Color(0.07, 0.08, 0.14, 0.82)
-	var tint := Color(col.darkened(0.55), 0.9)
-	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(SIZE.x, 0), SIZE, Vector2(0, SIZE.y)]),
-			PackedColorArray([tint, dark, dark, tint]))
-	draw_rect(Rect2(0, 0, SIZE.x, SIZE.y * 0.45), Color(1, 1, 1, 0.05))
-	draw_rect(Rect2(0, 0, SIZE.x, 1), Color(1, 1, 1, 0.25))
-	draw_colored_polygon(PackedVector2Array([Vector2(SIZE.x - 18, 0), Vector2(SIZE.x - 12, 0),
-			Vector2(SIZE.x - 22, SIZE.y), Vector2(SIZE.x - 28, SIZE.y)]), Color(col, 0.18))
+	# panel: a leaning slab with an ink edge and a drop shadow, the player's colour fading into navy
 	var low := fighter.alive and _shown_hp <= 0.25
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
-	SuburbArt.frame(self, Rect2(Vector2.ZERO, SIZE), OUTLINE)
-	if low:
-		SuburbArt.frame(self, Rect2(Vector2(1, 1), SIZE - Vector2(2, 2)), Color(1.0, 0.25, 0.25, 0.4 + 0.5 * pulse))
+	var edge := OUTLINE.lerp(Color(1.0, 0.2, 0.2), (0.4 + 0.6 * pulse) if low else 0.0)
+	draw_colored_polygon(_slab(1.5, Vector2(1.5, 2.5)), Color(0.02, 0.02, 0.08, 0.4))
+	draw_colored_polygon(_slab(1.5), edge)
+	var dark := Color(0.09, 0.09, 0.18, 0.96)
+	var tint := Color(col.darkened(0.35), 0.98)
+	draw_polygon(_slab(0.0), PackedColorArray([tint, dark, dark, tint]))
+	draw_rect(Rect2(0, 0, SIZE.x, 1), Color(1, 1, 1, 0.3))
 	draw_rect(Rect2(1, 1, 28, 28), Color(col, 0.35))
 	SuburbArt.frame(self, Rect2(1, 1, 28, 28), col.lightened(0.2))   # portrait border
 	# name + (P1)
@@ -84,7 +91,7 @@ func _draw() -> void:
 	draw_string_outline(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, OUTLINE)
 	draw_string(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, GOLD)
 	var tag_at := at + Vector2(font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 3, 0)
-	var tag := "(P%d)" % (player_index + 1)
+	var tag := "(CPU)" if player_index in Game.bots else "(P%d)" % (player_index + 1)
 	draw_string_outline(font, tag_at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, OUTLINE)
 	draw_string(font, tag_at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col.lightened(0.15))
 	# held weapon, small and to the right
@@ -99,17 +106,19 @@ func _draw() -> void:
 	var bar_col := col
 	if fighter.alive and ult and ult.is_running() and ult.hp_bar_color.a > 0.0:
 		bar_col = ult.hp_bar_color
-	draw_rect(bar.grow(1), OUTLINE)
-	draw_rect(bar, Color("2a2230"))
-	draw_rect(Rect2(bar.position, Vector2(roundf(bar.size.x * _trail_hp), bar.size.y)), Color("fff2d6"))
-	var fill := Rect2(bar.position, Vector2(roundf(bar.size.x * _shown_hp), bar.size.y))
+	draw_colored_polygon(_lean(bar.grow(1.5)), OUTLINE)
+	draw_colored_polygon(_lean(bar), Color("2a2230"))
+	var trail := Rect2(bar.position, Vector2(bar.size.x * _trail_hp, bar.size.y))
+	if trail.size.x > 3.0:
+		draw_colored_polygon(_lean(trail), Color("fff2d6"))
+	var fill := Rect2(bar.position, Vector2(bar.size.x * _shown_hp, bar.size.y))
 	var fill_col := bar_col if _shown_hp > 0.25 or fmod(Time.get_ticks_msec() / 150.0, 2.0) < 1.0 \
 			else bar_col.lightened(0.4)
-	draw_rect(fill, fill_col)
-	draw_rect(Rect2(fill.position, Vector2(fill.size.x, 2)), fill_col.lightened(0.35))
-	draw_rect(Rect2(fill.position.x, fill.end.y - 2, fill.size.x, 2), fill_col.darkened(0.3))
-	for q in range(1, 10):   # ticks every 10%
-		draw_rect(Rect2(bar.position.x + roundf(bar.size.x * q / 10.0), bar.end.y - 3, 1, 3), Color(OUTLINE, 0.45))
+	if fill.size.x > 3.0:
+		var top := fill_col.lightened(0.28)
+		var bottom := fill_col.darkened(0.22)
+		draw_polygon(_lean(fill), PackedColorArray([top, top, bottom, bottom]))
+		draw_colored_polygon(_lean(Rect2(fill.position + Vector2(0, 1), Vector2(fill.size.x, 2))), Color(1, 1, 1, 0.38))
 	var hp_text := "KO" if not fighter.alive else "%d HP" % ceili(fighter.hp)
 	draw_string_outline(font, bar.position + Vector2(0, 7), hp_text, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 7, 2, OUTLINE)
 	draw_string(font, bar.position + Vector2(0, 7), hp_text, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 7,
@@ -122,6 +131,19 @@ func _draw() -> void:
 		if i < wins:
 			draw_rect(Rect2(pip.position, Vector2(pip.size.x, 1)), GOLD.lightened(0.5))
 	_draw_meter()
+
+
+## The card's outline: square on the portrait's side, leaning at the far end.
+func _slab(grow: float, shift := Vector2.ZERO) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(-grow, -grow) + shift, Vector2(SIZE.x + grow + 1.0, -grow) + shift,
+			Vector2(SIZE.x - SLANT + grow, SIZE.y + grow) + shift, Vector2(-grow, SIZE.y + grow) + shift])
+
+
+## A bar leaning the same way.
+func _lean(r: Rect2) -> PackedVector2Array:
+	var d := r.size.y * SLANT / SIZE.y
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x - d, r.end.y),
+			Vector2(r.position.x, r.end.y)])
 
 
 ## The FAM meter: fills in the fighter's effect colour; when full it shimmers and says ULT.

@@ -83,6 +83,7 @@ func build() -> void:
 	light_dir = Vector2(-0.3, -0.95)
 	rim_color = Color(0.86, 0.93, 1.0)
 	rim_strength = 0.3
+	mood = "winter"
 	ambient = Color(0.93, 0.95, 1.0)
 	_build_backdrop()
 	add_art(_draw_bank_back, -8)
@@ -141,9 +142,7 @@ func reset_round() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_snow_art.queue_redraw()
-	_far_art.queue_redraw()
-	for art in _moving_art:   # steam, waving flags
-		art.queue_redraw()
+	redraw_ambient([_far_art] + _moving_art)   # skaters far away, steam, waving flags
 	var step := int(_t * 3.0)   # the lights chase in steps
 	var tree_state := [_tree_angle, _tree.hp, _tree.broken, _tree.flashing(), _tree.wobble()]
 	if step != _lights_step or tree_state[2] != _tree_state[2]:

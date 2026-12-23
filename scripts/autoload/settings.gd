@@ -6,6 +6,9 @@ extends Node
 ## Godot 4.8 has its own Alt+Enter toggle, which doesn't save the choice. It is turned off in the project settings
 ## (enable_toggle_fullscreen_shortcut) so that one press doesn't toggle twice.
 
+## Emitted when the effects level (or the automatic fallback) changes.
+signal graphics_changed
+
 const PATH := "user://settings.cfg"
 const DISPLAY_MODES := ["windowed", "fullscreen", "exclusive"]
 const DISPLAY_NAMES := {"windowed": "Windowed", "fullscreen": "Fullscreen", "exclusive": "Exclusive fullscreen"}
@@ -19,6 +22,20 @@ const RESOLUTIONS: Array[Vector2i] = [
 var display_mode := "windowed"
 var resolution := Vector2i(1280, 720)
 var vsync := true
+## "auto" (the default) starts on high and steps down by itself when the game can't hold 60 fps; or a fixed level.
+var effects_pick := "auto"
+## The level in use: "high" (everything), "medium" (no bloom, softer fighter edges) or "low" (no film pass at all).
+var effects := "high"
+const EFFECTS := ["auto", "high", "medium", "low"]
+## Full-screen flashes and impact frames. Off for players who are sensitive to them.
+var flashes := true:
+	set(v):
+		flashes = v
+		graphics_changed.emit()
+## How hard the camera shakes, 0..1.
+var shake := 1.0
+## Controller vibration.
+var rumble := true
 ## Fighters drawn as toon-shaded 3D puppets (Puppet3D) instead of 2D pixel-art cut-outs.
 var fighters_3d := true
 ## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
@@ -46,6 +63,10 @@ func _load() -> void:
 		music_volume = cfg.get_value("audio", "music_volume", music_volume)
 		sfx_volume = cfg.get_value("audio", "sfx_volume", sfx_volume)
 		fight_song = cfg.get_value("audio", "fight_song", fight_song)
+		set_effects(cfg.get_value("graphics", "effects", effects_pick))
+		flashes = cfg.get_value("graphics", "flashes", flashes)
+		shake = clampf(cfg.get_value("graphics", "shake", shake), 0.0, 1.0)
+		rumble = cfg.get_value("input", "rumble", rumble)
 		if fight_song != Audio.SHUFFLE and fight_song not in Audio.fight_songs:
 			fight_song = Audio.SHUFFLE
 	if not FileAccess.file_exists(PATH) or "--resolution" in OS.get_cmdline_args():
@@ -66,10 +87,54 @@ func save() -> void:
 	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("graphics", "fighters_3d", fighters_3d)
+	cfg.set_value("graphics", "effects", effects_pick)
+	cfg.set_value("graphics", "flashes", flashes)
+	cfg.set_value("graphics", "shake", shake)
+	cfg.set_value("input", "rumble", rumble)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "fight_song", fight_song)
 	cfg.save(PATH)
+
+
+func set_effects(pick: String) -> void:
+	effects_pick = pick if pick in EFFECTS else "auto"
+	_use_effects("high" if effects_pick == "auto" else effects_pick)
+
+
+func _use_effects(level: String) -> void:
+	effects = level
+	_slow = 0.0
+	graphics_changed.emit()
+
+
+# --- Automatic effects level ----------------------------------------------------
+
+const SLOW_FRAME := 1.0 / 52.0     # slower than this misses 60 fps
+const SLOW_LIMIT := 2.5            # seconds' worth of slow frames (they drain away while it runs well)
+var _slow := 0.0
+var _last_us := 0
+
+
+## On "auto", steps the effects down a level when the game keeps missing 60 fps. It only ever steps down (until the
+## next start), so it can't flip back and forth. A single hitch (loading, dragging the window) hardly counts.
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var frame := (now - _last_us) / 1000000.0
+	_last_us = now
+	if effects_pick != "auto" or effects == "low" or frame > 0.25 or get_tree().paused:
+		return
+	_slow = maxf(_slow + (frame if frame > _slow_frame() else -frame * 0.5), 0.0)
+	if _slow > SLOW_LIMIT:
+		_use_effects("medium" if effects == "high" else "low")
+
+
+## A screen or frame limit below 60 (a Steam Deck set to 40 Hz) is a choice, not a slow machine.
+func _slow_frame() -> float:
+	var target := DisplayServer.screen_get_refresh_rate()
+	if Engine.max_fps > 0:
+		target = minf(target, Engine.max_fps) if target > 0.0 else float(Engine.max_fps)
+	return maxf(SLOW_FRAME, 1.15 / target) if target > 0.0 else SLOW_FRAME
 
 
 func apply() -> void:
