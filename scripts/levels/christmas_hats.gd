@@ -221,7 +221,8 @@ func _spawn_loose(old_art: Node2D, at: Vector2, rot: float, flip: float, k: floa
 		st.spin = _tips[old_art].spin
 	_tips[art] = st
 	body.set_meta("age", 0.0)
-	level.add_child(body)
+	# Deferred: a hit can come from a collision callback (a thrown snowball), when bodies can't be added.
+	level.add_child.call_deferred(body)
 	_loose.append(body)
 
 
