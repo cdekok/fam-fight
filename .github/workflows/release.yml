@@ -9,7 +9,7 @@ on:
   workflow_dispatch: # manual run from the Actions tab: builds only, no release
 
 env:
-  GODOT_VERSION: "4.7.2"
+  GODOT_VERSION: "4.8"
 
 permissions:
   contents: write

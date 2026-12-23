@@ -3,6 +3,8 @@ extends Node
 ## The game always lays out at 640x360 and renders at the window's native size (stretch mode
 ## canvas_items), so "resolution" is the window size in windowed mode. Fullscreen uses the monitor's own
 ## resolution. F11 or Alt+Enter toggles fullscreen from anywhere.
+## Godot 4.8 has its own Alt+Enter toggle, which doesn't save the choice. It is turned off in the project settings
+## (enable_toggle_fullscreen_shortcut) so that one press doesn't toggle twice.
 
 const PATH := "user://settings.cfg"
 const DISPLAY_MODES := ["windowed", "fullscreen", "exclusive"]

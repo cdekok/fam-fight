@@ -1,6 +1,6 @@
 # Fam Fight
 
-A chaotic local party fighter for 2–4 players, made with Godot 4.7. Physics-driven, floppy
+A chaotic local party fighter for 2–4 players, made with Godot 4.8. Physics-driven, floppy
 fighters brawl across a pixel-art suburb and grab weapons that drop from the sky. See
 [PLAN.md](PLAN.md) for the full game design.
 
@@ -16,7 +16,7 @@ On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special.
 
 ## Running from source
 
-Open the project in Godot 4.7 and press F5. Or run it from a terminal:
+Open the project in Godot 4.8 and press F5. Or run it from a terminal:
 
 ```sh
 godot --path .
@@ -24,7 +24,7 @@ godot --path .
 
 ## Building
 
-The export presets are in `export_presets.cfg`. You need Godot 4.7.2 with its export
+The export presets are in `export_presets.cfg`. You need Godot 4.8 with its export
 templates installed (Editor → Manage Export Templates).
 
 | Preset | Output | Notes |
