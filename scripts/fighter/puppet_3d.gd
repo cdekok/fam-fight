@@ -7,7 +7,7 @@ extends Node2D
 ## MSAA, and shown in the level with a smooth ink outline (puppet_smooth.gdshader), so the 2D camera, z order,
 ## shake and zoom all work as before. Each part turns a little toward the camera (a 3/4 view), so you see faces
 ## and chests instead of flat profiles. The faces are built from parts too (eyes, brows, mouth) and change with
-## the fighter's expression. PuppetMotion adds the acting: planted feet, weight, follow-through. Hair, skirts and
+## the fighter's expression (PuppetFace). PuppetMotion adds the acting: planted feet, weight, follow-through. Hair, skirts and
 ## drawstrings hang on springs (_loose). Settings.fighters_3d switches between this and the 2D sprites.
 
 const TOON := preload("res://scripts/fighter/toon.gdshader")
@@ -27,6 +27,7 @@ const MOUTH_INSIDE := Color("5a1e24")
 const TONGUE := Color("e0606e")
 const SWEAT := Color("8fd3ff")
 const BACK_SHADE := 0.86   # the limbs on the far side are a little darker, like the 2D art
+const FLASH_MSEC := 45        # real time
 static var _mesh_cache := {}
 
 var fighter: Fighter
@@ -46,6 +47,9 @@ var _cat := false
 var _eyes: Array[Dictionary] = []
 var _brows: Array[Dictionary] = []
 var _mouth := {}
+var _jaw: Node3D             # the chin and the mouth: drops open
+var _cheeks: Array[Dictionary] = []
+var _neck: Node3D            # only seen when a hit stretches it
 var _ears: Array[Dictionary] = []
 var _claws: Array[Node3D] = []
 var _sweat: Node3D
@@ -56,9 +60,11 @@ var _welt_mat: ShaderMaterial
 var _welt_age := -1.0         # seconds since the butt got snapped (-1: no welt)
 var _sick := 0.0              # how green the face is (a hit in the groin)
 var _last_welt_time := 0.0
-var _face := "-"
+var _acting: PuppetFace
 var _facing := 0
 var _flash := -1.0
+var _hits_flashed := 0
+var _hit_at := 0
 var _grey := -1.0
 var _scorch := -1.0
 var _t := 0.0
@@ -106,6 +112,14 @@ func _ready() -> void:
 		_build_cat()
 	else:
 		_build_human()
+	_acting = PuppetFace.new(fighter, _motion)
+	_acting.eyes = _eyes
+	_acting.brows = _brows
+	_acting.mouth = _mouth
+	_acting.jaw = _jaw
+	_acting.cheeks = _cheeks
+	_acting.ears = _ears
+	_acting.sweat = _sweat
 	_sprite = Sprite2D.new()
 	_sprite.texture = _viewport.get_texture()
 	_sprite.centered = false
@@ -162,7 +176,9 @@ func _sync(delta: float) -> void:
 		(_fists[side] as Node3D).scale = Vector3.ONE * (1.0 + 0.3 * float(_motion.fists[side]))
 	_update_loose(delta)
 	_crop(reach)
-	_update_face()
+	_acting.update(delta)
+	if _neck:
+		_neck.visible = _motion.neck_out() > 1.0
 	_update_welt()
 	_update_sick()
 	_update_tints()
@@ -209,7 +225,12 @@ func _apply_density() -> void:
 
 
 func _update_tints() -> void:
-	var flash := 1.0 if fighter._flash > 0.0 else 0.0
+	# A hit only blinks white: the hit-stop has to show the face. (Struck by lightning, it flickers all through.)
+	if _motion.hit_count != _hits_flashed:
+		_hits_flashed = _motion.hit_count
+		_hit_at = Time.get_ticks_msec()
+	var blink := Time.get_ticks_msec() - _hit_at < FLASH_MSEC or fighter._xray_time > 0.0
+	var flash := 1.0 if fighter._flash > 0.0 and blink else 0.0
 	var grey := 0.0 if fighter.alive else 1.0
 	var scorch := clampf(fighter._scorch_time, 0.0, 1.0) * 0.7
 	if flash == _flash and grey == _grey and is_equal_approx(scorch, _scorch):
@@ -587,18 +608,27 @@ func _build_head(node: Node3D) -> void:
 	# The jaw: a touch of stubble on the bald dad.
 	var jaw := Vector3(2.0, -2.5, 0)
 	var jaw_r := Vector3(3.9, 3.1, 4.3)
-	_ball(node, jaw, jaw_r, _mat(st.skin_color.darkened(0.06)) if bald else skin)
+	_jaw = Node3D.new()
+	node.add_child(_jaw)
+	_ball(_jaw, jaw, jaw_r, _mat(st.skin_color.darkened(0.06)) if bald else skin)
 	var bare := _mat(st.skin_color, {"outline": false})   # no ink inside the face: shading only, like the 2D art
 	_ball(node, Vector3(6.0, -0.4, 0), Vector3(1.1, 1.25, 0.95), bare)                 # nose
 	for z in [-5.3, 5.3]:
 		_ball(node, Vector3(-0.6, -0.3, z), Vector3(1.4, 1.9, 0.8), bare)                # ears
 	_ball(node, Vector3(3.6, -1.4, 3.6), Vector3(1.3, 0.9, 0.6), _mat(st.skin_color.lerp(Color(1, 0.5, 0.5), 0.3), {"outline": false}))   # cheek
 	_build_eyes(node, skull, radii, 23.0, 7.0, false)
-	_build_mouth(node, jaw, jaw_r, -2.0, false)   # on the jaw, which sticks out past the skull there
+	for z in [-1.0, 1.0]:   # puffed up when the wind goes out of them
+		var puff := _ball(node, Vector3(3.0, -2.5, z * 3.5), Vector3.ONE, _mat(st.skin_color.lerp(Color(1, 0.5, 0.5), 0.16), {"ink": 0.8}))
+		puff.visible = false
+		_cheeks.append({"node": puff})
+	_neck = _part("Neck")
+	_add(_neck, _mesh("cylinder", 1.7, 1.0), _mat(st.skin_color.darkened(0.08)), Vector3.ZERO)
+	_neck.visible = false
+	_build_mouth(_jaw, jaw, jaw_r, -2.0, false)   # on the jaw, which sticks out past the skull there
 	_build_hair(node, st)
 	if st.beard:
 		_build_beard(node, st)
-	_sweat = _ball(node, Vector3(-2.5, 6.0, 3.5), Vector3(0.8, 1.2, 0.6), _mat(SWEAT, {"emit": 0.4}))
+	_sweat = _ball(node, Vector3(1.6, 4.5, 4.8), Vector3(0.7, 1.15, 0.6), _mat(SWEAT, {"emit": 0.4, "ink": 0.8}))
 	_sweat.visible = false
 
 
@@ -726,12 +756,12 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 func _build_beard(node: Node3D, st: FighterStats) -> void:
 	var beard := _mat(st.hair_color, {"ink": 1.4})
 	var lit := _mat(st.hair_color.lightened(0.18), {"outline": false})
-	_ball(node, Vector3(2.0, -4.4, 0), Vector3(3.95, 2.5, 4.55), beard)                 # round the chin
+	_ball(_jaw, Vector3(2.0, -4.4, 0), Vector3(3.95, 2.5, 4.55), beard)                 # round the chin
 	for z in [-1.0, 1.0]:
 		_ball(node, Vector3(0.6, -1.6, z * 4.2), Vector3(2.6, 3.0, 1.2), beard)         # along the cheek
 		_ball(node, Vector3(-0.4, 0.6, z * 4.9), Vector3(1.5, 2.0, 1.0), beard)         # up to the sideburn
 		_ball(node, Vector3(5.95, -1.45, z * 1.0), Vector3(0.7, 0.42, 1.35), beard, Vector3(z * -0.3, 0, 0))   # moustache
-	_ball(node, Vector3(4.4, -5.8, 1.6), Vector3(1.4, 0.7, 1.4), lit)
+	_ball(_jaw, Vector3(4.4, -5.8, 1.6), Vector3(1.4, 0.7, 1.4), lit)
 
 
 ## Round wire-rimmed glasses: a rim around each eye, a bridge over the nose and the near temple arm.
@@ -773,6 +803,7 @@ func _build_eyes(node: Node3D, center: Vector3, radii: Vector3, yaw: float, pitc
 		else:
 			eye.white = _ball(e, Vector3(-0.15, 0, 0), Vector3(0.55, 1.45, 1.15), white)
 			eye.pupil = _ball(e, Vector3(0.3, -0.1, 0), Vector3(0.4, 0.95, 0.75), _mat(st.eye_color.darkened(0.35), {"outline": false}))
+		eye.white_at = eye.white.position
 		eye.pupil_at = eye.pupil.position
 		eye.pupil_scale = eye.pupil.scale
 		eye.white_scale = eye.white.scale
@@ -781,7 +812,31 @@ func _build_eyes(node: Node3D, center: Vector3, radii: Vector3, yaw: float, pitc
 		# x_x and >_<: two short strokes each, turned in the eye's plane.
 		eye.marks = [_ball(e, Vector3(0.25, 0, 0), Vector3(0.3, 0.26, 1.2), ink),
 				_ball(e, Vector3(0.25, 0, 0), Vector3(0.3, 0.26, 1.2), ink)]
+		eye.hood = _ball(e, Vector3.ZERO, Vector3.ONE, _mat(st.skin_color.darkened(0.1), {"ink": 0.9}))
+		eye.hood.visible = false
+		eye.swirl = _build_swirl(e, ink)
+		eye.tears = []
+		for i in 3:
+			var drop := _ball(e, Vector3.ZERO, Vector3.ONE, _mat(SWEAT, {"emit": 0.6, "outline": false}))
+			drop.visible = false
+			eye.tears.append(drop)
 		_eyes.append(eye)
+
+
+## The spiral of a dizzy eye, lying on the eyeball (which is about 1.45 across here).
+func _build_swirl(eye: Node3D, ink: Material) -> Node3D:
+	var swirl := Node3D.new()
+	eye.add_child(swirl)
+	var last := Vector3.ZERO
+	for i in range(1, 15):
+		var a := i * 0.72
+		var p := Vector3(0, sin(a), cos(a)) * i * 0.082
+		p.x = -0.25 * p.length_squared()   # hugging the ball
+		_add(swirl, _mesh("capsule", 0.16, last.distance_to(p) + 0.3), ink, (last + p) * 0.5,
+				Basis(Quaternion(Vector3.UP, (p - last).normalized())))
+		last = p
+	swirl.visible = false
+	return swirl
 
 
 func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, cat: bool) -> void:
@@ -814,6 +869,18 @@ func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, c
 		var dir := (p1 - p0).normalized()
 		_add(smile, _mesh("capsule", 0.26, p0.distance_to(p1) + 0.52), lip, (p0 + p1) * 0.5, Basis(Quaternion(Vector3.UP, dir)))
 	_mouth.smile = smile
+	# A wobbly line, for the queasy and the dizzy.
+	var wave := Node3D.new()
+	m.add_child(wave)
+	var from := Vector3(0, 0, -half)
+	for i in range(1, 13):
+		var to := Vector3(0, 0.42 * w * sin(i / 12.0 * TAU * 1.5), lerpf(-half, half, i / 12.0))
+		to.x = -0.08 * absf(to.z)
+		_add(wave, _mesh("capsule", 0.26, from.distance_to(to) + 0.5), lip, (from + to) * 0.5,
+				Basis(Quaternion(Vector3.UP, (to - from).normalized())))
+		from = to
+	wave.visible = false
+	_mouth.wave = wave
 	var open := Node3D.new()
 	m.add_child(open)
 	_mouth.hole = _ball(open, Vector3(0.05, 0, 0), Vector3(0.45, 1.0, 1.0), inside)
@@ -823,9 +890,26 @@ func _build_mouth(node: Node3D, center: Vector3, radii: Vector3, pitch: float, c
 		_mouth.fangs = [_spike(open, Vector3(0.25, 0.9, 0.6), Vector3.DOWN, 0.3, 0.9, white),
 				_spike(open, Vector3(0.25, 0.9, -0.6), Vector3.DOWN, 0.3, 0.9, white)]
 	_mouth.open = open
-	_mouth.grit = _ball(m, Vector3(0.1, 0, 0), Vector3(0.4, 0.6, 1.8), white)
-	_ball(_mouth.grit, Vector3(0.6, 0, 0), Vector3(0.2, 0.18, 0.95), inside)
-	_mouth.ko = _ball(m, Vector3(0.1, -0.35, 0.5), Vector3(0.35, 0.65, 0.55), _mat(Color("ff7a8a"), {"outline": false}))
+	# Clenched teeth: a white slab with the lines between them.
+	var grit := Node3D.new()
+	m.add_child(grit)
+	_ball(grit, Vector3(0.1, 0, 0), Vector3(0.4, 0.75, 1.8), _mat(Color.WHITE, {"ink": 1.2}))
+	_ball(grit, Vector3(0.46, 0, 0), Vector3(0.1, 0.09, 1.55), inside)
+	for z in [-1.1, -0.4, 0.3, 1.0]:
+		_ball(grit, Vector3(0.44, 0, z), Vector3(0.1, 0.55, 0.07), inside)
+	_mouth.grit = grit
+	_mouth.gap = _ball(m, Vector3.ZERO, Vector3(0.2, 0.34, 0.34), _mat(MOUTH_INSIDE, {"outline": false}))
+	# The tongue that lolls out: two flat pieces hanging from the lip.
+	var loll := Node3D.new()
+	m.add_child(loll)
+	var wet := _mat(TONGUE, {"ink": 1.0, "gloss": 0.5})
+	_ball(loll, Vector3(0, -0.8, 0), Vector3(0.42, 1.1, 0.85), wet)
+	var tip := Node3D.new()
+	tip.position = Vector3(0, -1.5, 0)
+	loll.add_child(tip)
+	_ball(tip, Vector3(0, -0.6, 0), Vector3(0.45, 1.05, 0.95), wet)
+	_mouth.loll = loll
+	_mouth.tip = tip
 
 
 func _build_upper_arm(node: Node3D, back: bool) -> void:
@@ -1085,173 +1169,3 @@ func _color_cat_eyes() -> void:
 		var amber := near == (_facing > 0)
 		var glow := {"emit": 0.7} if st.fur_pattern == "tiger" else {}
 		(eye.white as MeshInstance3D).material_override = _mat(st.eye_color if amber else st.shoe_accent, glow)
-
-
-# --- Faces ------------------------------------------------------------------------
-
-func _update_face() -> void:
-	var face := (fighter._face if fighter._face != "" else "normal") if fighter.alive else "ko"
-	if face == "dizzy":   # the pupils spin
-		for eye in _eyes:
-			var a: float = _t * 14.0 * eye.side
-			(eye.pupil as Node3D).position = eye.pupil_at + Vector3(0, sin(a), cos(a)) * 0.45
-	if face == "twang" and not _cat:   # teeth chattering
-		var chatter := fmod(_t, 0.09) < 0.045
-		(_mouth.grit as Node3D).visible = chatter
-		(_mouth.open as Node3D).visible = not chatter
-		(_mouth.teeth as Node3D).visible = not chatter
-	if face == _face:
-		return
-	_face = face
-	for eye in _eyes:
-		_set_eye(eye, face)
-	for brow in _brows:
-		_set_brow(brow, face)
-	_set_mouth(face)
-	if _sweat:
-		_sweat.visible = face in ["hurt", "sting_front", "sting_back", "wince", "nutshot", "twang"]
-	for ear in _ears:   # the cat pins her ears back
-		var flat := face in ["hurt", "ko", "sting_back", "sting_front", "wince", "launch", "dizzy", "angry", "nutshot",
-				"twang"]
-		(ear.node as Node3D).rotation = Vector3(-0.9 * ear.side, 0, 1.0) if flat else Vector3.ZERO
-
-
-func _set_eye(eye: Dictionary, face: String) -> void:
-	var white: MeshInstance3D = eye.white
-	var pupil: MeshInstance3D = eye.pupil
-	var glint: MeshInstance3D = eye.glint
-	var lid: MeshInstance3D = eye.lid
-	var marks: Array = eye.marks
-	var open := true
-	var mark_mode := ""
-	white.scale = eye.white_scale
-	pupil.scale = eye.pupil_scale
-	pupil.position = eye.pupil_at
-	match face:
-		"blink":
-			open = false
-		"ko":
-			open = false
-			mark_mode = "x"
-		"hurt", "sting_front":
-			open = false
-			mark_mode = "chevron"
-		"wince":   # one eye squeezed shut
-			if eye.side < 0.0:
-				white.scale = eye.white_scale * Vector3(1, 0.7, 1)
-			else:
-				open = false
-				mark_mode = "chevron"
-		"shout", "angry":
-			white.scale = eye.white_scale * Vector3(1, 0.72, 1)
-			pupil.scale = eye.pupil_scale * Vector3(1, 0.8, 1)
-		"launch", "sting_back", "twang":
-			white.scale = eye.white_scale * 1.3
-			pupil.scale = eye.pupil_scale * (1.25 if _cat and face == "launch" else 0.45)
-		"nutshot":   # bulging out, tiny pupils crossed toward the nose
-			white.scale = eye.white_scale * Vector3(1.4, 1.5, 1.4)
-			white.position = Vector3(0.35, 0.2, 0)
-			pupil.scale = eye.pupil_scale * 0.4
-			pupil.position = eye.pupil_at + Vector3(0.7, 0.15, -0.55 * float(eye.side))
-	if face != "nutshot":
-		white.position = Vector3(-0.2 if _cat else -0.15, 0, 0)
-	white.visible = open
-	pupil.visible = open
-	glint.visible = open and face != "dizzy"
-	lid.visible = not open and mark_mode == ""
-	marks[0].visible = mark_mode != ""
-	marks[1].visible = mark_mode != ""
-	match mark_mode:
-		"x":
-			marks[0].rotation = Vector3(0.8, 0, 0)
-			marks[1].rotation = Vector3(-0.8, 0, 0)
-			marks[0].position = Vector3(0.25, 0, 0)
-			marks[1].position = Vector3(0.25, 0, 0)
-		"chevron":   # > pointing at the nose
-			var s: float = eye.side
-			marks[0].rotation = Vector3(0.5, 0, 0)
-			marks[1].rotation = Vector3(-0.5, 0, 0)
-			marks[0].position = Vector3(0.25, 0.35, 0.1 * s)
-			marks[1].position = Vector3(0.25, -0.35, 0.1 * s)
-			marks[0].scale = Vector3(0.3, 0.26, 0.75)
-			marks[1].scale = Vector3(0.3, 0.26, 0.75)
-	if mark_mode == "x":
-		marks[0].scale = Vector3(0.3, 0.26, 1.2)
-		marks[1].scale = Vector3(0.3, 0.26, 1.2)
-
-
-func _set_brow(brow: Dictionary, face: String) -> void:
-	var mesh: MeshInstance3D = brow.mesh
-	var s: float = brow.side
-	var tilt: float = brow.get("tilt", 0.0)   # + : the inner end (toward the nose) goes down
-	var lift := 0.0
-	match face:
-		"shout", "angry":
-			tilt = maxf(tilt, 0.45)
-			lift = -0.3
-		"hurt", "sting_front", "wince", "ko":
-			tilt = -0.35
-		"launch", "sting_back", "twang":
-			lift = 0.7
-			tilt = -0.15
-		"nutshot":
-			lift = 1.2
-			tilt = -0.5
-	mesh.position = Vector3(0.3, brow.get("y", 2.1) + lift, 0)
-	# The brow lies along the eye's z; its inner end is toward -z on the near eye and +z on the far one.
-	mesh.rotation = Vector3(-tilt * s, 0, 0)
-
-
-func _set_mouth(face: String) -> void:
-	var smile: Node3D = _mouth.smile
-	var open: Node3D = _mouth.open
-	var hole: MeshInstance3D = _mouth.hole
-	var teeth: MeshInstance3D = _mouth.teeth
-	var tongue: MeshInstance3D = _mouth.tongue
-	var grit: MeshInstance3D = _mouth.grit
-	var ko: MeshInstance3D = _mouth.ko
-	smile.visible = false
-	open.visible = false
-	grit.visible = false
-	ko.visible = false
-	teeth.visible = false
-	tongue.visible = false
-	for fang: Node3D in _mouth.get("fangs", []):
-		fang.visible = _cat
-	var k := 0.75 if _cat else 1.0
-	match face:
-		"shout", "angry" when not _cat:
-			open.visible = true
-			teeth.visible = true
-			hole.scale = Vector3(0.45, 1.5, 1.8) * Vector3(1, k, k)
-			if face == "angry":
-				open.visible = false
-				grit.visible = true
-		"shout", "angry", "hurt", "launch", "sting_back", "twang" when _cat:
-			open.visible = true
-			tongue.visible = true
-			hole.scale = Vector3(0.45, 1.4, 1.3)
-		"hurt":
-			open.visible = true
-			tongue.visible = true
-			hole.scale = Vector3(0.45, 1.3, 1.0)
-		"launch", "sting_back":
-			open.visible = true
-			tongue.visible = true
-			hole.scale = Vector3(0.45, 1.9, 1.25)
-		"twang":   # clenched, chattering teeth (see _update_face)
-			open.visible = true
-			teeth.visible = true
-			hole.scale = Vector3(0.45, 0.9, 1.6)
-		"nutshot":   # a tiny, tall "o" (the squeal)
-			open.visible = true
-			hole.scale = Vector3(0.45, 1.25, 0.6) * Vector3(1, k, k)
-		"sting_front", "wince":
-			grit.visible = true
-		"ko", "dizzy":
-			smile.visible = true
-			smile.scale = Vector3(1, -0.6, 0.8)   # a wobbly frown
-			ko.visible = face == "ko" or _cat
-		_:
-			smile.visible = true
-			smile.scale = Vector3.ONE

@@ -5,12 +5,15 @@ extends RefCounted
 ## reach, timing and balance stay exactly the same.
 ##
 ## What it adds, all fading out as the body goes limp (a knocked-out fighter is pure ragdoll):
-## - feet planted on the ground (two-bone IK, on slopes too), a run cycle with a flight phase, heel strike and toe-off
+## - feet planted on the ground (two-bone IK, on slopes too) and a walk of their own for every fighter (GAIT): a dad's
+##   strut, a waddle, a ninja run... with legs that whirl on the spot at the start and heels that dig in to stop
+## - floppy arms: every arm pose goes through loose springs, so they lag, flap and swing on like a rag doll's
 ## - hips and shoulders twisting against each other in the run, and into every punch and kick
 ## - weight: springs that dip the body on a landing, lean it into speeding up and braking, overshoot after a strike
 ## - squash and stretch from the feet, a somersault on the double jump, turning round through the camera
-## - hits, the cartoon way: a snap into the pain during the hit-stop, a different reaction for each place that got hit,
-##   a squashed face, a launched body stretching along its flight and going flat against whatever stops it
+## - hits, the cartoon way: a snap into the pain during the hit-stop, a different reaction for each place that got hit
+##   with a gag picked on top (the head spinning round, shooting up on its neck, squashed into the shoulders...), a body
+##   wobbling like jelly on noodle knees, rubber limbs stretching out in flight and going flat against whatever stops it
 ## - breathing, each fighter's own stance and bounce, eyes on the nearest rival, a cheer for the last one standing
 ##
 ## It works in a frame that faces the way the fighter faces: x forward, y up, z toward the camera, in game units from
@@ -32,7 +35,7 @@ const CAT_ROOTS := {"Arm": Vector2(6.0, -1.5), "Leg": Vector2(-6.0, -1.0)}   # s
 const TURN_TIME := 0.13
 const FLIP_TIME := 0.42     # the somersault
 const CHEER_DELAY := 0.5
-const REEL_TIME := 0.42     # how long a light hit is acted out (they can already fight back sooner)
+const REEL_TIME := 0.6      # how long a light hit is acted out (they can already fight back sooner)
 const SHIVER_TIME := 0.13   # real seconds: the shudder during the hit-stop
 const SHAKE_OFF_TIME := 0.7 # back on their feet: shaking the stars out
 
@@ -49,6 +52,49 @@ const STYLE := {
 	"janna": {"bounce": 0.8, "hz": 2.0, "sway": 0.9, "guard": [0.65, 2.0, 0.9, 1.9], "stance": 3.2, "lean": -0.02},
 	"johan": {"bounce": 0.4, "hz": 1.6, "sway": 0.7, "guard": [0.5, 2.0, 0.7, 1.95], "stance": 4.2, "lean": 0.0},
 }
+## How each fighter gets about.
+## stride: the length of a step (shorter: quicker little steps); down: the share of the cycle a foot is on the ground;
+## lift: how high the feet come up; kick: when they are highest (< 1 behind, a heel kick; > 1 in front, a high knee);
+## toes: how much the feet flap; rise: how tall they walk; bob: how far the body bounces with each step; air: it is
+## highest between the steps (a run, a skip) and not over the standing leg (a walk); lean: back (+) or forward (-);
+## rock: the trunk swinging to and fro with the legs; roll: ... and from side to side; twist, hips: the shoulders and
+## hips turning; turn: the chest open to the camera; head: how loosely the head nods along; peck: ... and jabs forward;
+## arm: [upper arm, its swing, elbow, its swing, out to the side]; flop: how stiff the arms are (Hz, lower = floppier).
+const GAIT := {
+	# A ninja run: nose first, arms streaming out behind like two scarves.
+	"kai": {"stride": 0.95, "down": 0.36, "lift": 8.5, "kick": 0.8, "toes": 1.0, "rise": 0.4, "bob": 1.5, "air": true,
+		"lean": -0.36, "rock": 0.05, "roll": 0.1, "twist": 0.18, "hips": 0.3, "turn": 0.1, "head": 0.1, "peck": 0.3,
+		"arm": [-1.35, 0.22, 0.05, 0.3, 0.35], "flop": 3.2},
+	# The dad strut: chest out, leaning back, high knees, arms swinging like he owns the street.
+	"chris": {"stride": 1.0, "down": 0.44, "lift": 7.5, "kick": 1.25, "toes": 1.5, "rise": 1.8, "bob": 1.9, "air": false,
+		"lean": 0.17, "rock": 0.07, "roll": 0.16, "twist": 0.42, "hips": 0.25, "turn": 0.2, "head": 0.13, "peck": 1.0,
+		"arm": [0.05, 1.15, 0.55, 0.45, 0.25], "flop": 3.6},
+	# A catwalk sashay, all hips, the hands flicking.
+	"philas": {"stride": 1.05, "down": 0.42, "lift": 5.5, "kick": 1.1, "toes": 1.1, "rise": 1.9, "bob": 1.5, "air": false,
+		"lean": 0.08, "rock": 0.08, "roll": 0.26, "twist": 0.55, "hips": 0.7, "turn": 0.25, "head": 0.08, "peck": 0.4,
+		"arm": [-0.1, 0.8, 0.9, 0.8, 0.45], "flop": 3.4},
+	# A furious little shuffle: bent over, elbows in, hands dangling in front.
+	"grandma": {"stride": 0.62, "down": 0.5, "lift": 3.6, "kick": 1.0, "toes": 0.8, "rise": -0.6, "bob": 0.9, "air": false,
+		"lean": -0.3, "rock": 0.05, "roll": 0.2, "twist": 0.3, "hips": 0.35, "turn": 0.1, "head": 0.16, "peck": 0.9,
+		"arm": [0.35, 0.3, 1.5, 0.35, 0.2], "flop": 4.2},
+	# A penguin: belly first on stiff legs, tipping from side to side with the arms sticking out.
+	"jan": {"stride": 0.85, "down": 0.5, "lift": 4.2, "kick": 1.2, "toes": 1.4, "rise": 2.4, "bob": 1.4, "air": false,
+		"lean": 0.2, "rock": 0.13, "roll": 0.38, "twist": 0.3, "hips": 0.4, "turn": 0.35, "head": 0.1, "peck": 0.2,
+		"arm": [-0.35, 0.45, 0.5, 0.2, 0.75], "flop": 3.0},
+	# A kid let loose: arms flailing over his head.
+	"ivar": {"stride": 0.8, "down": 0.36, "lift": 9.0, "kick": 0.85, "toes": 1.3, "rise": 0.8, "bob": 2.2, "air": true,
+		"lean": -0.12, "rock": 0.12, "roll": 0.2, "twist": 0.35, "hips": 0.35, "turn": 0.2, "head": 0.18, "peck": 0.3,
+		"arm": [2.55, 0.75, 0.35, 0.8, 0.45], "flop": 3.0},
+	# Skipping along, light as a feather, big loose arms.
+	"janna": {"stride": 1.15, "down": 0.32, "lift": 8.0, "kick": 1.3, "toes": 1.4, "rise": 1.4, "bob": 3.0, "air": true,
+		"lean": 0.05, "rock": 0.08, "roll": 0.16, "twist": 0.45, "hips": 0.35, "turn": 0.2, "head": 0.12, "peck": 0.3,
+		"arm": [0.1, 1.45, 0.25, 0.35, 0.4], "flop": 3.4},
+	# A lanky lope: slouching, head pecking, arms hanging like wet spaghetti.
+	"johan": {"stride": 1.25, "down": 0.4, "lift": 6.5, "kick": 0.95, "toes": 1.6, "rise": 0.9, "bob": 2.3, "air": false,
+		"lean": -0.2, "rock": 0.1, "roll": 0.14, "twist": 0.4, "hips": 0.3, "turn": 0.1, "head": 0.2, "peck": 1.8,
+		"arm": [0.3, 0.7, 0.12, 0.25, 0.15], "flop": 2.4},
+}
+
 const DEFAULT_STYLE := {"bounce": 0.5, "hz": 1.7, "sway": 0.7, "guard": [0.5, 2.1, 0.7, 2.0], "stance": 3.8, "lean": 0.0}
 
 
@@ -63,7 +109,16 @@ class Spring:
 		hz = frequency
 		damping = damping_ratio
 
+	## Straight to `at`, and standing still there.
+	func snap(at: float) -> void:
+		x = at
+		v = 0.0
+
 	func to(target: float, delta: float) -> float:
+		if absf(target - x) < 0.0005 and absf(v) < 0.005:   # settled
+			x = target
+			v = 0.0
+			return x
 		var w := hz * TAU
 		var steps := clampi(ceili(delta * w / 0.5), 1, 8)   # small enough steps to stay stable at any frame rate
 		var dt := delta / steps
@@ -86,15 +141,31 @@ var fists := {"L": 0.0, "R": 0.0}
 var head_velocity := Vector2.ZERO
 var body_velocity := Vector2.ZERO
 
+## The last hit, for the face: counts up with every hit; where it landed ("head", "gut", "back", "leg") and which gag.
+var hit_count := 0
+var hit_kind := ""
+var gag := ""
+
 var _f: Fighter
 var _cat := false
 var _s := 1.0
 var _style := {}
+var _walk := {}               # this fighter's line of GAIT
 var _t := 0.0
 var _w := 0.0                 # how much of this layer shows: 1 in control, 0 limp
 var _own_legs := 0.0          # how much the feet are placed here (1) or by the physics pose (0)
 var _own_arms := {"L": 0.0, "R": 0.0}
 var _gait := 0.0
+var _phase := 0.0             # the walk cycle: PI is one step (the left foot lands at PI/2)
+var _step_count := 0
+var _still_time := 0.0
+var _scramble := 0.0          # setting off: the legs whirl before they get a grip
+var _brake := 0.0             # stopping: heels in, leaning back
+var _brake_time := 0.0
+var _slowing := 0.0
+var _tick_speed := 0.0
+var _speed_tick := 0
+var _flops := {}              # each arm's two loose springs: the upper arm (from the spine) and the elbow
 var _run_dir := 1.0
 var _was_grounded := true
 var _was_attacking := ""
@@ -129,6 +200,7 @@ var _jolt := Spring.new(5.0, 0.35)      # a hit rocking the body
 # Being hit.
 var _reel := -1.0             # >= 0: acting out a hit (seconds since)
 var _reel_kind := ""          # "head", "gut", "back", "leg" or "balance" (thrown off balance, nothing hurts)
+var _rng := RandomNumberGenerator.new()   # its own, so the show never changes what the game rolls
 var _reel_in := 0.0           # snaps to 1 in real time, so the pose already shows while the hit-stop holds
 var _reel_power := 1.0
 var _reel_foot := "R"         # the foot that steps back, or the leg that hurts
@@ -141,16 +213,27 @@ var _last_velocity := Vector2.ZERO
 var _splat_axis := Vector3.UP
 var _smear := Vector2.ZERO    # which way, and how much, a flying body is stretched
 var _whip := Spring.new(3.0, 0.28)      # the head turning on its neck (yaw)
-var _neck := Spring.new(6.0, 0.22)      # the neck shooting out (game units)
+var _whirl := 0.0                       # ... and spinning all the way round
+var _neck := Spring.new(3.8, 0.16)      # the neck shooting out (game units)
+var _dent_down := false                 # squashed from above instead of from the front
+var _swell := Spring.new(2.6, 0.3)      # the head blown up by the blow
+var _jelly := Spring.new(2.7, 0.13)     # the body swaying over its feet like a pudding
+var _rubber := Spring.new(3.2, 0.22)    # the limbs stretched out in flight, snapping back
+var _noodle := 0.0                      # knees like cooked spaghetti
 var _dent := Spring.new(6.5, 0.2)       # the head squashed flat by the blow, then wobbling like a jelly
-var _splat := Spring.new(4.6, 0.3)      # the whole body squashed against the ground or a wall
+var _splat := Spring.new(3.4, 0.24)      # the whole body squashed against the ground or a wall
 
 
 func _init(fighter: Fighter) -> void:
 	_f = fighter
 	_cat = fighter is CatFighter
 	_style = STYLE.get(fighter.fighter_id(), DEFAULT_STYLE)
+	_walk = GAIT.get(fighter.fighter_id(), GAIT.chris)
 	_t = fighter.player_index * 1.7   # nobody breathes in step
+	_rng.randomize()
+	for hand: String in ["L", "R"]:
+		_flops[hand] = [Spring.new(9.0, 0.5), Spring.new(9.0, 0.5)]
+	fighter.own_steps = not _cat
 	side = fighter.facing
 	_was_facing = side
 	fighter.took_hit.connect(_on_hit)
@@ -177,6 +260,9 @@ func _on_hit(_fighter: Fighter, damage: float, knockback: Vector2, part: RigidBo
 		_reel_kind = "gut" if _hits % 2 else "head"
 	else:
 		_reel_kind = "gut"
+	hit_count += 1
+	hit_kind = _reel_kind
+	gag = _pick_gag(_reel_kind)
 	_reel_foot = where.right(1) if _reel_kind == "leg" else ("L" if _hits % 2 else "R")
 	_reel = 0.0
 	_reel_in = 0.0
@@ -186,11 +272,29 @@ func _on_hit(_fighter: Fighter, damage: float, knockback: Vector2, part: RigidBo
 	_shake_off = 0.0
 	# The springs jump straight to the worst of it: the hit-stop holds on that, and then they swing back.
 	var face := 1.0 if _reel_kind == "head" else 0.45
-	_dent.x = minf(0.34 * k * face, 0.42)
-	_dent.v = 0.0
-	_neck.x = minf(3.2 * k * face, 4.0)
-	_whip.x = clampf(1.0 * k * face * (1.0 if _hits % 2 else -1.0), -1.3, 1.3)
-	_whip.v = 0.0
+	var back := -1.0 if from_front else 1.0       # which way the blow sends them
+	var turn := 1.0 if _hits % 2 else -1.0
+	_dent_down = gag == "pancake"
+	_dent.snap(minf(0.36 * k * face, 0.5))
+	_neck.snap(minf(3.2 * k * face, 4.0))
+	_whip.snap(clampf(1.0 * k * face * turn, -1.3, 1.3))
+	_swell.snap(minf(0.2 * k, 0.32))
+	_jelly.snap(clampf(0.26 * k * back, -0.4, 0.4))
+	_noodle = maxf(_noodle, minf(0.75 * k, 1.0))
+	_whirl = 0.0
+	match gag:
+		"spin":       # right round, twice
+			_whirl = TAU * 2.0 * turn
+			_whip.snap(0.0)
+		"boing":      # a jack-in-the-box
+			_neck.snap(minf(9.0 * k, 11.0))
+		"pancake":    # hammered down between the shoulders
+			_dent.snap(minf(0.5 * k, 0.55))
+			_neck.snap(-3.0)
+		"accordion":  # the whole body folded up, and out again
+			_squash.snap(-0.32 * minf(k, 1.1))
+	if heavy and _reel_kind == "head":   # there goes a tooth
+		Vfx.teeth(_f.get_parent(), _f.face_point(), knockback)
 	match _reel_kind:
 		"head":
 			_nod.x = minf(0.75 * k, 0.9)
@@ -207,7 +311,33 @@ func _on_hit(_fighter: Fighter, damage: float, knockback: Vector2, part: RigidBo
 	_nod.v = 0.0
 	_jolt.v = 0.0
 	_twist.v += k * 12.0 * (1.0 if _hits % 2 else -1.0)
-	_squash.v += (2.2 if _reel_kind == "gut" else -1.6) * k
+	if gag != "accordion":
+		_squash.v += (2.2 if _reel_kind == "gut" else -1.6) * k
+
+
+## A gag to go with a hit there, never the same one twice running.
+func _pick_gag(kind: String) -> String:
+	var all: Array = {"head": ["snap", "spin", "boing", "pancake"], "gut": ["fold", "accordion", "hiccup"]}.get(kind, [kind])
+	var fresh := all.filter(func(other: String) -> bool: return other != gag)
+	return kind if fresh.is_empty() else fresh[_rng.randi() % fresh.size()]
+
+
+## Still acting out a hit: the face stays with it.
+func is_reeling() -> bool:
+	return _reeling() > 0.15
+
+
+## How far the neck is stretched (game units at body scale 1).
+func neck_out() -> float:
+	return _neck.x
+
+
+func is_shaking_off() -> bool:
+	return _shake_off > 0.0
+
+
+func is_running() -> bool:
+	return _w > 0.6 and _gait > 0.6 and _reel < 0.0
 
 
 # --- Every frame ----------------------------------------------------------------
@@ -231,6 +361,8 @@ func update(delta: float) -> void:
 	_w = move_toward(_w, control, delta * (14.0 if control < _w else 7.0))
 	_update_turn(delta)
 	_update_hurt(delta)
+	if not _cat:
+		_update_gait(delta)
 	_update_springs(delta, acting)
 	_update_awareness(delta)
 	if _cat:
@@ -260,7 +392,8 @@ func _update_hurt(delta: float) -> void:
 	_reel_in = move_toward(_reel_in, 1.0, real * 28.0)
 	if _reel >= 0.0:
 		# Hitting back, blocking or jumping away cuts it short.
-		_reel += delta * (4.0 if _f.stun_time <= 0.0 and (_busy() or _f.blocking or not _f.grounded) else 1.0)
+		var cut := _busy() or _f.blocking or not _f.grounded or _reel > 0.2 and absf(body_velocity.x) > 70.0
+		_reel += delta * (4.0 if _f.stun_time <= 0.0 and cut else 1.0)
 		if _reel >= REEL_TIME:
 			_reel = -1.0
 	elif _f._recoil_time > 0.0:   # thrown off balance without being hurt: a parried attack
@@ -269,9 +402,15 @@ func _update_hurt(delta: float) -> void:
 		_reel_kind = "balance"
 		_reel_power = 1.0
 	_whip.to(0.0, delta)
-	_neck.to(0.0, delta)
+	_whirl *= exp(-delta * 9.0)
+	if absf(_whirl) < 0.03:
+		_whirl = 0.0
+	_neck.to(maxf(_rubber.x, 0.0) * 7.0, delta)
 	_dent.to(0.0, delta)
-	_dent.x = clampf(_dent.x, -0.25, 0.42)
+	_dent.x = clampf(_dent.x, -0.28, 0.55)
+	_swell.to(0.0, delta)
+	_jelly.to(0.0, delta)
+	_noodle = move_toward(_noodle, 0.0, delta * (3.5 if _busy() or absf(body_velocity.x) > 70.0 else 0.9))
 
 	# Back up after a knockdown: a good shake of the head.
 	if _f._knocked_down:
@@ -287,14 +426,49 @@ func _update_hurt(delta: float) -> void:
 	_last_velocity = body_velocity
 	if limp and _shiver <= 0.0 and lost.length() > 110.0 and _splat.x < 0.12:
 		_splat_axis = Vector3(lost.x, lost.y, 0.0).normalized()   # away from what they hit
-		_splat.x = clampf(lost.length() / 800.0, 0.14, 0.4)
+		_splat.x = clampf(lost.length() / 650.0, 0.18, 0.52)
 		_splat.v = 0.0
 	_splat.to(0.0, delta)
-	_splat.x = clampf(_splat.x, -0.2, 0.4)
+	_splat.x = clampf(_splat.x, -0.24, 0.52)
+	_rubber.to(clampf((body_velocity.length() - 200.0) / 1500.0, 0.0, 0.42) if limp else 0.0, delta)
+	_rubber.x = clampf(_rubber.x, -0.18, 0.5)
 	var smear := Vector2.ZERO
 	if limp and body_velocity.length() > 160.0:
-		smear = body_velocity.normalized() * clampf((body_velocity.length() - 160.0) / 2200.0, 0.0, 0.24)
+		smear = body_velocity.normalized() * clampf((body_velocity.length() - 160.0) / 2200.0, 0.0, 0.3)
 	_smear = _smear.lerp(smear, 1.0 - exp(-delta * 22.0))
+
+
+## The walk cycle: runs with the ground covered, so the planted foot stays put; and the way they set off and stop.
+func _update_gait(delta: float) -> void:
+	var on := _f.grounded and _f.posture == Fighter.Posture.STAND and _w > 0.3
+	var vx := body_velocity.x - _f.floor_speed() * _f.facing   # (standing on a conveyor belt is not walking)
+	var speed := absf(vx)
+	var calm := _f.stun_time <= 0.0 and _reel < 0.0
+	if on and calm and speed > 35.0 and _still_time > 0.12:
+		_scramble = 1.0
+		Vfx.dust(_f.get_parent(), _f.torso.global_position + Vector2(-_f.facing * 4.0, maxf(_f._ground_dist, 0.0)), 3, 0.8)
+	_still_time = _still_time + delta if speed < 15.0 and _f.grounded else 0.0
+	_scramble = move_toward(_scramble, 0.0, delta / 0.32)
+	# How hard they are slowing down, from one physics step to the next (the screen may well be faster than those).
+	var ticks := Engine.get_physics_frames() - _speed_tick
+	if ticks > 0:
+		_slowing = (_tick_speed - speed) * Engine.physics_ticks_per_second / ticks
+		_tick_speed = speed
+		_speed_tick = Engine.get_physics_frames()
+	if on and calm and _slowing > 600.0 and speed > 20.0 and not _busy():
+		_brake_time = 0.2
+	_brake_time -= delta
+	_brake = move_toward(_brake, 1.0 if _brake_time > 0.0 and on and calm else 0.0, delta * (16.0 if _brake_time > 0.0 else 6.0))
+	if on and speed > 12.0:
+		var amount := clampf(speed / 120.0, 0.35, 1.2)
+		var stride := 2.0 * Fighter.WALK_LEG * _s * sin(Fighter.WALK_HIP * amount) * float(_walk.stride)
+		_phase += delta * (speed * PI / stride + 24.0 * _scramble)
+	var step := floori((_phase - PI / 2.0) / PI)
+	if step != _step_count:
+		_step_count = step
+		if speed > 60.0 and _scramble < 0.5:
+			var at := _f.torso.global_position + Vector2(0, maxf(_f._ground_dist, 0.0))
+			Audio.play_at("step", at, -15.0, 1.0, 0.12)
 
 
 func _busy() -> bool:
@@ -347,7 +521,7 @@ func _update_springs(delta: float, acting: bool) -> void:
 	# In the air the body stretches along with its speed.
 	var stretched := 0.0 if grounded else clampf(absf(body_velocity.y) / 5200.0, 0.0, 0.09)
 	_squash.to(stretched, delta)
-	_squash.x = clampf(_squash.x, -0.2, 0.2)
+	_squash.x = clampf(_squash.x, -0.34 if gag == "accordion" and _reel >= 0.0 else -0.2, 0.22)
 
 	# Strikes: wind the shoulders and hips up, then throw them in, and let the springs settle back.
 	var twist := 0.0
@@ -394,7 +568,7 @@ func _update_springs(delta: float, acting: bool) -> void:
 	_hips.to(hips, delta)
 	_push.to(push * _s, delta)
 	var running := clampf(absf(vx) / 130.0, 0.0, 1.0) if grounded else 0.0
-	_lean.to(lean - clampf(_accel / 5200.0, -0.24, 0.2) * float(grounded) - 0.1 * running * signf(vx), delta)
+	_lean.to(lean - clampf(_accel / 5200.0, -0.24, 0.2) * float(grounded) - 0.04 * running * signf(vx), delta)
 	_nod.to(0.0, delta)
 	_nod.x = clampf(_nod.x, -0.9, 0.9)
 	_jolt.to(0.0, delta)
@@ -507,13 +681,13 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var w := _w
 	var grounded := _f.grounded
 	var standing := grounded and _f.posture == Fighter.Posture.STAND
-	var speed := absf(body_velocity.x)
+	var speed := absf(body_velocity.x - _f.floor_speed() * _f.facing)
 	_gait = lerpf(_gait, clampf(speed / 120.0, 0.0, 1.15) if standing else 0.0, 1.0 - exp(-delta * 16.0))
 	if speed > 12.0:
 		_run_dir = signf(body_velocity.x)
 	var g := _gait * (1.0 - _reeling())   # shoved back by a hit is not running
 	var run := smoothstep(0.35, 1.0, g)
-	var phase := _f._walk_phase
+	var phase := _phase
 	var calm := (1.0 - clampf(g * 3.0, 0.0, 1.0)) * float(standing)     # 1 standing still
 	var guarding := _f.blocking
 	var hurt := _reeling() * _reel_power
@@ -528,8 +702,16 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var cheer := _cheer * calm
 	bounce = lerpf(bounce, absf(sin(_t * 7.0)) * 3.2, cheer)
 	var pelvis := _local(_f.torso.to_global(Vector2(0, HIP) * s))
-	pelvis += Vector3(_push.x + sway * 0.6 * s, _dip.x + (bounce - 0.3 * calm - 1.0 * run) * s, 0.0) * w
+	# Walking, the hips ride where this fighter's walk has them, over the ground (and not where the physics bobs).
+	var gw := clampf(g, 0.0, 1.0)
+	var hop := cos(2.0 * (phase - PI / 2.0 - PI * float(_walk.down) - (PI / 2.0 if _walk.air else 0.0)))
+	if standing and _f._ground_dist > 0.0:
+		var ride := -_f._ground_dist + (PELVIS_HEIGHT + (float(_walk.rise) + float(_walk.bob) * hop) * gw) * s
+		pelvis.y = lerpf(pelvis.y, ride, clampf(g * 2.0, 0.0, 1.0) * w)
+	pelvis += Vector3(_push.x + sway * 0.6 * s, _dip.x + (bounce - 0.3 * calm) * s, 0.0) * w
+	pelvis += Vector3(-2.5 * _brake - 2.0 * _scramble * gw, -1.8 * _brake - 1.6 * _noodle * (1.0 - gw) * float(standing), 0) * s * w
 	var lean_add := _lean.x + _jolt.x + float(_style.lean) * (0.4 + 0.6 * calm) + 0.012 * breath * calm - sway * 0.02 + 0.1 * cheer
+	lean_add += (float(_walk.lean) * _run_dir + float(_walk.rock) * sin(phase + 0.5)) * gw + 0.34 * _brake + 0.22 * _scramble * gw
 	if not grounded:
 		lean_add += clampf(body_velocity.y / 2600.0, -0.16, 0.12)   # chest up on the rise, over the feet coming down
 	# Hurt: folded over the fist, arched away from it, or thrown back. (The ragdoll itself leans back or forward too.)
@@ -553,13 +735,14 @@ func _pose_human(delta: float, acting: bool) -> void:
 		lean_add += 0.13 * sin(_t * 3.6) * woozy
 		pelvis += Vector3(-2.2 * sin(_t * 3.6), -1.2 - 0.6 * cos(_t * 7.2), 0) * s * woozy * w
 	var stride := sin(phase)                                              # + : the far leg is in front
-	var twist := Puppet3D.TURN + (_twist.x - 0.34 * stride * run - 0.12 * stride * g + 0.05 * sway) * w
-	var hips := Puppet3D.TURN * 0.8 + (_hips.x + 0.3 * stride * g) * w
+	var twist := Puppet3D.TURN + (_twist.x + (float(_walk.turn) - float(_walk.twist) * stride) * gw + 0.05 * sway) * w
+	var hips := Puppet3D.TURN * 0.8 + (_hips.x + float(_walk.hips) * stride * gw) * w
+	var roll := float(_walk.roll) * sin(phase - 0.4) * gw * w
 	var turn_yaw := _turn_yaw()
 	twist += turn_yaw
 	hips += turn_yaw
 	var spine := _phys_angle("Torso") + lean_add * w
-	var chest := Basis(Vector3.BACK, spine) * Basis(Vector3.UP, -twist)
+	var chest := Basis(Vector3.BACK, spine) * Basis(Vector3.UP, -twist) * Basis(Vector3.RIGHT, roll)
 	var center := pelvis + Basis(Vector3.BACK, spine) * Vector3(0, HIP * s, 0)
 	var size := _art_scale("Torso")
 	var air := 1.0 + 0.014 * breath * w
@@ -569,17 +752,22 @@ func _pose_human(delta: float, acting: bool) -> void:
 	# (On the ragdoll the neck whips about with every change of speed: tame that while they are in control.)
 	var head := _phys_angle("Head")
 	head = lerpf(head, clampf(head * 0.5, -0.4, 0.4), w)
-	head += (_nod.x + _look * (1.0 - 0.5 * run) + 0.5 * lean_add - 0.05 * absf(stride) * run + 0.03 * sin(beat * 2.0) * calm) * w
+	head += (_nod.x + _look * (1.0 - 0.5 * run) + 0.5 * lean_add + float(_walk.head) * sin(2.0 * phase + 0.9) * gw + 0.03 * sin(beat * 2.0) * calm) * w
 	var head_yaw := Puppet3D.HEAD_TURN + (0.45 * (Puppet3D.TURN - twist + turn_yaw) + _glance()) * w + turn_yaw
-	head_yaw += _head_shake() * w
+	head_yaw += _head_shake()
 	if _reel_kind == "gut" or _reel_kind == "leg":   # the head hangs over what hurts
 		head -= 0.4 * hurt * w
 	head += 0.2 * sin(_t * 3.6 + 1.8) * woozy * w
-	var head_size := _art_scale("Head")
-	var neck := center + Basis(Vector3.BACK, spine) * Vector3(0.0, (NECK + _neck.x * w) * s, 0.0)
-	var skull := _dented(w) * Basis(Vector3.BACK, head)
-	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -head_yaw) * Basis.from_scale(head_size),
+	var head_size := _art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))
+	var shoulders := center + Basis(Vector3.BACK, spine) * Vector3(0.0, NECK * s, 0.0)
+	var peck := Vector3(float(_walk.peck) * sin(2.0 * phase) * gw * w, 0.0, 0.0)   # like a pigeon
+	var neck := shoulders + (Basis(Vector3.BACK, lerpf(spine, head, 0.5)) * Vector3(0.0, _neck.x, 0.0) + peck) * s
+	var skull := _dented() * Basis(Vector3.BACK, head)
+	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -head_yaw) * Basis(Vector3.RIGHT, -roll * 0.8) * Basis.from_scale(head_size),
 			neck + skull * Vector3(0, 6.0 * _f._hs, 0))
+	# The neck shows once it stretches: from between the shoulders to inside the head.
+	var up := neck + skull * Vector3(0, 3.0 * _f._hs, 0) - (shoulders - Vector3(0, 2.0 * s, 0))
+	pose["Neck"] = Transform3D(_bone(-up.normalized(), 0.0) * Basis.from_scale(Vector3(s, up.length(), s)), shoulders - Vector3(0, 2.0 * s, 0) + up * 0.5)
 
 	# Who has the arms and legs: this layer, or the physics pose (a strike, a weapon, a guard, somebody's ultimate)?
 	var kicking := _f._move_name == "kick"
@@ -592,12 +780,12 @@ func _pose_human(delta: float, acting: bool) -> void:
 		_own_arms[hand] = move_toward(_own_arms[hand], own, delta * (30.0 if own == 0.0 else 8.0))
 
 	for hand: String in ["L", "R"]:
-		_pose_arm(hand, center, chest, spine, twist, stride, run, g, calm, cheer, breath)
+		_pose_arm(hand, delta, center, chest, spine, twist, stride, run, g, calm, cheer, breath)
 	for foot: String in ["L", "R"]:
-		_pose_leg(foot, pelvis, hips, phase, run, g, calm, cheer, kicking and _f._attack_limb == "Leg" + foot)
+		_pose_leg(foot, pelvis, hips, phase, g, calm, cheer, woozy, kicking and _f._attack_limb == "Leg" + foot)
 
 
-func _pose_arm(hand: String, center: Vector3, chest: Basis, spine: float, twist: float, stride: float, run: float,
+func _pose_arm(hand: String, delta: float, center: Vector3, chest: Basis, spine: float, twist: float, stride: float, run: float,
 		g: float, calm: float, cheer: float, breath: float) -> void:
 	var s := _s
 	var far := hand == "L"
@@ -614,10 +802,17 @@ func _pose_arm(hand: String, center: Vector3, chest: Basis, spine: float, twist:
 		var i := 0 if far else 2
 		var a: float = guard[i] + 0.05 * breath + 0.04 * sin(_t * 1.7 + i)
 		var b: float = guard[i + 1] - 0.06 * breath
-		# Running: loose fists pumping from the shoulder, against the legs; the elbow closes as the arm comes forward.
+		# Walking: this fighter's way of carrying the arms, swinging against the legs.
 		var swing := -stride if far else stride
-		a = lerpf(a, 0.05 + 0.95 * swing, clampf(g * 1.6, 0.0, 1.0))
-		b = lerpf(b, 1.55 + 0.4 * swing, clampf(g * 1.6, 0.0, 1.0))
+		var carry: Array = _walk.arm
+		var walking := clampf(g * 1.6, 0.0, 1.0)
+		a = lerpf(a, float(carry[0]) + float(carry[1]) * swing, walking)
+		b = lerpf(b, float(carry[2]) + float(carry[3]) * swing, walking)
+		out = lerpf(out, float(carry[4]), walking)
+		# Setting off they are left behind; braking they fly out in front.
+		a = lerpf(a, -0.9 + 0.3 * sin(_t * 30.0 + z), _scramble * walking)
+		a = lerpf(a, 1.75 + 0.25 * sin(_t * 24.0 + z), _brake)
+		b = lerpf(b, 0.25, _brake)
 		# The shoulders turning takes this one forward or back: the hand stays up in front of the chin.
 		a += (twist - Puppet3D.TURN) * (-0.45 if far else 0.6) * (1.0 - clampf(g * 1.6, 0.0, 1.0))
 		if _aloft > 0.0:
@@ -642,14 +837,33 @@ func _pose_arm(hand: String, center: Vector3, chest: Basis, spine: float, twist:
 			a = lerpf(a, 2.75 + 0.15 * pump, cheer)
 			b = lerpf(b, 0.35 + 0.35 * pump, cheer)
 			out = lerpf(out, 0.35, cheer)
+		# Rag-doll arms: the pose is only where they would like to be.
+		var loose: Array = _flops[hand]
+		var stiff := lerpf(7.5, float(_walk.flop) * 1.5, walking)
+		stiff = lerpf(stiff, 4.5, maxf(_aloft, ow))
+		(loose[0] as Spring).hz = stiff
+		(loose[0] as Spring).damping = 0.42
+		(loose[1] as Spring).hz = stiff * 0.85
+		(loose[1] as Spring).damping = 0.3
+		if _reel >= 0.0 and _reel < 0.03 or own < 0.05:   # the hit-stop has to hold on the pose itself
+			(loose[0] as Spring).snap(a)
+			(loose[1] as Spring).snap(b)
+		else:
+			for i_ in 2:   # the short way round (after a windmill)
+				(loose[i_] as Spring).x = (a if i_ == 0 else b) + wrapf((loose[i_] as Spring).x - (a if i_ == 0 else b), -PI, PI)
+			a = (loose[0] as Spring).to(a, delta)
+			# The forearm is thrown out by the upper arm's swing.
+			(loose[1] as Spring).v -= clampf((loose[0] as Spring).v, -20.0, 20.0) * 3.0 * delta
+			b = maxf((loose[1] as Spring).to(b, delta), -0.45)
 		a += spine
 		upper += wrapf(a - upper, -PI, PI) * own
 		lower += wrapf(a + b - lower, -PI, PI) * own
 		out *= own
 		inward = lerpf(inward, 0.12 + 0.2 * run, own * maxf(g, 1.0 - calm))
 	var depth := signf(z)
-	var elbow := root + _down(upper, out * depth) * UPPER_ARM * s
-	var fist := elbow + _down(lower, inward * depth) * FOREARM * s
+	var rubber := 1.0 + _rubber.x
+	var elbow := root + _down(upper, out * depth) * UPPER_ARM * s * rubber
+	var fist := elbow + _down(lower, inward * depth) * FOREARM * s * rubber
 	# A striking fist and a held weapon are where the physics has them, whatever the shoulders do: stretch to it.
 	var striking := _f._move_name == "punch" and _f._attack_limb == limb
 	var hold := 1.0 if hand == "R" and _f.weapon else 0.0
@@ -699,17 +913,19 @@ static func _hop(u: float) -> float:
 ## The head's extra turn: whipped round by a hit, or shaking the stars out after getting up.
 func _head_shake() -> float:
 	var k := _shake_off / SHAKE_OFF_TIME
-	return _whip.x + 0.75 * sin(_shake_off * 34.0) * sin(PI * k)
+	return _whip.x + _whirl + 0.75 * sin(_shake_off * 34.0) * sin(PI * k)
 
 
-## The head flattened along the blow, and bulging out the other ways.
-func _dented(w: float) -> Basis:
-	var d := _dent.x * w
+## The head flattened along the blow (or from above), and bulging out the other ways.
+func _dented() -> Basis:
+	var d := _dent.x
+	if _dent_down:
+		return Basis.from_scale(Vector3(1.0 + 0.5 * d, 1.0 - d, 1.0 + 0.5 * d))
 	return Basis.from_scale(Vector3(1.0 - d, 1.0 + 0.55 * d, 1.0 + 0.4 * d))
 
 
-func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, run: float, g: float, calm: float,
-		cheer: float, kicking: bool) -> void:
+func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, g: float, calm: float,
+		cheer: float, woozy: float, kicking: bool) -> void:
 	var s := _s
 	var far := foot == "L"
 	var z := -2.3 if far else 2.3
@@ -717,15 +933,16 @@ func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, run: fl
 	var root := pelvis + Basis(Vector3.UP, -hips) * Vector3(0, 0, z * s)
 	var thigh := _phys_angle("Upper" + limb)
 	var shin := _phys_angle("Lower" + limb)
-	var knee := root + _down(thigh) * THIGH * s
-	var ankle := knee + _down(shin) * SHIN * s
+	var rubber := 1.0 + _rubber.x * 0.8
+	var knee := root + _down(thigh) * THIGH * s * rubber
+	var ankle := knee + _down(shin) * SHIN * s * rubber
 	var own := 0.0 if kicking else _own_legs * _w
 	var tilt := shin       # the foot's own angle: at first square to the shin
 	if own > 0.001:
 		var goal := Vector3.ZERO
 		var sole := 0.0
 		if _aloft < 1.0:
-			var step := _step(phase + (0.0 if far else PI), run, g)
+			var step := _step(phase + (0.0 if far else PI), g)
 			var stance: float = 1.2 * _style.stance * (1.0 if far else -1.0) * s
 			if _f.posture == Fighter.Posture.DUCK or _f.blocking or _reel >= 0.0:
 				stance *= 1.35
@@ -739,6 +956,10 @@ func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, run: fl
 			sole = lerpf(-toes, step.z * _run_dir, walk) - 0.25 * cheer * absf(sin(_t * 7.0))
 			var lift: float = step.y * walk * s + TOE * s * sin(maxf(-sole, 0.0)) * 0.9
 			lift += cheer * maxf(0.0, absf(sin(_t * 7.0)) * 3.2 - 1.2) * s
+			if _brake > 0.0:   # heels in
+				x = lerpf(x, (8.0 if far else 5.0) * s, _brake)
+				lift *= 1.0 - _brake
+				sole = lerpf(sole, 0.6, _brake)
 			goal = Vector3(x, ground + ANKLE * s + lift, z * s)
 			if not far:
 				goal.z += 0.6 * s
@@ -773,7 +994,11 @@ func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, run: fl
 			var held := root + _down(a + lean) * THIGH * s + _down(a + b + lean) * SHIN * s
 			goal = goal.lerp(held, _aloft)
 			sole = lerpf(sole, a + b * 0.6 - 0.35 * (1.0 - fall), _aloft)
-		var solved := _reach(root, ankle.lerp(goal, own), THIGH * s, SHIN * s, Vector3(1.0, 0.25, 0.12 * signf(z)), 1.06)
+		# Noodle knees: they swing round every which way instead of bending forward.
+		var wobble := maxf(_noodle, woozy * 0.6) * (1.0 - _aloft) * calm
+		var round_ := _t * 17.0 + (0.0 if far else 2.2)
+		var hint := Vector3(1.0, 0.25, 0.12 * signf(z)).lerp(Vector3(0.25 + 0.9 * cos(round_), 0.2, 0.9 * sin(round_)), wobble)
+		var solved := _reach(root, ankle.lerp(goal, own), THIGH * s, SHIN * s, hint, 1.1)
 		knee = solved[0]
 		ankle = solved[1]
 		var drawn := atan2((ankle - knee).x, -(ankle - knee).y)
@@ -787,28 +1012,30 @@ func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, run: fl
 			var solved := _reach(root, ankle, THIGH * s, SHIN * s, Vector3(1.0, 0.25, 0.0), 1.0)
 			knee = solved[0]
 			ankle = solved[1]
-	ankles[foot] = clampf(wrapf(tilt - shin, -PI, PI), -1.1, 1.3)
+	ankles[foot] = clampf(wrapf(tilt - shin, -PI, PI), -1.2, 1.4)
 	_place_limb(limb, root, knee, ankle, THIGH * s, SHIN * s, 5.0, 5.0, hips)
 
 
-## One foot through the run cycle, at this phase: x = how far ahead of the hips it is, y = how high it is lifted and
+## One foot through the walk cycle, at this phase: x = how far ahead of the hips it is, y = how high it is lifted and
 ## z = the sole's angle (+ toes up), at body scale 1. On the ground the foot moves back exactly as fast as the body
-## moves forward, so it stays where it was put down. The faster, the shorter it is down and the higher the heel kicks.
-func _step(phase: float, run: float, g: float) -> Vector3:
-	var half := Fighter.WALK_LEG * sin(Fighter.WALK_HIP * maxf(g, 0.35))   # half of what one step covers
-	var down := lerpf(0.54, 0.36, run)                                     # the share of the cycle on the ground
+## moves forward, so it stays where it was put down. The rest is the fighter's own walk (GAIT).
+func _step(phase: float, g: float) -> Vector3:
+	var half := Fighter.WALK_LEG * sin(Fighter.WALK_HIP * maxf(g, 0.35)) * float(_walk.stride)   # half of one step
+	var down := minf(float(_walk.down), 11.5 / (2.0 * half))   # (no further than the legs can reach)
 	var v := fposmod(phase - PI / 2.0, TAU) / TAU
 	var ahead := 2.0 * half * down
+	var flap := float(_walk.toes) * minf(g * 1.3, 1.0)
 	if v < down:
 		var u := v / down
-		var sole := lerpf(0.32, 0.0, smoothstep(0.0, 0.22, u)) - 0.75 * smoothstep(0.55, 1.0, u)   # heel strike, toe-off
-		return Vector3(lerpf(ahead, -ahead, u) - 1.0 * run, 0.0, sole * minf(g * 1.3, 1.0))
+		# The heel lands, the toes slap down after it, and it peels off again from the heel.
+		var sole := lerpf(0.42, 0.0, smoothstep(0.0, 0.26, u)) - 0.7 * smoothstep(0.6, 1.0, u)
+		return Vector3(lerpf(ahead, -ahead, u), 0.0, sole * flap)
 	var t := (v - down) / (1.0 - down)
 	var e := t * t * (3.0 - 2.0 * t)
-	var heel := sin(PI * pow(t, 0.72))
-	var lift := heel * lerpf(3.0, 9.5, run)
-	var sole := lerpf(-0.75, 0.32, smoothstep(0.35, 0.95, t)) - 0.55 * heel * run * (1.0 - t)
-	return Vector3(lerpf(-ahead, ahead, e) - 1.0 * run, lift, sole * minf(g * 1.3, 1.0))
+	var up := sin(PI * pow(t, float(_walk.kick)))
+	# In the air the toes hang, then flick up as the leg swings through.
+	var sole := lerpf(-0.7, 0.42, smoothstep(0.3, 0.9, t)) - 0.35 * up * (1.0 - t) + 0.2 * sin(TAU * t)
+	return Vector3(lerpf(-ahead, ahead, e), up * float(_walk.lift) * clampf(g, 0.3, 1.0), sole * flap)
 
 
 ## The two bones of a limb from its three joints. `mid_a` and `mid_b`: how far down each bone its part's centre is.
@@ -846,20 +1073,20 @@ func _pose_cat(delta: float, acting: bool) -> void:
 	var bound := sin(_cat_phase)
 	var breath := sin(_t * 3.0)
 	var yaw := Puppet3D.TURN + _turn_yaw() + _twist.x * 0.3 * w
-	var pitch := _phys_angle("Torso") + (_lean.x * 0.5 + _jolt.x * 0.6 + 0.16 * bound * run) * w
-	var center := Vector3(_push.x, _dip.x * 0.6 + (0.25 * breath * calm + 1.3 * absf(cos(_cat_phase)) * run) * s, 0.0) * w
+	var pitch := _phys_angle("Torso") + (_lean.x * 0.5 + _jolt.x * 0.6 + 0.24 * bound * run + 0.05 * bound * g) * w
+	var center := Vector3(_push.x, _dip.x * 0.6 + (0.25 * breath * calm + 2.0 * absf(cos(_cat_phase)) * run + 1.1 * absf(sin(_cat_phase)) * clampf(g * 2.0, 0.0, 1.0) * (1.0 - run)) * s, 0.0) * w
 	# Hit: straight up in the air with a round back, all four legs stiff and the tail like a bottle brush.
 	var hurt := _reeling() * _reel_power * w
 	var leap := hurt * _hop(maxf(_reel, 0.0) / REEL_TIME) if _f.grounded else 0.0
 	center += Vector3(-1.5 * hurt, 5.5 * leap, 0) * s
 	var trunk := Basis(Vector3.BACK, pitch)
 	var size := _art_scale("Torso")
-	var long := 1.0 + 0.06 * bound * run * w - 0.14 * minf(hurt, 1.3)
+	var long := 1.0 + 0.11 * bound * run * w - 0.14 * minf(hurt, 1.3)
 	pose["Torso"] = Transform3D(trunk * Basis(Vector3.UP, -yaw) * Basis.from_scale(size * Vector3(long, (1.0 + 0.02 * breath * calm) / long, 1.0)), center)
 	var neck := center + trunk * Basis(Vector3.UP, -(yaw - Puppet3D.TURN)) * Vector3(8.0 * long + _neck.x * 0.5 * w, 2.5, 0) * s
-	var head := _phys_angle("Head") * lerpf(1.0, 0.7 if standing and _f._move_name == "" else 1.0, w) + (_nod.x * 0.8 + _look * 0.8 - 0.1 * bound * run) * w
-	var skull := _dented(w) * Basis(Vector3.BACK, head)
-	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -(Puppet3D.HEAD_TURN + _turn_yaw() + (_glance() + _head_shake() * 0.8) * w)) * Basis.from_scale(_art_scale("Head")),
+	var head := _phys_angle("Head") * lerpf(1.0, 0.7 if standing and _f._move_name == "" else 1.0, w) + (_nod.x * 0.8 + _look * 0.8 - 0.16 * bound * run + 0.1 * sin(_cat_phase * 2.0) * g) * w
+	var skull := _dented() * Basis(Vector3.BACK, head)
+	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -(Puppet3D.HEAD_TURN + _turn_yaw() + (_glance() + _head_shake() * 0.8) * w)) * Basis.from_scale(_art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))),
 			neck + skull * Vector3(3.0, 1.5, 0) * s)
 	var free := 0.0 if acting or _f._flail_time > 0.0 or _f.posture != Fighter.Posture.STAND or _f._move_name != "" \
 			or _f.blocking or not _f.grounded or _f.get("_maul_victim") != null else 1.0
@@ -893,7 +1120,7 @@ func _pose_cat(delta: float, acting: bool) -> void:
 			else:
 				var t := (v - down) / (1.0 - down)
 				x = lerpf(-reach, reach, t * t * (3.0 - 2.0 * t))
-				lift = sin(PI * t) * lerpf(2.2, 4.2, run) * s * clampf(g * 2.5, 0.0, 1.0)
+				lift = sin(PI * t) * lerpf(3.4, 5.2, run) * s * clampf(g * 2.5, 0.0, 1.0)
 			x = root.x + x * _run_dir + (1.0 if far else -0.6) * calm * s
 			var ground := _ground_at(x, -_f._ground_dist if _f._ground_dist > 0.0 else -CatFighter.CAT_RIDE * s, limb)
 			var goal := Vector3(x, ground + 1.7 * s + lift + 5.0 * leap * s, z)
@@ -935,10 +1162,16 @@ func _glance() -> float:
 ## Squash and stretch (from the feet on the ground, from the middle in the air) and the somersault.
 func _whole_body() -> void:
 	var tall := 1.0 + _squash.x * _w
+	if not _cat:   # squashed on every step, stretched over it
+		tall += 0.035 * clampf(_gait, 0.0, 1.0) * _w * float(_f.grounded) \
+				* cos(2.0 * (_phase - PI / 2.0 - PI * float(_walk.down) - (PI / 2.0 if _walk.air else 0.0)))
 	var wide := 1.0 / sqrt(tall)
 	var foot := -_f._ground_dist if _f.grounded and _f._ground_dist > 0.0 else 0.0
 	var k := Basis.from_scale(Vector3(wide, tall, wide))
 	var all := Transform3D(k, Vector3(0, foot, 0) - k * Vector3(0, foot, 0))
+	if absf(_jelly.x) > 0.004:   # swaying over the feet: the higher up, the further
+		var shear := Basis(Vector3.RIGHT, Vector3(_jelly.x, 1.0, 0.0), Vector3.BACK)
+		all = Transform3D(shear, Vector3(-_jelly.x * foot, 0, 0)) * all
 	if _flip >= 0.0:
 		var e := _flip * _flip * (3.0 - 2.0 * _flip)
 		var pivot := Vector3(0, -2.0 * _s, 0)

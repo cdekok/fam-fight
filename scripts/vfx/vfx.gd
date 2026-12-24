@@ -218,6 +218,15 @@ static func notes(parent: Node, at: Vector2, count := 3) -> void:
 				"c": NOTE_COLORS.pick_random(), "w": 1 if randf() < 0.5 else 2, "d": randf_range(0.0, 0.25)})
 
 
+## A tooth or two knocked out, tumbling away with the blow.
+static func teeth(parent: Node, at: Vector2, knockback: Vector2) -> void:
+	var fx := _make(parent, Kind.SPLINTERS, at, Color("fffdf2"), 0.9)
+	fx.z_index = 23
+	for i in 2:
+		fx._particles.append({"p": Vector2.ZERO, "v": Vector2(signf(knockback.x) * randf_range(50, 130), randf_range(-210, -130)),
+				"r": randf() * TAU, "s": randf_range(-16, 16), "w": 2.6, "c": Color("fffdf2"), "f": 0.0})
+
+
 ## Wooden splinters and a snapped string or two flying off a smashed guitar.
 static func splinters(parent: Node, at: Vector2, col: Color, count: int) -> void:
 	var fx := _make(parent, Kind.SPLINTERS, at, col, 0.9)

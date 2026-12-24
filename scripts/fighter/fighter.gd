@@ -152,6 +152,7 @@ var _coyote := 0.0
 var _jump_lock := 0.0
 var _jumps_used := 0
 var _walk_phase := 0.0
+var own_steps := false   # the 3D puppet walks at its own pace and makes the sound of its steps itself
 var weapon: Weapon = null
 
 var _move_name := ""            # "" = not attacking, else a key of MOVES
@@ -1144,7 +1145,7 @@ func _apply_pose(delta: float) -> void:
 		var step := floori((_walk_phase - PI / 2.0) / PI)
 		if step != _step_index:
 			_step_index = step
-			if speed > 60.0:
+			if speed > 60.0 and not own_steps:
 				Audio.play_at("step", _feet(), -15.0, 1.0, 0.12)
 	var pose := {}
 	if grounded:

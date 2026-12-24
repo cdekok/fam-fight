@@ -60,7 +60,9 @@ changing a stage's art, refresh its picture on the character select with `script
 The fighters are physics ragdolls (`scripts/fighter/fighter.gd`), drawn as 3D puppets (`puppet_3d.gd`). The acting on
 top (run cycle, planted feet, follow-through, hit reactions) lives in `puppet_motion.gd`. It is only for show: reach,
 timing and knockback come from the physics, so changing it never changes the balance. Each fighter's stance and bounce
-is a line in its `STYLE` table.
+is a line in its `STYLE` table, and their walk a line in `GAIT`. The faces live in `puppet_face.gd`: every expression is
+a line in `LOOKS`, and `HIT_LOOKS` says which ones a hit can give. `scripts/debug/acting_sheet.gd` renders
+walks, hits and faces of all the fighters into one picture.
 
 The heading font is Lilita One, under the SIL Open Font License (`assets/fonts/LilitaOne-OFL.txt`).
 
