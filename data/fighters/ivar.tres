@@ -17,6 +17,7 @@ punch_knockback = 330.0
 weight = 0.95
 body_scale = 0.8
 head_scale = 0.92
+taunt = "goal"
 hair_style = "buzz"
 outfit = "raglan_tee"
 skin_color = Color(0.973, 0.804, 0.69, 1)

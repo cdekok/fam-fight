@@ -4,14 +4,15 @@ extends Node
 ## P3/P4 = gamepads 2/3. "Gamepad N" means the Nth pad to connect, not Godot's device id: those ids can
 ## have gaps (reconnects, Bluetooth on macOS), so each pad is given the first free player slot.
 
-const ACTIONS := ["left", "right", "up", "down", "jump", "attack", "kick", "block", "pickup", "special"]
+const ACTIONS := ["left", "right", "up", "down", "jump", "attack", "kick", "block", "pickup", "special", "taunt"]
 
 const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "up": KEY_W, "down": KEY_S, "jump": KEY_W,
-	 "attack": KEY_F, "kick": KEY_G, "pickup": KEY_R, "block": KEY_H, "special": KEY_T},
+	 "attack": KEY_F, "kick": KEY_G, "pickup": KEY_R, "block": KEY_H, "special": KEY_T,
+	 "taunt": KEY_E},
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "up": KEY_UP, "down": KEY_DOWN, "jump": KEY_UP,
 	 "attack": KEY_PERIOD, "kick": KEY_SLASH, "pickup": KEY_COMMA, "block": KEY_SEMICOLON,
-	 "special": KEY_APOSTROPHE},
+	 "special": KEY_APOSTROPHE, "taunt": KEY_L},
 ]
 
 const PAD_BUTTONS := {
@@ -24,6 +25,7 @@ const PAD_BUTTONS := {
 const PAD_AXES := {
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 	"up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0],
+	"taunt": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
 
 const MAX_PLAYERS := 4

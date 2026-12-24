@@ -82,11 +82,18 @@ What makes this genre fun, and what we must nail:
 | Pick up / throw | Y | R / , |
 | Block / parry | Right bumper | H / ; |
 | Special (full FAM meter) | Left bumper | T / ' |
+| Taunt (hold to keep going) | Right trigger | E / L |
 
 Holding up or down while attacking aims high or low. A kick in the air becomes a diving kick.
 Holding down on the ground ducks: punches, kicks and swung weapons aimed level or high from someone clearly taller
 go over you (thrown weapons, ultimates and the level still hit). Keep holding for 0.8 s and you lie flat on the floor;
 only attacks aimed low reach you there. Let go (or jump) to get up. `Fighter.Posture`, `Fighter.dodges()`.
+
+A taunt is only for show and any other move (or a hit) breaks it off.
+Each fighter has their own (`Taunts`): Kai dances the loser dance, Chris polishes his bald head until it gleams, Philas
+pats a slipper in her palm, Snowball points her bum at the nearest opponent and wiggles it, Grandma paints your portrait in the air (a stick figure, out cold),
+Grandpa Jan revs a motorbike that is only handlebars until his back goes, Ivar scores a goal and slides on his knees, Janna blows a kiss and
+Johan naps in mid-air.
 
 ---
 

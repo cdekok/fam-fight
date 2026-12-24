@@ -162,6 +162,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE) \
 			or (button and button.pressed and button.button_index == JOY_BUTTON_START):
 		get_viewport().set_input_as_handled()
+		_controls.visible = false   # the pause menu has it too
 		_hud_layer.add_child(PauseMenu.new())
 	elif (key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB) \
 			or (button and button.pressed and button.button_index == JOY_BUTTON_BACK):

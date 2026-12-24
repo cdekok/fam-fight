@@ -1,9 +1,10 @@
 extends SceneTree
 ## Contact sheets of the fighters' acting: one row per fighter, time running to the right. Run (not headless):
-##   godot --path . --script res://scripts/debug/acting_sheet.gd -- <out.png> <what> [ids=kai,chris] [frames=10] [step=3] [heavy] [seen=96]
+##   godot --path . --script res://scripts/debug/acting_sheet.gd -- <out.png> <what> [ids=kai,chris] [frames=10] [step=3] [heavy] [seen=96] [left]
 ## <what>: "walk" (setting off, then stopping), "loop" (steady walking), "head", "gut", "back" or "leg" (a hit there;
-## "heavy" knocks them down), "launch" (sent flying), "nutshot", "ko" or any other face ("dizzy", "twang"...).
+## "heavy" knocks them down), "launch" (sent flying), "nutshot", "taunt", "ko" or any other face ("dizzy", "twang"...).
 ## `seen` is how many game units a picture covers: "seen=34" is a close-up of the face.
+## "left" turns them round to face left.
 ## `step` is in physics frames (1/60 s) between two pictures.
 
 const IDS := "chris,philas,kai,grandma,jan,ivar,janna,johan,snowball"
@@ -58,7 +59,7 @@ func _run() -> void:
 		var f: Node2D = load("res://scripts/fighter/%s.gd" % ("cat_fighter" if stats.rig == "cat" else "fighter")).new()
 		f.stats = stats
 		f.player_index = i % 4
-		f.facing = 1
+		f.facing = -1 if "left" in args else 1
 		f.position = Vector2(0, i * LANE - 30)
 		world.add_child(f)
 		_fighters.append(f)
@@ -121,6 +122,9 @@ func _hit(what: String, heavy: bool) -> void:
 				f.take_hit(14.0, Vector2(-420, -300), f.parts["Head"], true)
 			"nutshot":
 				f.nutshot(-1.0)
+			"taunt":
+				if f.stats.taunt != "":
+					f.start_taunt()
 			"ko":
 				f.kill()
 			_:

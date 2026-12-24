@@ -16,6 +16,7 @@ punch_damage = 9.0
 punch_knockback = 350.0
 weight = 0.95
 body_scale = 0.97
+taunt = "kiss"
 hair_style = "ponytail"
 outfit = "dress"
 skin_color = Color(0.976, 0.82, 0.718, 1)

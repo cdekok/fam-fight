@@ -179,6 +179,10 @@ var _air_time := 0.0
 var _air_speed := 0.0         # the fastest fall since leaving the ground
 var _idle := 0.0              # seconds standing about
 var _cheer := 0.0
+var _taunt := 0.0             # how much of the taunt shows (0..1)
+var _act := {}                # where that taunt has the body (Taunts.pose)
+var _bars_at := Vector3.ZERO   # where Grandpa Jan let go of his handlebars
+var _dance := 0.0             # ... and how many beats into it they are
 var _alone := 0.0
 var _last_vx := 0.0
 var _accel := 0.0
@@ -332,6 +336,49 @@ func neck_out() -> float:
 	return _neck.x
 
 
+## How much of the taunt shows, whichever it is.
+func taunting() -> float:
+	return _taunt * _w
+
+
+## How much of the loser dance shows.
+func _dancing() -> float:
+	return _taunt * _w if _f.stats.taunt == "loser" else 0.0
+
+
+## How much of the nap in mid-air shows.
+func _napping() -> float:
+	return smoothstep(0.0, 1.0, _taunt) * _w if _f.stats.taunt == "float" else 0.0
+
+
+func _act_time() -> float:
+	return fposmod(_dance, float(Taunts.beats(_f.stats.taunt)))
+
+
+## Whether the slipper, the brush, the handlebars, the ball or the gleam is out.
+func prop_shown() -> bool:
+	if taunting() < 0.5 or not pose.has("Prop"):
+		return false
+	var t := _act_time()
+	match _f.stats.taunt:
+		"slipper":
+			return t > 1.2 and t < 11.8
+		"paint":
+			return t > 0.7 and t < 15.6
+		"goal":
+			return t < 4.2
+		"moto":
+			return t > 0.6 and t < 14.0
+		"shine":
+			return t > 6.0 and t < 8.6
+	return true
+
+
+## One value of the taunt's pose, blended in over what it is now.
+func _acted(key: String, now: float) -> float:
+	return lerpf(now, _act[key], taunting()) if _act.has(key) else now
+
+
 func is_shaking_off() -> bool:
 	return _shake_off > 0.0
 
@@ -365,6 +412,14 @@ func update(delta: float) -> void:
 		_update_gait(delta)
 	_update_springs(delta, acting)
 	_update_awareness(delta)
+	if _taunt == 0.0:
+		_dance = 0.0
+	if _f.is_taunting():
+		_dance += delta / Taunts.BEAT
+	_act = {}
+	if _taunt > 0.0 and not _cat:
+		_act = Taunts.pose(_f.stats.taunt, _act_time())
+	_taunt = move_toward(_taunt, 1.0 if _f.is_taunting() else 0.0, delta * (8.0 if _f.stats.taunt == "loser" else 3.5))
 	if _cat:
 		_pose_cat(delta, acting)
 	else:
@@ -699,7 +754,8 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var bounce := absf(sin(beat)) * float(_style.bounce) * calm * (0.4 if guarding else 1.0)
 	var sway := sin(_t * 1.3) * float(_style.sway) * calm
 	var breath := sin(_t * 2.6)
-	var cheer := _cheer * calm
+	var dance := _dancing()
+	var cheer := _cheer * calm * (1.0 - taunting())
 	bounce = lerpf(bounce, absf(sin(_t * 7.0)) * 3.2, cheer)
 	var pelvis := _local(_f.torso.to_global(Vector2(0, HIP) * s))
 	# Walking, the hips ride where this fighter's walk has them, over the ground (and not where the physics bobs).
@@ -734,6 +790,10 @@ func _pose_human(delta: float, acting: bool) -> void:
 	if woozy > 0.0:   # stars round the head: the hips go one way, the head the other
 		lean_add += 0.13 * sin(_t * 3.6) * woozy
 		pelvis += Vector3(-2.2 * sin(_t * 3.6), -1.2 - 0.6 * cos(_t * 7.2), 0) * s * woozy * w
+	if dance > 0.0:   # hopping from one foot to the other, away from the leg that kicks
+		pelvis += Vector3(-2.2 * _kick_side(), 2.6 * absf(_kick_side()) - 0.8, 0) * s * dance
+	if _act.has("pelvis"):
+		pelvis += (_act.pelvis as Vector3) * s * taunting()
 	var stride := sin(phase)                                              # + : the far leg is in front
 	var twist := Puppet3D.TURN + (_twist.x + (float(_walk.turn) - float(_walk.twist) * stride) * gw + 0.05 * sway) * w
 	var hips := Puppet3D.TURN * 0.8 + (_hips.x + float(_walk.hips) * stride * gw) * w
@@ -741,7 +801,13 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var turn_yaw := _turn_yaw()
 	twist += turn_yaw
 	hips += turn_yaw
+	twist = lerpf(twist, PI / 2.0, dance)   # square to the camera
+	hips = lerpf(hips, PI / 2.0, dance)
+	twist = _acted("yaw", twist)
+	hips = _acted("yaw", hips)
 	var spine := _phys_angle("Torso") + lean_add * w
+	spine = lerpf(spine, 0.13 * _kick_side(), dance)
+	spine = _acted("spine", spine)
 	var chest := Basis(Vector3.BACK, spine) * Basis(Vector3.UP, -twist) * Basis(Vector3.RIGHT, roll)
 	var center := pelvis + Basis(Vector3.BACK, spine) * Vector3(0, HIP * s, 0)
 	var size := _art_scale("Torso")
@@ -758,6 +824,13 @@ func _pose_human(delta: float, acting: bool) -> void:
 	if _reel_kind == "gut" or _reel_kind == "leg":   # the head hangs over what hurts
 		head -= 0.4 * hurt * w
 	head += 0.2 * sin(_t * 3.6 + 1.8) * woozy * w
+	spine = lerpf(spine, 0.0, _napping())
+	head = lerpf(head, -0.3, _napping())   # propped up on the hands
+	head_yaw = lerpf(head_yaw, 1.15, _napping())
+	head = lerpf(head, -0.16 * _kick_side(), dance)
+	head_yaw = lerpf(head_yaw, PI / 2.0, dance)
+	head = _acted("head", head)
+	head_yaw = _acted("head_yaw", head_yaw)
 	var head_size := _art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))
 	var shoulders := center + Basis(Vector3.BACK, spine) * Vector3(0.0, NECK * s, 0.0)
 	var peck := Vector3(float(_walk.peck) * sin(2.0 * phase) * gw * w, 0.0, 0.0)   # like a pigeon
@@ -884,7 +957,85 @@ func _pose_arm(hand: String, delta: float, center: Vector3, chest: Basis, spine:
 				(elbow - root) + Vector3(-0.2, -1.0, 0.4 * depth) * s, 1.3)
 		elbow = solved[0]
 		fist = solved[1]
+	var dance := _dancing()
+	if dance > 0.0:
+		var out_x := 1.0 if far else -1.0   # facing the camera, the far arm is the one ahead
+		var target := root + Vector3(out_x * 5.0 + 5.0 * _kick_side(), -10.0 + 3.0 * absf(_kick_side()), 5.0) * s
+		if hand == _loser_hand():
+			var brow: Transform3D = (pose["Head"] as Transform3D).orthonormalized()
+			# On the forehead: the head faces the camera, so its own x points there and its z to the side.
+			target = brow * (Vector3(7.6, 5.2, 0.0) * _f._hs) + Vector3(-2.4 * side, 0, 0) * s
+		var solved := _reach(root, fist.lerp(target, dance), UPPER_ARM * s, FOREARM * s, Vector3(out_x, -0.5, 0.3), 1.3)
+		elbow = solved[0]
+		fist = solved[1]
+		if hand == _loser_hand():   # it has to read as an L whichever way they face: the thumb to the right of the screen
+			pose["Loser"] = Transform3D(Basis.from_scale(Vector3(side, 1, 1) * s), fist + Vector3(0, 0, 1.2) * s)
+	var nap := _napping()
+	if nap > 0.0:   # hands behind the head (a held weapon hangs in the air by itself: magic)
+		var skull: Transform3D = pose["Head"]
+		var behind := skull.origin + Basis(Vector3.BACK, -0.3) * Vector3(-5.6, -0.5, 2.6 * depth) * _f._hs
+		var solved := _reach(root, fist.lerp(behind, nap), UPPER_ARM * s, FOREARM * s, Vector3(-0.7, 0.3, depth), 1.2)
+		elbow = solved[0]
+		fist = solved[1]
+	# The rest of the taunts. Holding something, the free (far) hand does what the near one would have done.
+	var part := hand if _f.weapon == null else ("R" if far else "")
+	if _act.has(part):
+		var flip := 1.0 if part == hand else -1.0
+		var to: Array = _act[part]
+		var where := (to[1] as Vector3) * Vector3(1, 1, flip)
+		var aim := center + Basis(Vector3.BACK, spine) * Vector3(0, SHOULDER * s, 0) + where * s
+		if to[0] == "head":
+			var skull: Transform3D = pose["Head"]
+			aim = skull.origin + where * _f._hs
+		elif to[0] == "torso":
+			aim = where * s
+		var solved := _reach(root, fist.lerp(aim, taunting()), UPPER_ARM * s, FOREARM * s, (to[2] as Vector3) * Vector3(1, 1, flip), 1.15)
+		elbow = solved[0]
+		fist = solved[1]
+		if part == "R":
+			_pose_prop(fist)
 	_place_limb(limb, root, elbow, fist, UPPER_ARM * s, FOREARM * s, 4.5, 4.5, twist)
+
+
+## The loser dance: which leg is out, and how far (+1 the far one, all the way; -1 the near one).
+func _kick_side() -> float:
+	return sin(_dance * PI)
+
+
+func _pose_prop(fist: Vector3) -> void:
+	match _f.stats.taunt:
+		"slipper":
+			pose["Prop"] = Transform3D(Basis(Vector3.BACK, _act.prop).scaled(Vector3.ONE * _s), fist)
+		"moto":   # in both hands, until he lets go: then it drops to the floor and lies there
+			var fall: float = _act.fall
+			var at := fist + Taunts.BAR * (1.0 if _f.weapon == null else -1.0) * _s if fall <= 0.0 else _bars_at
+			if fall <= 0.0:
+				_bars_at = at
+			else:
+				var floor_y := -_f._ground_dist + 5.0 * _s
+				var drop := sqrt(maxf(at.y - floor_y, 0.0) / (22.0 * _s))   # beats until it lands; then one bounce
+				var bounce := clampf((fall - drop) / 0.9, 0.0, 1.0)
+				at.y = maxf(at.y - 22.0 * fall * fall * _s, floor_y) + 5.0 * sin(PI * bounce) * _s
+				at.x += 9.0 * minf(fall / (drop + 0.9), 1.0) * _s
+			var tip := 0.9 * minf(fall / 1.5, 1.0)
+			pose["Prop"] = Transform3D(Basis(Vector3.BACK, _act.prop - tip).scaled(Vector3.ONE * _s), at)
+		"goal":
+			pose["Prop"] = Transform3D(Basis(Vector3.BACK, -_act.prop).scaled(Vector3.ONE * _s), (_act.ball as Vector3) * _s)
+		"paint":   # the bristles stay on the stroke, however far the arm gets
+			var to := (_act.tip as Vector3) * _s - fist
+			var turn := lerp_angle(_act.prop, atan2(to.y, to.x), _act.painting)
+			pose["Prop"] = Transform3D(Basis(Vector3.BACK, turn).scaled(Vector3.ONE * _s), fist)
+		"shine":   # it pops out, turns a little and shrinks away
+			var u := clampf((_act_time() - 6.0) / 2.6, 0.0, 1.0)
+			var skull: Transform3D = pose["Head"]
+			var big := maxf(sin(PI * pow(u, 0.6)), 0.01) * 1.3 * _s
+			pose["Prop"] = Transform3D(Basis(Vector3.BACK, 0.8 * u) * Basis.from_scale(Vector3.ONE * big),
+					skull.origin + Vector3(2.4, 5.2, 7.0) * _f._hs)
+
+
+## The hand that makes the L: the one on the left of the screen, unless it is holding something.
+func _loser_hand() -> String:
+	return "R" if side > 0 and _f.weapon == null else "L"
 
 
 ## Where a hit throws an arm: x = the upper arm from the spine, y = the elbow, z = out to the side.
@@ -1012,6 +1163,33 @@ func _pose_leg(foot: String, pelvis: Vector3, hips: float, phase: float, g: floa
 			var solved := _reach(root, ankle, THIGH * s, SHIN * s, Vector3(1.0, 0.25, 0.0), 1.0)
 			knee = solved[0]
 			ankle = solved[1]
+	var dance := _dancing()
+	if dance > 0.0:
+		var dir := 1.0 if far else -1.0
+		var kick := maxf(_kick_side() * dir, 0.0)
+		var ground := -_f._ground_dist if _f._ground_dist > 0.0 else pelvis.y - PELVIS_HEIGHT * s
+		var goal := Vector3(dir * (2.6 + 11.5 * kick), ground / s + ANKLE + 7.5 * kick, 1.0) * s
+		var solved := _reach(root, ankle.lerp(goal, dance), THIGH * s, SHIN * s, Vector3(dir * 0.5, 0.2, 1.0), 1.1)
+		knee = solved[0]
+		ankle = solved[1]
+		tilt = lerpf(tilt, shin, dance)
+	var nap := _napping()
+	if nap > 0.0:   # stretched out, the near leg crossed over the far one, its foot wagging
+		var goal := root + Vector3(1.0 if far else 6.0, -18.5 if far else -16.5, 0.0) * s
+		var solved := _reach(root, ankle.lerp(goal, nap), THIGH * s, SHIN * s, Vector3(1.0, 0.0, 0.0), 1.1)
+		knee = solved[0]
+		ankle = solved[1]
+		tilt = lerpf(tilt, shin + (0.0 if far else 0.3 * sin(_t * 5.0)), nap)
+	if _act.has("foot_" + foot):
+		var at: Vector3 = _act["foot_" + foot]
+		var ground := -_f._ground_dist if _f._ground_dist > 0.0 else pelvis.y - PELVIS_HEIGHT * s
+		var goal := Vector3(at.x, ground / s + ANKLE + at.y, at.z) * s
+		var solved := _reach(root, ankle.lerp(goal, taunting()), THIGH * s, SHIN * s, Vector3(1.0, 0.1, 0.1 * signf(z)), 1.1)
+		knee = solved[0]
+		ankle = solved[1]
+		var drawn := atan2((ankle - knee).x, -(ankle - knee).y)
+		shin = drawn
+		tilt = lerpf(tilt, minf(drawn * 0.6, 0.0), taunting())   # flat on the floor, or the toes trailing
 	ankles[foot] = clampf(wrapf(tilt - shin, -PI, PI), -1.2, 1.4)
 	_place_limb(limb, root, knee, ankle, THIGH * s, SHIN * s, 5.0, 5.0, hips)
 
@@ -1072,21 +1250,34 @@ func _pose_cat(delta: float, acting: bool) -> void:
 		_cat_phase += delta * speed * PI / (stride_length * lerpf(1.0, 1.7, run))
 	var bound := sin(_cat_phase)
 	var breath := sin(_t * 3.0)
-	var yaw := Puppet3D.TURN + _turn_yaw() + _twist.x * 0.3 * w
-	var pitch := _phys_angle("Torso") + (_lean.x * 0.5 + _jolt.x * 0.6 + 0.24 * bound * run + 0.05 * bound * g) * w
+	# Her taunt: her bum to the nearest opponent (and a little to the camera), tail up, looking back over her shoulder.
+	var show := {"away": 0.0, "hop": 0.0, "tail": 0.0, "wiggle": 0.0, "lively": 0.0, "bump": 0.0}
+	if _taunt > 0.0:
+		show = Taunts.flaunt(_act_time())
+		for key: String in show:
+			show[key] *= taunting()
+		_aim_bum(delta)
+	var away: float = show.away
+	var wiggle: float = show.wiggle
+	var about := -(2.17 + 0.82 * _bum_side) * away + 0.3 * wiggle
+	var round_ := Basis(Vector3.UP, -about)
+	var yaw := Puppet3D.TURN + _turn_yaw() + _twist.x * 0.3 * w + about
+	var pitch := _phys_angle("Torso") + (_lean.x * 0.5 + _jolt.x * 0.6 + 0.24 * bound * run + 0.05 * bound * g) * w + _bum_side * (0.17 * away + 0.07 * wiggle + 0.12 * float(show.bump))   # the rump up in the air
 	var center := Vector3(_push.x, _dip.x * 0.6 + (0.25 * breath * calm + 2.0 * absf(cos(_cat_phase)) * run + 1.1 * absf(sin(_cat_phase)) * clampf(g * 2.0, 0.0, 1.0) * (1.0 - run)) * s, 0.0) * w
 	# Hit: straight up in the air with a round back, all four legs stiff and the tail like a bottle brush.
 	var hurt := _reeling() * _reel_power * w
 	var leap := hurt * _hop(maxf(_reel, 0.0) / REEL_TIME) if _f.grounded else 0.0
 	center += Vector3(-1.5 * hurt, 5.5 * leap, 0) * s
-	var trunk := Basis(Vector3.BACK, pitch)
+	center += Vector3(4.5 * float(show.bump) * _bum_side, 2.2 * away + 4.5 * float(show.hop) + 0.9 * absf(wiggle) * float(show.lively), 0) * s
+	var trunk := Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, -0.15 * away)
 	var size := _art_scale("Torso")
 	var long := 1.0 + 0.11 * bound * run * w - 0.14 * minf(hurt, 1.3)
 	pose["Torso"] = Transform3D(trunk * Basis(Vector3.UP, -yaw) * Basis.from_scale(size * Vector3(long, (1.0 + 0.02 * breath * calm) / long, 1.0)), center)
-	var neck := center + trunk * Basis(Vector3.UP, -(yaw - Puppet3D.TURN)) * Vector3(8.0 * long + _neck.x * 0.5 * w, 2.5, 0) * s
+	var neck := center + trunk * Basis(Vector3.UP, -(yaw - Puppet3D.TURN)) * Vector3(8.0 * long + _neck.x * 0.5 * w, 2.5 + 3.5 * away, 0) * s
+	neck.x -= 1.5 * _bum_side * away * s
 	var head := _phys_angle("Head") * lerpf(1.0, 0.7 if standing and _f._move_name == "" else 1.0, w) + (_nod.x * 0.8 + _look * 0.8 - 0.16 * bound * run + 0.1 * sin(_cat_phase * 2.0) * g) * w
 	var skull := _dented() * Basis(Vector3.BACK, head)
-	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -(Puppet3D.HEAD_TURN + _turn_yaw() + (_glance() + _head_shake() * 0.8) * w)) * Basis.from_scale(_art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))),
+	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -(Puppet3D.HEAD_TURN + _turn_yaw() + (PI / 2.0 - 0.45 * _bum_side - Puppet3D.HEAD_TURN) * away + (_glance() + _head_shake() * 0.8) * w)) * Basis.from_scale(_art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))),
 			neck + skull * Vector3(3.0, 1.5, 0) * s)
 	var free := 0.0 if acting or _f._flail_time > 0.0 or _f.posture != Fighter.Posture.STAND or _f._move_name != "" \
 			or _f.blocking or not _f.grounded or _f.get("_maul_victim") != null else 1.0
@@ -1098,7 +1289,7 @@ func _pose_cat(delta: float, acting: bool) -> void:
 		var at: Vector2 = CAT_ROOTS[limb.left(3)] * s
 		var a := 6.0 * s if front else 7.0 * s
 		var b := 5.6 * s
-		var root := center + trunk * (Vector3(at.x * long, at.y, 0.0) + Basis(Vector3.UP, -yaw) * Vector3(0, 0, z))
+		var root := center + trunk * (round_ * Vector3(at.x * long, at.y, 0.0) + Basis(Vector3.UP, -yaw) * Vector3(0, 0, z))
 		var upper := _phys_angle("Upper" + limb)
 		var lower := _phys_angle("Lower" + limb)
 		var joint := root + _down(upper) * a
@@ -1123,9 +1314,12 @@ func _pose_cat(delta: float, acting: bool) -> void:
 				lift = sin(PI * t) * lerpf(3.4, 5.2, run) * s * clampf(g * 2.5, 0.0, 1.0)
 			x = root.x + x * _run_dir + (1.0 if far else -0.6) * calm * s
 			var ground := _ground_at(x, -_f._ground_dist if _f._ground_dist > 0.0 else -CatFighter.CAT_RIDE * s, limb)
-			var goal := Vector3(x, ground + 1.7 * s + lift + 5.0 * leap * s, z)
+			lift += 4.5 * float(show.hop) * s
+			if not front:   # treading with the wiggle
+				lift += 2.2 * maxf(wiggle * (1.0 if far else -1.0), 0.0) * float(show.lively) * s
+			var goal := Vector3(x, ground + 1.7 * s + lift + 5.0 * leap * s, lerpf(z, root.z, away))
 			goal.x += (2.5 if front else -2.5) * leap * s
-			var solved := _reach(root, end.lerp(goal, own), a, b, Vector3(-0.6 if front else 1.0, 0.1, 0), 1.12)
+			var solved := _reach(root, end.lerp(goal, own), a, b, round_ * Vector3(-0.6 if front else 1.0, 0.1, 0), 1.12)
 			joint = solved[0]
 			end = solved[1]
 		_place_limb(limb, root, joint, end, a, b, 3.2 if front else 3.5, 2.6, yaw)
@@ -1133,12 +1327,32 @@ func _pose_cat(delta: float, acting: bool) -> void:
 	var tail := center + trunk * Basis(Vector3.UP, -(yaw - Puppet3D.TURN)) * Vector3(-8.5 * long, 2.0, 0) * s
 	for i in 2:
 		var dir := _down(_phys_angle("Tail%d" % (i + 1)) + (_lean.x * 0.6 + 0.12 * sin(_t * 2.2 - i)) * w)
+		var tail_up: float = show.tail
+		if tail_up > 0.0:   # straight up, the tip curling and swishing
+			var swish := (0.12 + 0.3 * i) * sin(_t * (6.0 + 5.0 * float(show.lively)) - i * 1.3) - 0.1 * _bum_side
+			dir = dir.lerp(Vector3(swish, 1.0, 0.0), tail_up).normalized()
 		var puff := 1.0 + 0.8 * minf(hurt, 1.0)
 		pose["Tail%d" % (i + 1)] = Transform3D(_bone(dir, yaw) * Basis.from_scale(_art_scale("Tail%d" % (i + 1)) * Vector3(puff, 1.0, puff)), tail + dir * 4.0 * s)
 		tail += dir * 8.0 * s
 
 
 var _cat_phase := 0.0
+var _bum_side := 1.0          # where the nearest opponent is: 1 in front of her, -1 behind
+
+
+## Finds who to point it at, and follows them when they get past her.
+func _aim_bum(delta: float) -> void:
+	var gap := INF
+	for node in _f.get_tree().get_nodes_in_group("fighters"):
+		var other := node as Fighter
+		if other == null or other == _f or not other.alive or not is_instance_valid(other.torso):
+			continue
+		var x := (other.torso.global_position.x - _f.torso.global_position.x) * _f.facing
+		if absf(x) < absf(gap):
+			gap = x
+	if absf(gap) == INF or absf(gap) < 6.0:   # nobody left, or right on top of her: as it was
+		return
+	_bum_side = signf(gap) if _dance < 0.3 else move_toward(_bum_side, signf(gap), delta * 6.0)
 
 
 # --- The whole figure ---------------------------------------------------------------
@@ -1172,6 +1386,10 @@ func _whole_body() -> void:
 	if absf(_jelly.x) > 0.004:   # swaying over the feet: the higher up, the further
 		var shear := Basis(Vector3.RIGHT, Vector3(_jelly.x, 1.0, 0.0), Vector3.BACK)
 		all = Transform3D(shear, Vector3(-_jelly.x * foot, 0, 0)) * all
+	var nap := _napping()
+	if nap > 0.0:   # flat on his back in mid-air, bobbing
+		var turn := Basis(Vector3.BACK, (PI / 2.0 - 0.12 + 0.05 * sin(_t * 1.7)) * nap)
+		all = Transform3D(turn, Vector3(0, (3.0 + 1.6 * sin(_t * 2.4)) * nap * _s, 0)) * all
 	if _flip >= 0.0:
 		var e := _flip * _flip * (3.0 - 2.0 * _flip)
 		var pivot := Vector3(0, -2.0 * _s, 0)

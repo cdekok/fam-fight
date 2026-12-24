@@ -50,6 +50,8 @@ var _mouth := {}
 var _jaw: Node3D             # the chin and the mouth: drops open
 var _cheeks: Array[Dictionary] = []
 var _neck: Node3D            # only seen when a hit stretches it
+var _loser: Node3D           # the finger and thumb of the L on the forehead: only seen during that taunt
+var _prop: Node3D            # what a taunt needs: a slipper, a paintbrush, handlebars, a football, the gleam on a bald head
 var _ears: Array[Dictionary] = []
 var _claws: Array[Node3D] = []
 var _sweat: Node3D
@@ -179,6 +181,10 @@ func _sync(delta: float) -> void:
 	_acting.update(delta)
 	if _neck:
 		_neck.visible = _motion.neck_out() > 1.0
+	if _loser:
+		_loser.visible = _motion._dancing() > 0.4
+	if _prop:
+		_prop.visible = _motion.prop_shown()
 	_update_welt()
 	_update_sick()
 	_update_tints()
@@ -450,12 +456,65 @@ func _build_human() -> void:
 	var st := fighter.stats
 	_build_head(_part("Head"))
 	_build_torso(_part("Torso"))
+	if st.taunt == "loser":
+		_loser = _part("Loser")
+		var skin := _mat(st.skin_color)
+		_pill(_loser, Vector3(0, 4.0, 0), 1.15, 7.0, skin)
+		_pill(_loser, Vector3(3.2, 0.2, 0), 1.15, 5.6, skin, Vector3(0, 0, PI / 2.0))
+		_loser.visible = false
+	elif st.taunt in ["slipper", "paint", "shine", "moto", "goal"]:
+		_build_prop(_part("Prop"))
 	for side: String in ["L", "R"]:
 		var back := side == "L"
 		_build_upper_arm(_part("UpperArm" + side), back)
 		_build_lower_arm(_part("LowerArm" + side), back)
 		_build_upper_leg(_part("UpperLeg" + side), back)
 		_build_lower_leg(_part("LowerLeg" + side), back)
+
+
+## A round bar from `a` to `b`.
+func _rod(node: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+	_add(node, _mesh("cylinder", radius, a.distance_to(b)), mat, (a + b) / 2.0, Basis(Quaternion(Vector3.UP, (b - a).normalized())))
+
+
+func _build_prop(node: Node3D) -> void:
+	var st := fighter.stats
+	_prop = node
+	node.visible = false
+	match st.taunt:
+		"slipper":   # held by the heel, the sole down
+			_ball(node, Vector3(5.2, 0, 0), Vector3(5.6, 0.9, 2.3), _mat(st.shoe_accent))
+			_ball(node, Vector3(7.0, 1.1, 0), Vector3(3.4, 1.5, 2.2), _mat(st.vfx_color))
+		"paint":   # along +x, the bristles 7 ahead of the fist
+			_pill(node, Vector3(0.6, 0, 0), 0.65, 9.0, _mat(Color("b5793e")), Vector3(0, 0, PI / 2.0))
+			_pill(node, Vector3(4.6, 0, 0), 0.85, 2.4, _mat(Color("c9ced8"), {"gloss": 0.6}), Vector3(0, 0, PI / 2.0))
+			_ball(node, Vector3(6.4, 0, 0), Vector3(1.9, 1.15, 1.0), _mat(st.vfx_color))
+		"moto":   # handlebars, their middle here and the grips at Taunts.BAR, with the lamp in front
+			var chrome := _mat(Color("c9ced8"), {"gloss": 0.8})
+			var black := _mat(Color("2a2830"))
+			for side: float in [-1.0, 1.0]:
+				var grip: Vector3 = Taunts.BAR * side
+				var inner := Vector3(1.6, -1.6, 0) + Taunts.BAR * 0.35 * side
+				_rod(node, inner, grip, 0.75, chrome)
+				_rod(node, grip * 0.72, grip * 1.3, 1.15, black)
+				_rod(node, grip * 0.75, grip * 0.85 + Vector3(0.6, 5.0, 0), 0.4, chrome)
+				_ball(node, grip * 0.85 + Vector3(0.6, 6.0, 0), Vector3(1.9, 1.5, 1.6), black)   # a mirror
+			_rod(node, Vector3(1.6, -1.6, 0) + Taunts.BAR * 0.35, Vector3(1.6, -1.6, 0) - Taunts.BAR * 0.35, 0.75, chrome)
+			_rod(node, Vector3(1.6, -1.6, 0), Vector3(3.6, -8.0, 0), 1.0, chrome)   # the end of the fork
+			_ball(node, Vector3(4.6, -2.0, 1.0), Vector3(3.0, 3.1, 3.0), chrome)
+			_ball(node, Vector3(6.0, -2.0, 1.9), Vector3(2.2, 2.6, 2.4), _mat(Color("ffe98a"), {"emit": 0.9}))
+		"goal":   # a football
+			_ball(node, Vector3.ZERO, Vector3.ONE * 4.2, _mat(Color("f6f4ee"), {"gloss": 0.4}))
+			var patch := _mat(Color("2a2830"), {"outline": false})
+			for dir: Vector3 in [Vector3(0.2, 0.3, 1), Vector3(1, 0.5, 0.2), Vector3(-0.9, 0.7, 0.35), Vector3(0.4, -1, 0.4), Vector3(-0.8, -0.6, 0.5),
+					Vector3(-0.2, -0.3, -1)]:
+				var turn := Basis(Quaternion(Vector3.BACK, dir.normalized()))
+				_add(node, _mesh("sphere"), patch, dir.normalized() * 3.7, turn * Basis.from_scale(Vector3(1.6, 1.6, 0.7)))
+		"shine":   # a four-pointed star
+			var white := _mat(Color.WHITE, {"emit": 1.0, "outline": false})
+			for long in [Vector3(4.6, 0.6, 0.3), Vector3(0.6, 4.6, 0.3)]:
+				_ball(node, Vector3.ZERO, long, white)
+			_ball(node, Vector3.ZERO, Vector3(1.3, 1.3, 0.4), white)
 
 
 func _build_torso(node: Node3D) -> void:

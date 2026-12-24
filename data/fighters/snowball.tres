@@ -18,6 +18,7 @@ punch_damage = 6.0
 punch_knockback = 260.0
 weight = 0.45
 rig = "cat"
+taunt = "flaunt"
 hair_style = "cat"
 outfit = "fur"
 skin_color = Color(0.98, 0.965, 0.957, 1)

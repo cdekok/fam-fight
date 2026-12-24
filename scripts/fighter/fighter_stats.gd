@@ -25,6 +25,9 @@ extends Resource
 ## The body: "human" (Fighter) or "cat" (CatFighter, a quadruped that scratches and bites).
 @export_enum("human", "cat") var rig := "human"
 
+## What the taunt button does: one of Taunts.BEATS. Empty = nothing.
+@export var taunt := ""
+
 @export_group("Ultimate")
 ## The fighter's ultimate: a script extending Ultimate (scripts/fighter/ultimates/). Empty = none.
 @export var ultimate: Script

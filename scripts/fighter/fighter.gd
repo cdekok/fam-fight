@@ -87,7 +87,8 @@ const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flai
 const GETUP_TIME := 0.55        # back on their feet after a knockdown: shake it off
 ## Faces a fighter's sprites may not have yet, and what to show instead.
 const FACE_FALLBACK := {"wince": "hurt", "launch": "hurt", "dizzy": "hurt", "angry": "shout", "nutshot": "hurt",
-		"twang": "hurt"}
+		"twang": "hurt", "taunt": "shout",
+		"nap": "blink", "yawn": "shout", "teeth": "hurt"}
 
 const METER_MAX := 100.0
 const KO_METER := 15.0          # for knocking someone out (or off the screen) ...
@@ -239,6 +240,8 @@ var _block_time := 0.0                  # seconds since the guard went up (a par
 var _parry_cooldown := 0.0
 ## Standing, ducking or lying down (hold down).
 var posture := Posture.STAND
+var _taunt_time := -1.0                 # >= 0: taunting (seconds since it began)
+var _taunt_face := ""
 var _down_time := 0.0                   # seconds down has been held on the ground
 var _crouch := 1.0                      # the ride height right now, as a share of the standing height
 var _down_tap := 0.0                    # > 0: down was just tapped, a second tap drops through the platform
@@ -617,6 +620,7 @@ func _physics_process(delta: float) -> void:
 		_try_drop()
 	_update_drop()
 	_update_posture(can_act and not ult_running, vertical, delta)
+	_update_taunt(can_act and not ult_running, move, delta)
 	if can_act and blocking:
 		_move(0.0, delta)   # planted: no walking or turning behind the guard
 	elif can_act and posture == Posture.LIE:
@@ -696,6 +700,54 @@ func _update_posture(can_act: bool, vertical: float, delta: float) -> void:
 		posture = Posture.DUCK
 	var goal := {Posture.STAND: 1.0, Posture.DUCK: _duck_ride(), Posture.LIE: _lie_ride()}[posture] as float
 	_crouch = move_toward(_crouch, goal, POSTURE_SPEED * delta)
+
+
+func is_taunting() -> bool:
+	return _taunt_time >= 0.0
+
+
+## The taunt button starts this fighter's taunt; holding it keeps the dance going. It is only for show (the puppet
+## acts it out), and doing anything else, or getting hit, breaks it off.
+func _update_taunt(can_act: bool, move: float, delta: float) -> void:
+	if stats.taunt == "":
+		return
+	var free := can_act and grounded and posture == Posture.STAND and not blocking and not is_attacking() \
+			and absf(move) <= 0.2 and _paint_time <= 0.0 and _collar_time <= 0.0
+	for action: String in ["jump", "attack", "kick", "pickup"]:
+		free = free and not Input.is_action_just_pressed(_act(action))
+	if not free:
+		_stop_taunt()
+	elif not is_taunting():
+		if Input.is_action_just_pressed(_act("taunt")):
+			start_taunt()
+	else:
+		var beat := int(_taunt_time / Taunts.BEAT)
+		_taunt_time += delta
+		var now := int(_taunt_time / Taunts.BEAT)
+		if now == beat:
+			return
+		if now % Taunts.beats(stats.taunt) == 0 and not Input.is_action_pressed(_act("taunt")):
+			_stop_taunt()
+		else:
+			_taunt_beat(now)
+
+
+func start_taunt() -> void:
+	_taunt_time = 0.0
+	_taunt_beat(0)
+
+
+func _taunt_beat(beat: int) -> void:
+	_taunt_face = Taunts.on_beat(self, beat % Taunts.beats(stats.taunt))
+	_set_face(_taunt_face, Taunts.BEAT * 2.0)
+
+
+func _stop_taunt() -> void:
+	if not is_taunting():
+		return
+	_taunt_time = -1.0
+	if _face == _taunt_face:
+		_face_time = 0.0
 
 
 ## True if this fighter is ducked or lying under the attacker's swing (a punch, kick or held weapon).

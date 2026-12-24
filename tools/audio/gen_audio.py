@@ -467,6 +467,41 @@ def hurt_voices():
     sfx("oof", voice(500, 900, 0.3, "i", "i", breath=0.1, scale=1.2))
 
 
+def taunt_sounds():
+    global rng
+    rng = np.random.default_rng(140)
+    # Kai: one "na" (a G). The game plays it at different pitches for "na na na-na na".
+    sfx("taunt_kai", voice(392, 385, 0.23, "e", "a", breath=0.08, scale=1.2))
+    # Chris: a cloth squeaking over something shiny.
+    d = 0.17
+    f = 900 + 700 * np.sin(np.pi * np.linspace(0, 1, int(SR * d))) ** 2
+    sfx("squeak", (sine(f) + 0.3 * square(f, 0.4)) * env(d, 0.02, 0.09), 0.5)
+    # Chris's head gleaming: "ting!"
+    ting = np.zeros(int(SR * 1.1))
+    for k, a in [(1, 1.0), (2.76, 0.5), (5.4, 0.25)]:
+        ting += a * sine(const(2093 * k, 1.1)) * env(1.1, 0.001, 0.35 / k ** 0.5)
+    sfx("ting", ting, 0.6)
+    # Janna: "mwah!": lips smacking, then a little "ah".
+    kiss = np.zeros(int(SR * 0.42))
+    suck = sine(glide(700, 2300, 0.12)) * env(0.12, 0.08, 0.05)
+    kiss[:len(suck)] += 0.5 * suck
+    pop = bp(noise(0.03), 900, 4000) * env(0.03, 0.001, 0.01)
+    at = int(SR * 0.12)
+    kiss[at:at + len(pop)] += pop
+    ah = voice(400, 330, 0.26, "u", "a", breath=0.25, scale=1.2)
+    at = int(SR * 0.14)
+    kiss[at:at + len(ah)] += 0.8 * ah
+    sfx("taunt_janna", kiss, 0.75)
+    # Johan: a big yawn, up and then all the way down.
+    up = voice(135, 210, 0.45, "uh", "a", breath=0.35)
+    down = voice(205, 95, 1.0, "a", "u", breath=0.4)
+    yawn = np.zeros(int(SR * 1.3))
+    yawn[:len(up)] += up
+    at = int(SR * 0.28)
+    yawn[at:at + len(down)] += down[:len(yawn) - at]
+    sfx("taunt_johan", yawn, 0.8)
+
+
 # --- Snowball (the cat) ---------------------------------------------------------
 
 def scratch():
@@ -1587,12 +1622,15 @@ def main():
     johan_sounds()
     playground_sounds()
     home_sounds()
+    taunt_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["ult"]:
         ult_sounds()
+    elif sys.argv[1:] == ["taunt"]:
+        taunt_sounds()
     elif sys.argv[1:] == ["stage"]:
         stage_sounds()
     elif sys.argv[1:] == ["nerf"]:

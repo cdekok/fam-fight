@@ -71,7 +71,11 @@ func _decide() -> void:
 	_target = _pick_target(me)
 	if _target == null:
 		_steer(0.0)
-		if fighter.grounded and randf() < 0.12:
+		if fighter.is_taunting():
+			return
+		if fighter.stats.taunt != "" and fighter.grounded and randf() < 0.2:
+			_press("taunt")   # won: rub it in
+		elif fighter.grounded and randf() < 0.12:
 			_press("jump")   # won: hop for joy
 		return
 	var to := _target.torso.global_position - me

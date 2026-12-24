@@ -31,6 +31,19 @@ const LOOKS := {
 	"puff": {"eyes": {"lift": 0.5, "tilt": -0.4, "lid": 0.15}, "mouth": "open", "mh": 0.6, "mw": 0.7, "cheek": 0.55},
 	"smug": {"eyes": {"lid": 0.35, "lift": 0.35, "tilt": 0.05}, "mw": 1.2, "roll": 0.18, "mz": 0.3},
 
+	# "Loser!": one brow up, the tongue out.
+	"taunt": {"far": {"lid": 0.45, "lift": -0.1, "tilt": 0.35}, "near": {"h": 1.15, "lid": 0.2, "lift": 1.0, "tilt": 0.1},
+		"mouth": "open", "mh": 1.1, "mw": 1.6, "jaw": 0.4, "teeth": true, "tongue": 1.8, "roll": 0.15},
+	# Dozing in mid-air.
+	"glare": {"far": {"lid": 0.45, "lift": -0.3, "tilt": 0.5}, "near": {"lid": 0.3, "lift": 0.9, "tilt": 0.25}, "mw": 0.8, "mh": 0.5},
+	"squint": {"eyes": {"h": 0.8, "lid": 0.5, "lift": -0.4, "tilt": 0.45}, "mouth": "smile", "mw": 0.7, "roll": -0.15},
+	"kiss": {"eyes": {"mark": "-", "lift": 0.6, "tilt": -0.2}, "mouth": "open", "mh": 0.55, "mw": 0.45, "cheek": 0.3},
+	"wink": {"far": {"h": 1.1, "lift": 0.7}, "near": {"mark": "-", "lift": 0.1}, "mouth": "open", "mh": 1.0, "mw": 1.5, "jaw": 0.3,
+		"teeth": true, "cheek": 0.25},
+	"nap": {"eyes": {"lid": 0.7, "lift": 0.5, "tilt": -0.1}, "mw": 1.1, "roll": 0.1},
+	"yawn": {"eyes": {"mark": "-", "lift": 1.0, "tilt": -0.4}, "mouth": "open", "mh": 2.5, "mw": 1.5, "jaw": 2.2, "teeth": true,
+		"tongue": 0.4},
+
 	# --- Hits ---
 	# One eye out on a stalk, the other squeezed shut, the mouth knocked round the side.
 	"bonk": {"far": {"h": 1.75, "w": 1.6, "pop": 1.5, "pupil": 0.4, "lift": 1.9, "tilt": -0.5}, "near": {"mark": ">", "tilt": 0.6},
@@ -168,7 +181,7 @@ func update(delta: float) -> void:
 		_update_eye(eye, look, quake, now, slam, delta)
 	_update_mouth(look, quake, now, slam, delta)
 	if fresh:
-		var pained := not name in ["normal", "blink", "shout", "angry", "glee", "smug", "puff", "groggy"]
+		var pained := not name in ["normal", "blink", "shout", "angry", "glee", "smug", "puff", "groggy", "taunt", "nap", "yawn", "glare", "squint", "kiss", "wink"]
 		if sweat:
 			sweat.visible = pained and name != "ko"
 		for ear in ears:   # the cat pins her ears back

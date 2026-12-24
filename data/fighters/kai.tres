@@ -16,6 +16,7 @@ punch_knockback = 320.0
 weight = 1.0
 body_scale = 0.8
 head_scale = 0.92
+taunt = "loser"
 hair_style = "messy"
 outfit = "hoodie"
 skin_color = Color(0.965, 0.765, 0.604, 1)

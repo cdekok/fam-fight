@@ -1,17 +1,18 @@
 class_name PauseMenu
 extends Control
-## The in-fight pause overlay: pauses the game tree while open and offers Resume, Settings and Quit to
-## character select. Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
+## The in-fight pause overlay: pauses the game tree while open and offers Resume, Controls (the table
+## of buttons), Settings and Quit to character select. Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
 ## Start resumes. Runs while the tree is paused (and so does the SettingsMenu it opens).
 
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(200, 122)
+const PANEL_SIZE := Vector2(200, 144)
+const TABLE_SCALE := 1.6
 const ROW_TOP := 34.0
 const ROW_STEP := 22.0
-const ROWS := ["resume", "settings", "quit"]
-const LABELS := {"resume": "Resume", "settings": "Settings", "quit": "Quit to Select"}
+const ROWS := ["resume", "controls", "settings", "quit"]
+const LABELS := {"resume": "Resume", "controls": "Controls", "settings": "Settings", "quit": "Quit to Select"}
 const GOLD := Color("f2c94c")
 
 var _row := 0
@@ -20,6 +21,7 @@ var _settings: SettingsMenu
 var _settings_closed_frame := -1
 var _items: Array[Label] = []
 var _panel: MenuCard
+var _controls: Control          # the table of buttons, while it is open
 
 
 func _ready() -> void:
@@ -39,6 +41,21 @@ func _ready() -> void:
 	_panel.position = (VIEW_SIZE - PANEL_SIZE) / 2.0
 	_panel.size = PANEL_SIZE
 	add_child(_panel)
+
+	_controls = Control.new()
+	_controls.size = VIEW_SIZE
+	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls.visible = false
+	add_child(_controls)
+	var table := ControlsPanel.new()
+	_controls.add_child(table)
+	table.scale = Vector2.ONE * TABLE_SCALE
+	table.position = (VIEW_SIZE - table.get_combined_minimum_size() * TABLE_SCALE) / 2.0
+	var back := _label("Esc / Kick / Start: back", 8, Color(1, 1, 1, 0.6))
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.position = Vector2(0, VIEW_SIZE.y - 24)
+	back.size = Vector2(VIEW_SIZE.x, 12)
+	_controls.add_child(back)
 
 	for i in ROWS.size():
 		var item := _label(LABELS[ROWS[i]], 12, Color.WHITE)
@@ -87,6 +104,10 @@ func _process(_delta: float) -> void:
 	var frame := Engine.get_process_frames()
 	if _settings or frame == _opened_frame or frame == _settings_closed_frame:
 		return   # the settings menu has the input, or this press opened / closed something
+	if _controls.visible:
+		if _pressed("ui_cancel", "kick") or _pressed("ui_accept", "attack"):
+			_show_controls(false)
+		return
 	if _pressed("ui_cancel", "kick"):
 		_resume()
 	elif _pressed("ui_up", "up"):
@@ -102,7 +123,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _settings and Engine.get_process_frames() != _opened_frame \
 			and button and button.pressed and button.button_index == JOY_BUTTON_START:
 		get_viewport().set_input_as_handled()
-		_resume()
+		if _controls.visible:
+			_show_controls(false)
+		else:
+			_resume()
 
 
 ## True if the built-in UI action or any player's version of `action` was just pressed.
@@ -125,6 +149,8 @@ func _choose() -> void:
 	match ROWS[_row]:
 		"resume":
 			_resume()
+		"controls":
+			_show_controls(true)
 		"settings":
 			_open_settings()
 		"quit":
@@ -132,6 +158,12 @@ func _choose() -> void:
 			get_tree().paused = false
 			Audio.muffle_music(false)
 			Game.go_to_select()
+
+
+func _show_controls(on: bool) -> void:
+	Audio.play("ui_confirm" if on else "ui_back")
+	_controls.visible = on
+	_panel.visible = not on
 
 
 func _open_settings() -> void:

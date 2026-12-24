@@ -11,6 +11,7 @@ const ROWS := [
 	["Pick up / throw", "R", ",", "Y"],
 	["Block", "H", ";", "RB"],
 	["Special (full meter)", "T", "'", "LB"],
+	["Taunt", "E", "L", "RT"],
 ]
 const HEADER := ["", "P1 keys", "P2 keys", "Gamepad"]
 const FONT_SIZE := 8

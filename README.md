@@ -12,7 +12,7 @@ fighters brawl across a pixel-art suburb and grab weapons that drop from the sky
 | P2 | Arrow keys | Gamepad 2 |
 | P3, P4 | – | Gamepads 3 and 4 |
 
-On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special.
+On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taunt (E and L on the keyboard).
 
 **Computer players:** on the character select, lock in and press Down to add a CPU fighter (Up removes one).
 Tab (or clicking a stick) shows the table of keys there.
