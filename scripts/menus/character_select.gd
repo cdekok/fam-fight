@@ -32,6 +32,7 @@ var _cursor: Array[int] = []
 var _joined: Array[bool] = []
 var _locked_in: Array[bool] = []
 var _cpu: Array[bool] = []        # slots the computer plays
+var _filler: Array[bool] = []     # ... only to fill up a 2 vs 2 (Game.fillers)
 var _focus: Array[String] = []    # which row each player is on
 var _tiles: Array[RosterTile] = []
 var _slots: Array[SelectPanel] = []
@@ -57,6 +58,7 @@ func _ready() -> void:
 		_joined.append(false)
 		_locked_in.append(false)
 		_cpu.append(false)
+		_filler.append(false)
 		_focus.append("fighter")
 	_restore_picks()
 	_build()
@@ -73,6 +75,7 @@ func _restore_picks() -> void:
 				_cursor[p] = i
 				_joined[p] = true
 				_cpu[p] = p in Game.bots
+				_filler[p] = p in Game.fillers
 				_locked_in[p] = _cpu[p]
 
 
@@ -499,6 +502,7 @@ func _add_cpu() -> bool:
 	_joined[slot] = true
 	_locked_in[slot] = true
 	_cpu[slot] = true
+	_filler[slot] = Settings.teams
 	_tiles[_cursor[slot]].bump()
 	_countdown = CPU_START_DELAY   # time to add another
 	Audio.play("ui_join", 0.0, 0.8)
@@ -517,6 +521,7 @@ func _drop_cpu() -> bool:
 
 func _remove_cpu(p: int) -> void:
 	_cpu[p] = false
+	_filler[p] = false
 	_joined[p] = false
 	_locked_in[p] = false
 
@@ -532,6 +537,8 @@ func _refresh() -> void:
 	Game.team_match = Settings.teams
 	if not Settings.teams:
 		for p in MAX_PLAYERS:
+			if _filler[p]:
+				_remove_cpu(p)
 			if _focus[p] == "team":
 				_focus[p] = "fighter"
 	_cpu_button.value = str(_cpu.count(true))
@@ -620,7 +627,9 @@ func _start() -> void:
 	for p in MAX_PLAYERS:
 		if _cpu[p] and picks.has(p):
 			computer.append(p)
-	Game.start_match(picks, computer)
+	var extra: Array[int] = []
+	extra.assign(computer.filter(func(p: int) -> bool: return _filler[p]))
+	Game.start_match(picks, computer, extra)
 
 
 func _unlocked_count() -> int:

@@ -55,6 +55,8 @@ const ARENA_SCENE := "res://scenes/levels/test_arena.tscn"
 var picks: Dictionary = {}
 ## The player indexes the computer plays (see Bot).
 var bots: Array[int] = []
+## The ones among them who only came along to fill up a 2 vs 2. They leave again when it goes back to free for all.
+var fillers: Array[int] = []
 ## Two against two (the character select takes it from Settings.teams).
 var team_match := false
 ## player_index -> team (0 or 1) in a team match. There are always two on each side.
@@ -153,16 +155,17 @@ func go_to_select() -> void:
 	get_tree().change_scene_to_file(SELECT_SCENE)
 
 
-func start_match(new_picks: Dictionary, computer: Array[int] = []) -> void:
+func start_match(new_picks: Dictionary, computer: Array[int] = [], extra: Array[int] = []) -> void:
 	picks = new_picks
 	bots = computer
+	fillers = extra
 	show_intro = true
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(ARENA_SCENE)
 
 
 ## Before a rematch: take over the mode if it was changed in the pause menu. A 2 vs 2 gets computer players in the empty
-## seats. Returns whether it changed.
+## seats, who leave again after it (one stays if there would be nobody left to fight). Returns whether it changed.
 func _update_mode() -> bool:
 	if team_match == Settings.teams:
 		return false
@@ -175,6 +178,13 @@ func _update_mode() -> bool:
 			if not picks.has(p):
 				picks[p] = free.pop_back()
 				bots.append(p)
+				fillers.append(p)
+	else:
+		for p: int in fillers:
+			if picks.size() > 2:
+				picks.erase(p)
+				bots.erase(p)
+		fillers = fillers.filter(func(p: int) -> bool: return picks.has(p))
 	return true
 
 
