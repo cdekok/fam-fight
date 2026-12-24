@@ -7,7 +7,7 @@ extends SceneTree
 ## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
-## Specials: `-- ult_kai --full-meter` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
+## Specials: `-- ult_kai` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## `-- ult_johan [jump|block]`: Kai stands under the piano, jumps as it comes down, or guards.
 ## `-- ult_johan near [run|guard]`: Philas is put next to the landed piano: he is blown up, walks out of the
@@ -37,6 +37,11 @@ const ULT_PICKS := ["kai", "chris", "philas", "snowball", "grandma", "jan", "iva
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("ult_") and not ResourceLoader.exists("res://data/fighters/%s.tres" % arg.trim_prefix("ult_")):
+			printerr("sim: no fighter called '%s'" % arg.trim_prefix("ult_"))
+			quit(1)
+			return
+	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("ult_"):
 			var caster: String = arg.trim_prefix("ult_")
 			var order: Array = ([caster] + ULT_PICKS.filter(func(id: String) -> bool: return id != caster)).slice(0, 4)
@@ -53,13 +58,18 @@ func _initialize() -> void:
 			root.get_node("Game").picks = {0: load("res://data/fighters/%s.tres" % id),
 					1: load("res://data/fighters/%s.tres" % id)}
 	_arena = load("res://scenes/levels/test_arena.tscn").instantiate()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("ult_"):   # a special needs a full meter, so don't depend on `--full-meter`
+			# (Loaded here: naming Fighter in this script would compile it before the autoloads exist.)
+			_arena.meters.fill(load("res://scripts/fighter/fighter.gd").METER_MAX)
 	root.add_child.call_deferred(_arena)
 
 
 func _physics_process(delta: float) -> bool:
 	_t += delta * Engine.time_scale
 	if Time.get_ticks_msec() > 60000:
-		print("sim: timed out")
+		printerr("sim: timed out")
+		quit(1)
 		return true
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
@@ -71,7 +81,8 @@ func _physics_process(delta: float) -> bool:
 	for arg in args:
 		if arg.begins_with("ult_"):
 			_ult_scenario(arg.trim_prefix("ult_"))
-			return _t > (16.0 if arg == "ult_snowball" else 6.0)
+			# Long enough for the whole special to play out, recovery included.
+			return _t > float({"ult_snowball": 16.0, "ult_jan": 10.0, "ult_janna": 12.0}.get(arg, 6.0))
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
