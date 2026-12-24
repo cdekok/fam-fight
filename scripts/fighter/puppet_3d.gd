@@ -7,7 +7,8 @@ extends Node2D
 ## MSAA, and shown in the level with a smooth ink outline (puppet_smooth.gdshader), so the 2D camera, z order,
 ## shake and zoom all work as before. Each part turns a little toward the camera (a 3/4 view), so you see faces
 ## and chests instead of flat profiles. The faces are built from parts too (eyes, brows, mouth) and change with
-## the fighter's expression. Settings.fighters_3d switches between this and the 2D sprites.
+## the fighter's expression. PuppetMotion adds the acting: planted feet, weight, follow-through. Hair, skirts and
+## drawstrings hang on springs (_loose). Settings.fighters_3d switches between this and the 2D sprites.
 
 const TOON := preload("res://scripts/fighter/toon.gdshader")
 const SMOOTH := preload("res://scripts/fighter/puppet_smooth.gdshader")
@@ -26,12 +27,6 @@ const MOUTH_INSIDE := Color("5a1e24")
 const TONGUE := Color("e0606e")
 const SWEAT := Color("8fd3ff")
 const BACK_SHADE := 0.86   # the limbs on the far side are a little darker, like the 2D art
-## How far each part sits from the middle of the body, toward the camera (+) or away (-), at body scale 1.
-const SIDE_Z := {"UpperArmL": -4.4, "LowerArmL": -4.4, "UpperArmR": 4.4, "LowerArmR": 4.4,
-		"UpperLegL": -2.3, "LowerLegL": -2.3, "UpperLegR": 2.3, "LowerLegR": 2.3}
-const CAT_SIDE_Z := {"UpperArmL": -2.7, "LowerArmL": -2.7, "UpperArmR": 2.7, "LowerArmR": 2.7,
-		"UpperLegL": -2.7, "LowerLegL": -2.7, "UpperLegR": 2.7, "LowerLegR": 2.7, "Tail1": -0.6, "Tail2": -0.6}
-
 static var _mesh_cache := {}
 
 var fighter: Fighter
@@ -43,8 +38,10 @@ var _density := 3.0
 var _nodes := {}                       # part name -> Node3D
 var _materials: Array[ShaderMaterial] = []
 var _mat_cache := {}
-var _yaw := Basis(Vector3.UP, -TURN)
-var _head_yaw := Basis(Vector3.UP, -HEAD_TURN)
+var _motion: PuppetMotion
+var _feet := {}                        # side -> the foot's Node3D, turning at the ankle
+var _fists := {}                       # side -> the fist's Node3D
+var _hang: Array[Dictionary] = []      # things on springs (see _loose)
 var _cat := false
 var _eyes: Array[Dictionary] = []
 var _brows: Array[Dictionary] = []
@@ -78,6 +75,7 @@ func _init(owner_fighter: Fighter) -> void:
 
 func _ready() -> void:
 	_cat = fighter is CatFighter
+	_motion = PuppetMotion.new(fighter)
 	top_level = true
 	var level: Level = fighter.get_parent().get("level") if fighter.get_parent() else null
 	if level:
@@ -124,12 +122,12 @@ func _ready() -> void:
 	add_child(_sprite)
 	z_as_relative = true
 	_apply_density()
-	_sync()
+	_sync(0.0)
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_sync()
+	_sync(delta)
 
 
 func _apply_quality() -> void:
@@ -138,7 +136,7 @@ func _apply_quality() -> void:
 
 # --- Following the 2D body --------------------------------------------------------
 
-func _sync() -> void:
+func _sync(delta: float) -> void:
 	if fighter.torso == null or not is_instance_valid(fighter.torso):
 		return
 	var shown := fighter.is_visible_in_tree()
@@ -149,30 +147,27 @@ func _sync() -> void:
 	# Snap the centre to the viewport's texel grid, so the sprite never gets resampled between texels.
 	var anchor := (fighter.torso.global_position * _density).round() / _density
 	global_position = anchor
-	var f := float(fighter.facing)
+	_motion.update(delta)
+	var off := fighter.torso.global_position - anchor
+	var mirror := Transform3D(Basis.from_scale(Vector3(_motion.side, 1, 1)), Vector3(off.x, -off.y, 0))
 	var reach := Rect2()          # the parts' centres, to crop the sprite to the body
-	var side_z: Dictionary = CAT_SIDE_Z if _cat else SIDE_Z
 	for part_name: String in _nodes:
-		var body: RigidBody2D = fighter.parts.get(part_name)
-		if body == null:
+		if not _motion.pose.has(part_name):
 			continue
-		var art := body.get_node("Art") as Node2D
-		var g := art.global_transform
-		var k := sqrt(absf(g.x.cross(g.y)))
-		var basis := Basis(Vector3(g.x.x, -g.x.y, 0.0), Vector3(-g.y.x, g.y.y, 0.0), Vector3(0.0, 0.0, k))
-		var o := g.origin - anchor
-		reach = reach.expand(o)
-		# The far/near offset turns with the body too, so a shoulder stays on its side of the turned chest.
-		var z: float = side_z.get(part_name, 0.0) * k
-		var node: Node3D = _nodes[part_name]
-		node.transform = Transform3D(basis * (_head_yaw if part_name == "Head" else _yaw), Vector3(o.x - f * z * sin(TURN), -o.y, z * cos(TURN)))
+		var at: Transform3D = mirror * (_motion.pose[part_name] as Transform3D)
+		(_nodes[part_name] as Node3D).transform = at
+		reach = reach.expand(Vector2(at.origin.x, -at.origin.y))
+	for side: String in _feet:
+		(_feet[side] as Node3D).rotation.z = _motion.ankles[side]
+		(_fists[side] as Node3D).scale = Vector3.ONE * (1.0 + 0.3 * float(_motion.fists[side]))
+	_update_loose(delta)
 	_crop(reach)
 	_update_face()
 	_update_welt()
 	_update_sick()
 	_update_tints()
-	if fighter.facing != _facing:
-		_facing = fighter.facing
+	if _motion.side != _facing:
+		_facing = _motion.side
 		_color_cat_eyes()
 	if not _claws.is_empty():
 		var claws_out: bool = fighter.get("_claws_out")
@@ -226,6 +221,36 @@ func _update_tints() -> void:
 		m.set_shader_parameter("flash", flash)
 		m.set_shader_parameter("grey", grey)
 		m.set_shader_parameter("scorch", scorch)
+
+
+# --- Hanging things ---------------------------------------------------------------
+
+## Something soft (a ponytail, a skirt, a drawstring) that swings from `at` on a spring: add its meshes to the node
+## this returns, placed as if it weren't there. `amount`: how far it swings; `hz`: how quickly; `limit` in radians.
+func _loose(parent: Node3D, at: Vector3, amount: float, hz: float, limit := 0.9) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = at
+	parent.add_child(pivot)
+	var holder := Node3D.new()
+	holder.position = -at
+	pivot.add_child(holder)
+	_hang.append({"pivot": pivot, "amount": amount, "limit": limit, "x": PuppetMotion.Spring.new(hz, 0.32),
+			"z": PuppetMotion.Spring.new(hz * 1.2, 0.3), "head": parent == _nodes.get("Head")})
+	return holder
+
+
+## They trail behind the way the body moves, and swing on past when it stops.
+func _update_loose(delta: float) -> void:
+	for h: Dictionary in _hang:
+		var v: Vector2 = _motion.head_velocity if h.head else _motion.body_velocity
+		var amount: float = h.amount
+		var limit: float = h.limit
+		# Moving forward (or falling) swings the loose end back and up.
+		var target := clampf((-v.x * 0.0042 + v.y * 0.0012) * amount, -limit, limit)
+		var ripple := sin(_t * 11.0) * 0.07 * amount * clampf(v.length() / 150.0, 0.0, 1.0)
+		var back: float = (h.z as PuppetMotion.Spring).to(target + ripple, delta)
+		var roll: float = (h.x as PuppetMotion.Spring).to(sin(_t * 1.6) * 0.03 * amount, delta)
+		(h.pivot as Node3D).rotation = Vector3(roll, 0.0, clampf(back, -limit, limit))
 
 
 # --- Materials and shapes -----------------------------------------------------------
@@ -410,7 +435,7 @@ func _build_torso(node: Node3D) -> void:
 			_ball(node, Vector3(4.0, -1.4, 0), Vector3(1.3, 2.2, 3.2), _mat(st.top_color.darkened(0.22)))   # pocket
 			_ball(node, Vector3(4.55, 3.6, 0.4), Vector3(0.55, 1.0, 1.7), _mat(st.top_accent, {"emit": 1.0, "outline": false}))
 			for z in [-1.1, 1.1]:   # drawstrings
-				_pill(node, Vector3(4.6, 5.6, z), 0.3, 3.6, _mat(Color("d8d8dc"), {"outline": false}))
+				_pill(_loose(node, Vector3(4.6, 7.2, z), 0.8, 3.0), Vector3(4.6, 5.6, z), 0.3, 3.6, _mat(Color("d8d8dc"), {"outline": false}))
 		"sweater":
 			_add(node, _mesh("torus", 1.7, 3.0), _mat(st.top_color.darkened(0.08)), Vector3(0.4, 8.4, 0))   # crew neck
 			for z in [-2.4, 0.0, 2.4]:   # knit cables down the front
@@ -464,12 +489,13 @@ func _build_torso(node: Node3D) -> void:
 			_add(node, _mesh("torus", 1.7, 3.0), accent, Vector3(0.4, 8.2, 0))               # round collar
 			# The skirt: a lampshade flaring out from the waist, a little deeper front to back than a circle.
 			var depth := Basis.from_scale(Vector3(1.0, 1.0, 0.86))
-			_add(node, _mesh("flare", 5.1, 7.6), top, Vector3(0.3, -8.2, 0), depth * Basis.from_scale(Vector3(1, 8.0, 1)))
-			_add(node, _mesh("flare", 7.45, 7.75), _mat(st.top_color.darkened(0.15)), Vector3(0.3, -11.7, 0),
+			var skirt := _loose(node, Vector3(0, -4.0, 0), 0.35, 2.4, 0.3)
+			_add(skirt, _mesh("flare", 5.1, 7.6), top, Vector3(0.3, -8.2, 0), depth * Basis.from_scale(Vector3(1, 8.0, 1)))
+			_add(skirt, _mesh("flare", 7.45, 7.75), _mat(st.top_color.darkened(0.15)), Vector3(0.3, -11.7, 0),
 					depth * Basis.from_scale(Vector3(1, 1.1, 1)))   # the hem
 			for a in [-0.7, 0.0, 0.7]:   # soft pleats down the front
 				var dir := Vector3(cos(a), 0, sin(a) * 0.86)
-				_add(node, _mesh("flare", 0.25, 0.7), _mat(st.top_color.lightened(0.1), {"outline": false}),
+				_add(skirt, _mesh("flare", 0.25, 0.7), _mat(st.top_color.lightened(0.1), {"outline": false}),
 						Vector3(0.3, -8.0, 0) + dir * 6.3, Basis.from_scale(Vector3(1, 6.6, 1)))
 	_build_welt(node, Vector3(-6.6 if st.outfit == "dress" else -4.4, -7.0, 0), 1.0)
 	if not is_equal_approx(st.girth, 1.0):   # a rounder (or slimmer) body: widen everything on the torso
@@ -612,9 +638,10 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 			var cap := Vector3(-0.9, 1.1, 0)
 			var cap_r := Vector3(6.35, 6.0, 6.15)
 			_ball(node, cap, cap_r, hair)
-			_ball(node, Vector3(-3.8, -6.0, 0), Vector3(3.0, 9.0, 5.6), hair, Vector3(0, 0, -0.12))   # down the back
+			var back := _loose(node, Vector3(-3.4, 2.0, 0), 0.7, 1.9, 0.6)
+			_ball(back, Vector3(-3.8, -6.0, 0), Vector3(3.0, 9.0, 5.6), hair, Vector3(0, 0, -0.12))   # down the back
 			for z in [-4.6, 4.6]:   # falling past the ears
-				_ball(node, Vector3(-1.6, -3.0, z), Vector3(2.4, 5.0, 1.4), hair, Vector3(0, 0, -0.1))
+				_ball(_loose(node, Vector3(-1.6, 1.0, z), 0.5, 2.3, 0.4), Vector3(-1.6, -3.0, z), Vector3(2.4, 5.0, 1.4), hair, Vector3(0, 0, -0.1))
 			_ball(node, Vector3(3.2, 4.4, 0.6), Vector3(3.0, 1.7, 4.6), hair, Vector3(0, 0, -0.35))   # side-swept fringe
 			_ball(node, Vector3(-2.0, 5.2, 2.8), Vector3(2.6, 0.9, 1.6), lit, Vector3(0, 0, 0.3))       # shine
 		"bun":
@@ -625,11 +652,12 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 			_ball(node, cap, cap_r, hair)
 			_ball(node, Vector3(3.4, 4.6, 0), Vector3(2.6, 1.6, 4.8), hair, Vector3(0, 0, -0.45))   # swept-back front
 			var bun := Vector3(-7.6, 4.6, 0)   # far enough back to show past the skull in the 3/4 view
-			_ball(node, bun, Vector3(3.9, 3.7, 3.6), hair)
-			_add(node, _mesh("torus", 1.0, 2.0), lit, bun + Vector3(-1.4, 0.2, 0), Basis(Vector3.BACK, PI / 2) * Basis(Vector3.UP, 0.3))   # the twist
+			var knot := _loose(node, Vector3(-4.0, 3.0, 0), 0.25, 4.0, 0.2)
+			_ball(knot, bun, Vector3(3.9, 3.7, 3.6), hair)
+			_add(knot, _mesh("torus", 1.0, 2.0), lit, bun + Vector3(-1.4, 0.2, 0), Basis(Vector3.BACK, PI / 2) * Basis(Vector3.UP, 0.3))   # the twist
 			var pin := _mat(Color("8c8a94"), {"gloss": 0.6})
-			_pill(node, bun + Vector3(0.6, 1.4, 1.2), 0.32, 9.0, pin, Vector3(0, 0, -0.75))
-			_ball(node, bun + Vector3(3.6, 4.6, 1.2), Vector3(0.75, 0.75, 0.75), pin)   # the pin's bead
+			_pill(knot, bun + Vector3(0.6, 1.4, 1.2), 0.32, 9.0, pin, Vector3(0, 0, -0.75))
+			_ball(knot, bun + Vector3(3.6, 4.6, 1.2), Vector3(0.75, 0.75, 0.75), pin)   # the pin's bead
 			for z in [-5.2, 5.2]:   # wisps
 				_spike(node, Vector3(0.6, 0.6, z), Vector3(0.25, -1.0, z * 0.02), 0.7, 3.4, hair)
 			_ball(node, Vector3(-1.6, 6.4, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))   # shine
@@ -679,12 +707,13 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 			for z in [-5.2, 5.2]:   # loose wisps by the ears
 				_spike(node, Vector3(0.8, 0.8, z), Vector3(0.3, -1.0, z * 0.02), 0.65, 3.2, hair)
 			var tie := Vector3(-6.4, 4.6, 0)
+			var tail := _loose(node, tie, 1.5, 2.0, 1.3)
 			_add(node, _mesh("torus", 1.0, 2.1), _mat(Color("e0344a")), tie, Basis(Vector3.BACK, PI / 2 - 0.5))   # scrunchie
-			_ball(node, tie + Vector3(-1.4, 0.6, 0), Vector3(2.4, 2.0, 2.2), hair)
-			_ball(node, tie + Vector3(-3.0, -2.4, 0), Vector3(2.3, 3.4, 2.2), hair, Vector3(0, 0, -0.5))
-			_ball(node, tie + Vector3(-3.4, -6.4, 0), Vector3(1.8, 3.0, 1.8), hair, Vector3(0, 0, -0.2))
-			_ball(node, tie + Vector3(-3.0, -9.4, 0), Vector3(1.1, 2.0, 1.1), hair, Vector3(0, 0, 0.25))
-			_ball(node, tie + Vector3(-2.4, -2.0, 1.6), Vector3(0.8, 2.6, 0.6), lit, Vector3(0, 0, -0.5))   # shine
+			_ball(tail, tie + Vector3(-1.4, 0.6, 0), Vector3(2.4, 2.0, 2.2), hair)
+			_ball(tail, tie + Vector3(-3.0, -2.4, 0), Vector3(2.3, 3.4, 2.2), hair, Vector3(0, 0, -0.5))
+			_ball(tail, tie + Vector3(-3.4, -6.4, 0), Vector3(1.8, 3.0, 1.8), hair, Vector3(0, 0, -0.2))
+			_ball(tail, tie + Vector3(-3.0, -9.4, 0), Vector3(1.1, 2.0, 1.1), hair, Vector3(0, 0, 0.25))
+			_ball(tail, tie + Vector3(-2.4, -2.0, 1.6), Vector3(0.8, 2.6, 0.6), lit, Vector3(0, 0, -0.5))   # shine
 			_ball(node, Vector3(-1.8, 6.2, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))
 		_:   # bald: the famous shine comes from the gloss
 			pass
@@ -823,8 +852,12 @@ func _build_lower_arm(node: Node3D, back: bool) -> void:
 	if st.watch and not back:
 		_tube(node, Vector3(0, -2.3, 0), 2.1, 1.2, _mat(Color("5a3e2c"), {"back": back}))           # the strap
 		_ball(node, Vector3(1.9, -2.3, 0.4), Vector3(0.6, 0.9, 0.9), _mat(Color("8c96a4"), {"gloss": 0.7}))   # the face
-	_ball(node, Vector3(0.2, -4.7, 0), Vector3(2.4, 2.6, 2.2), skin)    # fist
-	_ball(node, Vector3(1.8, -3.9, 1.0), Vector3(0.9, 1.2, 0.9), skin)  # thumb
+	var fist := Node3D.new()
+	fist.position = Vector3(0.2, -4.7, 0)
+	node.add_child(fist)
+	_fists["L" if back else "R"] = fist
+	_ball(fist, Vector3.ZERO, Vector3(2.4, 2.6, 2.2), skin)
+	_ball(fist, Vector3(1.6, 0.8, 1.0), Vector3(0.9, 1.2, 0.9), skin)  # thumb
 
 
 func _build_upper_leg(node: Node3D, back: bool) -> void:
@@ -839,6 +872,14 @@ func _build_lower_leg(node: Node3D, back: bool) -> void:
 	elif st.outfit in ["jumper", "raglan_tee"]:   # trousers rolled up at the ankle
 		_tube(node, Vector3(0, -3.3, 0), 3.0, 1.9, _mat(st.pants_color.lightened(0.1), {"back": back}))
 	var shoe := _mat(st.shoe_color, {"back": back, "gloss": 0.35})
+	var ankle := Vector3(0, -4.0, 0)   # everything below turns at the ankle
+	var foot := Node3D.new()
+	foot.position = ankle
+	node.add_child(foot)
+	_feet["L" if back else "R"] = foot
+	node = Node3D.new()
+	node.position = -ankle
+	foot.add_child(node)
 	match st.shoe_style:
 		"slip_on":
 			_ball(node, Vector3(1.3, -5.7, 0), Vector3(4.2, 1.8, 2.5), shoe)
@@ -1041,7 +1082,7 @@ func _color_cat_eyes() -> void:
 	var st := fighter.stats
 	for eye in _eyes:
 		var near: bool = eye.side > 0.0
-		var amber := near == (fighter.facing > 0)
+		var amber := near == (_facing > 0)
 		var glow := {"emit": 0.7} if st.fur_pattern == "tiger" else {}
 		(eye.white as MeshInstance3D).material_override = _mat(st.eye_color if amber else st.shoe_accent, glow)
 

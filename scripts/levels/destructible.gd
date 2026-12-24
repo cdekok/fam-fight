@@ -470,9 +470,12 @@ func _paint_debris() -> void:
 
 # --- Art ----------------------------------------------------------------------------
 
+var _wobble := 0.0   # how far the prop leans to the side right now, shaking from a hit
+
+
 func _paint() -> void:
-	var wobble := sin(Time.get_ticks_msec() / 18.0) * _shake * 2.0
-	_art.draw_set_transform(Vector2(wobble, 0), wobble * 0.02)
+	_wobble = sin(Time.get_ticks_msec() / 18.0) * _shake * 2.0
+	_art.draw_set_transform(Vector2(_wobble, 0), _wobble * 0.02)
 	# A soft contact shadow on the floor.
 	_art.draw_rect(Rect2(-size.x / 2.0 + 2, size.y / 2.0 - 1, size.x - 4, 3), Color(0.1, 0.08, 0.2, 0.25))
 	var r := Rect2(-size / 2.0, size)
@@ -614,7 +617,10 @@ func _paint_lost_box(r: Rect2, wear: float) -> void:
 	_art.draw_rect(Rect2(r.get_center().x - 1, r.position.y + 1, 2, r.size.y - 2), Color("d8c49a"))   # tape
 	var label := Rect2(r.position.x + 3, r.position.y + 7, r.size.x - 6, 9)
 	_art.draw_rect(label, Color("f4f1e6"))
-	SuburbArt.sign_text(_art, label, PackedStringArray(["GEVONDEN", "VOORWERPEN"]), ink, 5)
+	# Too small for the font's smallest size: written twice as big on a half-size canvas.
+	_art.draw_set_transform(label.get_center() + Vector2(_wobble, 0), _wobble * 0.02, Vector2(0.5, 0.5))
+	SuburbArt.sign_text(_art, Rect2(-label.size + Vector2(1, 0), label.size * 2.0 - Vector2(2, 0)), PackedStringArray(["GEVONDEN", "VOORWERPEN"]), ink, 8)
+	_art.draw_set_transform(Vector2(_wobble, 0), _wobble * 0.02)
 	_paint_cracks(r, wear, CARDBOARD.darkened(0.45))
 
 

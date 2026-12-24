@@ -20,6 +20,9 @@ var _portraits: Array[FighterPortrait] = []
 var _t := 0.0
 var _slammed := 0
 var _done := false
+var _front: Control                # the name plates, over the portraits
+var _centers: Array[Vector2] = []  # of the panels on screen, and how far each is from its place
+var _plates: Array[float] = []
 
 
 func _ready() -> void:
@@ -35,6 +38,12 @@ func _ready() -> void:
 		portrait.visible = false
 		add_child(portrait)
 		_portraits.append(portrait)
+	# The portraits are children, so they cover anything this node draws itself: the names need a node after them.
+	_front = Control.new()
+	_front.size = VIEW
+	_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_front.draw.connect(_draw_front)
+	add_child(_front)
 
 
 static func _id(stats: FighterStats) -> String:
@@ -56,6 +65,7 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	queue_redraw()
+	_front.queue_redraw()
 
 
 func _skip_pressed() -> bool:
@@ -71,10 +81,9 @@ func _draw() -> void:
 	var n := _players.size()
 	var w := VIEW.x / n
 	var leave := clampf((_t - (n * STAGGER + IN + HOLD)) / OUT, 0.0, 1.0)
-	var font := SuburbArt.heading_font()
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(MenuArt.INK, 1.0 - leave))
-	var centers: Array[Vector2] = []
-	var plates: Array[float] = []
+	_centers.clear()
+	_plates.clear()
 	for i in n:
 		var p: int = _players[i]
 		var stats: FighterStats = picks[p]
@@ -107,19 +116,26 @@ func _draw() -> void:
 		portrait.pivot_offset = portrait.size / 2.0
 		portrait.scale = Vector2.ONE * s * bounce
 		portrait.position = c - portrait.size / 2.0
-		centers.append(c)
-		plates.append(y)
-	# The name plates go over every panel, so a long name isn't cut off by the next one.
-	for i in centers.size():
+		_centers.append(c)
+		_plates.append(y)
+
+
+## The name plates (over every panel and portrait, so nothing covers a name), the stage's name and the VS.
+func _draw_front() -> void:
+	var n := _players.size()
+	var w := VIEW.x / n
+	var leave := clampf((_t - (n * STAGGER + IN + HOLD)) / OUT, 0.0, 1.0)
+	var font := SuburbArt.heading_font()
+	for i in _centers.size():
 		var p: int = _players[i]
 		var stats: FighterStats = picks[p]
-		var c := centers[i]
-		var y := plates[i]
+		var c := _centers[i]
+		var y := _plates[i]
 		# Name plate over the bottom of the portrait.
 		var plate := Rect2(c.x - w * 0.5 + 5.0, y + 236.0, w - 22.0, 30.0)
-		draw_rect(plate.grow(2), MenuArt.INK)
-		draw_rect(plate, Game.PLAYER_COLORS[p].darkened(0.15))
-		draw_rect(Rect2(plate.position, Vector2(plate.size.x, 9)), Color(1, 1, 1, 0.16))
+		_front.draw_rect(plate.grow(2), MenuArt.INK)
+		_front.draw_rect(plate, Game.PLAYER_COLORS[p].darkened(0.15))
+		_front.draw_rect(Rect2(plate.position, Vector2(plate.size.x, 9)), Color(1, 1, 1, 0.16))
 		var name_text := stats.display_name.to_upper()
 		var fs := 26
 		while fs > 12 and font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > plate.size.x - 14.0:
@@ -131,16 +147,16 @@ func _draw() -> void:
 	var late := clampf((_t - n * STAGGER - 0.15) / 0.2, 0.0, 1.0)
 	if late > 0.0:
 		var y := VIEW.y - 32.0 * late + 60.0 * leave
-		draw_rect(Rect2(0, y, VIEW.x, 40), Color(MenuArt.INK, 0.92))
-		draw_rect(Rect2(0, y, VIEW.x, 2), MenuArt.GOLD)
+		_front.draw_rect(Rect2(0, y, VIEW.x, 40), Color(MenuArt.INK, 0.92))
+		_front.draw_rect(Rect2(0, y, VIEW.x, 2), MenuArt.GOLD)
 		_text(font, Vector2(0, y + 21.0), stage_name.to_upper(), VIEW.x, 16, Color.WHITE, 5)
 		if n == 2 and leave <= 0.0:
 			var s := lerpf(4.0, 1.0, late) + 0.04 * sin(_t * 9.0)
-			draw_set_transform(Vector2(VIEW.x / 2.0, 150), -0.12, Vector2.ONE * s)
+			_front.draw_set_transform(Vector2(VIEW.x / 2.0, 150), -0.12, Vector2.ONE * s)
 			_text(font, Vector2(-60, 22), "VS", 120.0, 62, Color("ff5a3c"), 18)
-			draw_set_transform(Vector2.ZERO)
+			_front.draw_set_transform(Vector2.ZERO)
 
 
 func _text(font: Font, at: Vector2, text: String, width: float, fs: int, col: Color, outline: int) -> void:
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, outline, MenuArt.INK)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, col)
+	_front.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, outline, MenuArt.INK)
+	_front.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, col)

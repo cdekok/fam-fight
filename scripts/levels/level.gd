@@ -39,7 +39,14 @@ func build() -> void:
 
 func _ready() -> void:
 	build()
+	var air := Atmosphere.new()
+	air.mood = mood
+	air.outdoors = outdoors
+	air.view_rect = view_rect
+	add_child(air)
 	if outdoors:
+		if mood == "sunny":
+			add_child(AmbientLife.new())
 		var traffic := SkyTraffic.new()
 		traffic.z_index = -29
 		add_child(traffic)
@@ -71,11 +78,16 @@ func _paint_foreground(ci) -> void:
 		if winter:   # soft snow drifts, and now and then some frosted reeds
 			var r := h * 2.2
 			if big:
-				for k in 4:
-					var tip := Vector2(x + k * 5.0 + rng.randf_range(-5, 5), bottom - h * 1.3)
-					ci.draw_line(Vector2(x + k * 4.0, bottom), tip, Color("6c5a5a"), 1.8)
-					ci.draw_line(tip, tip.lerp(Vector2(x + k * 4.0, bottom), 0.3), Color("8a6a50"), 4.0)
-					ci.draw_circle(tip, 2.2, Color("f4f8ff"))
+				for k in 5:
+					var root := Vector2(x + (k - 2) * 2.5, bottom)
+					var tip := Vector2(x + (k - 2) * 5.0 + rng.randf_range(-3, 3), bottom - h * rng.randf_range(1.0, 1.5))
+					ci.draw_line(root, tip, Color("8a7458"), 1.2)
+					if k % 2 == 0:   # a bulrush head with a dab of snow on it
+						var neck := tip.lerp(root, 0.24)
+						ci.draw_line(tip, neck, Color("4a3228"), 3.4)
+						ci.draw_circle(tip, 1.7, Color("4a3228"))
+						ci.draw_circle(neck, 1.7, Color("4a3228"))
+						ci.draw_circle(tip + Vector2(0, -1.0), 1.5, Color("f4f8ff"))
 			ci.draw_circle(Vector2(x, bottom + r * 0.72), r, Color("ffffff"))
 			ci.draw_circle(Vector2(x + 3, bottom + r * 0.72 + 4.0), r, Color("d4e0f4"))
 		else:
@@ -91,7 +103,9 @@ func _paint_foreground(ci) -> void:
 				ci.draw_line(Vector2(x, bottom), head, Color("3f8a45"), 2.4)
 				ci.draw_colored_polygon(PackedVector2Array([head + Vector2(-6, -5), head + Vector2(-3, -1),
 						head + Vector2(0, -7), head + Vector2(3, -1), head + Vector2(6, -5), head + Vector2(5, 4),
-						head + Vector2(0, 7), head + Vector2(-5, 4)]), col)
+						head + Vector2(0, 7), head + Vector2(-5, 4)]), col.darkened(0.2))
+				ci.draw_colored_polygon(PackedVector2Array([head + Vector2(-3, 0), head + Vector2(0, -7), head + Vector2(3, 0),
+						head + Vector2(2.5, 5), head + Vector2(0, 7), head + Vector2(-2.5, 5)]), col.lightened(0.12))
 		x += rng.randf_range(26, 58)
 
 

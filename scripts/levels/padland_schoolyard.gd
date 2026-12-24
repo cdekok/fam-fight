@@ -274,6 +274,9 @@ func _draw_village(ci) -> void:
 		ci.draw_rect(Rect2(x - 2, top, w + 4, 2), roof.darkened(0.4))   # eaves shadow
 		SuburbArt.window(ci, Rect2(roundf(x + 10), roundf(top + 12), 12, 14))
 		SuburbArt.window(ci, Rect2(roundf(x + w - 22), roundf(top + 12), 12, 14))
+		SuburbArt.window(ci, Rect2(roundf(x + 8), roundf(top + 40), 18, 16))
+		SuburbArt.box(ci, Rect2(roundf(x + w - 21), roundf(top + 40), 11, 24), roof.darkened(0.2))
+		SuburbArt.shade_wall(ci, Rect2(x, top, w, h + 90), -1.0, 0.8)
 		if rng.randf() < 0.6:   # a dormer or a round attic window
 			ci.draw_circle(peak + Vector2(0, w * 0.22), 3, Color("e8e4d8"))
 			ci.draw_circle(peak + Vector2(0, w * 0.22), 2, SuburbArt.GLASS)
@@ -287,17 +290,16 @@ func _draw_far_trees(ci) -> void:
 	for i in 16:
 		var tx := -900.0 + i * 120.0 + rng.randf_range(-30, 30)
 		var s := rng.randf_range(34, 52)
-		SuburbArt.box(ci, Rect2(tx - 3, 30, 6, 90), Color("5a4a3a"))
+		SuburbArt.trunk(ci, Vector2(tx, 120), 112, 7, Color("5a4a3a"))
 		SuburbArt.canopy(ci, Vector2(tx, 10 - s * 0.3), s, Color("4f8a3c"), rng)
 	# The playing field behind the school, mown in stripes, running down out of sight behind the yard.
-	SuburbArt.gradient(ci, Rect2(-1100, 108, 2200, 500), [[0.0, Color("6aa84e")], [0.3, Color("5e9a44")], [1.0, Color("4a8436")]])
-	for k in 22:
-		ci.draw_rect(Rect2(-1100 + k * 100, 108, 50, 500), Color(1, 1, 1, 0.05))
+	SuburbArt.meadow(ci, Rect2(-1100, 108, 2200, 500), Color("62a048"), 5)
 	for i in 30:
 		SuburbArt.bush(ci, Vector2(-900 + i * 62, 112), 70, Color("3f7a32"))
 	# The green mesh fence around the school grounds.
 	var fy := 150.0
-	ci.draw_rect(Rect2(-1100, fy - 26, 2200, 26), Color(0.16, 0.36, 0.24, 0.35))
+	SuburbArt.gradient(ci, Rect2(-1100, fy - 2, 2200, 12), [[0.0, Color(0.05, 0.1, 0.1, 0.4)], [1.0, Color(0.05, 0.1, 0.1, 0.0)]])
+	ci.draw_rect(Rect2(-1100, fy - 26, 2200, 26), Color(0.16, 0.36, 0.24, 0.22))
 	var px := -1100.0
 	while px < 1100.0:
 		ci.draw_rect(Rect2(px, fy - 28, 2, 28), Color("2d5a3a"))
@@ -314,6 +316,11 @@ func _draw_school(ci) -> void:
 	var w := WING
 	_brick_wall(ci, Rect2(w.position.x, w.position.y + 12, w.size.x, w.size.y - 12))
 	_cladding(ci, Rect2(w.position.x, w.position.y + 4, w.size.x, 14))
+	SuburbArt.shade_wall(ci, Rect2(w.position.x, w.position.y + 18, w.size.x, w.size.y - 18), -1.0)
+	var dusk := Color(0.08, 0.02, 0.18, 0.34)   # the corner against the tall block
+	ci.draw_polygon(PackedVector2Array([Vector2(w.end.x - 30, w.position.y + 18), Vector2(w.end.x, w.position.y + 18),
+			Vector2(w.end.x, FLOOR.position.y), Vector2(w.end.x - 8, FLOOR.position.y)]),
+			PackedColorArray([Color(dusk, 0.0), dusk, dusk, Color(dusk, 0.0)]))
 	var strip := Rect2(w.position.x + 22, w.position.y + 26, 118, 48)
 	SuburbArt.box(ci, strip, Color("f4f6f8"))
 	for k in 5:
@@ -336,7 +343,10 @@ func _draw_school(ci) -> void:
 	SuburbArt.poly(ci, clad, NAVY)
 	var y := g.position.y + 4.0
 	while y < CANOPY.position.y - 6:
-		ci.draw_rect(Rect2(g.position.x + 1, y, g.size.x - 2, 1), NAVY_LIT)
+		# The lowest rows run right across; near the slanted top they stop at the roof's edge.
+		var from := g.position.x + 1.0 + maxf(0.0, (g.position.y + 9.0 - y) / 8.0 * 30.0)
+		var to := minf(g.end.x - 1.0, g.position.x + 30.0 + (y - g.position.y - 1.0) / 14.0 * (g.size.x - 30.0))
+		ci.draw_rect(Rect2(from, y, to - from, 1), NAVY_LIT)
 		y += 4.0
 	ci.draw_rect(Rect2(g.position.x + 30, g.position.y - 1, 2, 4), Color("c4cad0"))
 	SuburbArt.box(ci, Rect2(g.end.x - 22, g.position.y + 30, 10, 8), Color("e8ecf0"))   # the security light
@@ -350,10 +360,17 @@ func _draw_school(ci) -> void:
 		_puzzle_piece(ci, DOOR.position + entry[0], entry[1])
 	SuburbArt.box(ci, Rect2(DOOR.end.x + 6, DOOR.position.y + 6, 8, 12), Color("d83a34"))   # the red sign by the door
 	_downpipe(ci, g.position.x + 4, CANOPY.position.y)
+	SuburbArt.shade_wall(ci, Rect2(g.position.x, g.position.y + 14, g.size.x, CANOPY.position.y - g.position.y - 20), -1.0, 0.9)
+	SuburbArt.gradient(ci, Rect2(g.position.x, CANOPY.end.y - 4, g.size.x, 20), [[0.0, Color(0.08, 0.02, 0.16, 0.6)],
+			[1.0, Color(0.08, 0.02, 0.16, 0.0)]])   # the canopy's shadow
+	SuburbArt.soft(ci, Vector2(DOOR.get_center().x, CANOPY.end.y + 6), Vector2(34, 22), Color(1.0, 0.92, 0.66, 0.4))   # its lamp
+	ci.draw_line(DOOR.position + Vector2(3, 40), DOOR.position + Vector2(14, 4), Color(1, 1, 1, 0.14), 5.0)   # reflections in the glass
+	ci.draw_line(DOOR.position + Vector2(24, 42), DOOR.position + Vector2(34, 6), Color(1, 1, 1, 0.1), 3.0)
 	# A second, lower block behind the entrance with the round teal school sign.
 	var back := Rect2(g.end.x, -6, 70, FLOOR.position.y + 6)
 	_brick_wall(ci, back)
 	_cladding(ci, Rect2(back.position.x, back.position.y, back.size.x, 12))
+	SuburbArt.shade_wall(ci, Rect2(back.position.x, back.position.y + 12, back.size.x, back.size.y - 12), -1.0)
 	var sign_c := Vector2(back.get_center().x + 6, 24)
 	ci.draw_circle(sign_c, 15, SuburbArt.OUTLINE)
 	ci.draw_circle(sign_c, 14, Color("2fa8a0"))
@@ -411,19 +428,29 @@ func _draw_playground_back(ci) -> void:
 	var arch_c := Vector2(ARCH.get_center().x, ARCH.end.y + 26)
 	ci.draw_arc(arch_c, 24, PI, TAU, 16, BRICK_DARK, 6.0)
 	ci.draw_arc(arch_c, 24, PI, TAU, 16, BRICK, 4.0)
+	for px: float in [ARCH.position.x, ARCH.end.x - 18]:
+		SuburbArt.shade_wall(ci, Rect2(px, ARCH.end.y, 18, FLOOR.position.y - ARCH.end.y), -1.0, 1.1)
+		for k in 5:   # tufts at its foot
+			ci.draw_line(Vector2(px + 1 + k * 4, FLOOR.position.y), Vector2(px + k * 4.4, FLOOR.position.y - 5 - (k * 3) % 4),
+					GRASS.darkened(0.1), 1.2)
 	# The kiln tower: a brick cylinder and a tall stepped cone (its tip is the KILN_TOP platform).
 	var kx := KILN_TOP.get_center().x
 	var cyl := Rect2(kx - 26, 40, 52, KILN_RING.position.y - 40 + 4)
 	_ruin_bricks(ci, cyl, 4)
 	var cone := PackedVector2Array([Vector2(kx - 28, 42), Vector2(kx - 22, 30), Vector2(kx - 8, KILN_TOP.end.y),
 			Vector2(kx + 8, KILN_TOP.end.y), Vector2(kx + 22, 30), Vector2(kx + 28, 42)])
-	SuburbArt.poly(ci, cone, Color("8a6a5a"))
+	SuburbArt.poly(ci, cone, Color("9a7462"))
 	var y := KILN_TOP.end.y + 3.0
 	while y < 42.0:   # rough courses of brick on the cone
 		var k := (y - KILN_TOP.end.y) / (42.0 - KILN_TOP.end.y)
 		var half := lerpf(8.0, 27.0, k)
 		ci.draw_rect(Rect2(kx - half + 1, y, half * 2.0 - 2, 1), Color("6a4a3e"))
 		y += 3.0
+	for side: float in [-1.0, 1.0]:   # rounded: lit on the left, dark on the right
+		var tint := Color(1.0, 0.9, 0.7, 0.22) if side < 0.0 else Color(0.1, 0.02, 0.18, 0.5)
+		ci.draw_polygon(PackedVector2Array([Vector2(kx, KILN_TOP.end.y), Vector2(kx + side * 8, KILN_TOP.end.y),
+				Vector2(kx + side * 27, 41), Vector2(kx, 41)]), PackedColorArray([Color(tint, 0.0), tint, tint, Color(tint, 0.0)]))
+	SuburbArt.shade_wall(ci, cyl, -1.0, 1.4)
 	ci.draw_rect(Rect2(kx - 3, 24, 4, 5), INK)   # the little window slot
 	ci.draw_rect(Rect2(kx - 27, 40, 54, 3), Color("c4b4a4"))   # the ledge between cylinder and cone
 	# The yellow-roofed playhouse in the background, left of the kiln.
@@ -472,7 +499,7 @@ func _draw_climbing_frame(ci) -> void:
 			BAR_BLUE, 2.0)
 	# Grey beams from the low deck up to the tower and from the tower down to the net deck.
 	ci.draw_line(Vector2(LOW_DECK.end.x, LOW_DECK.position.y - 10), Vector2(HIGH_DECK.position.x, HIGH_DECK.position.y - 10), POST, 5.0)
-	ci.draw_line(Vector2(HIGH_DECK.end.x, HIGH_DECK.position.y - 10), Vector2(NET_DECK.position.x, NET_DECK.position.y - 10), POST, 5.0)
+	ci.draw_line(Vector2(HIGH_DECK.end.x, HIGH_DECK.position.y - 10), Vector2(NET_DECK.position.x + 3, NET_DECK.position.y + 2), POST, 5.0)
 	# The rope net under the tower, between the decks.
 	var net := Rect2(LOW_DECK.end.x + 4, HIGH_DECK.end.y + 6, NET_DECK.position.x - LOW_DECK.end.x - 8, base - HIGH_DECK.end.y - 20)
 	var rope := Color("c8644a")
@@ -502,6 +529,7 @@ func _draw_front(ci) -> void:
 		var bx := -232.0 + k * 20.0
 		ci.draw_arc(Vector2(bx, base - 8), 7, PI, TAU, 8, Color("d83a34"), 2.0)
 		_bike(ci, Vector2(bx + 4, base), [Color("2a2a30"), Color("e04040"), Color("3a4a72"), Color("f4f1e6")][k])
+	SuburbArt.trunk(ci, Vector2(-548, 180), 300, 20, Color("5a4a3a"))
 	SuburbArt.canopy(ci, Vector2(-520, -150), 70, Color("4f8a3c"), 3)
 
 
@@ -591,9 +619,11 @@ func _paint_deck(ci, r: Rect2, col: Color) -> void:
 func _paint_kiln_ring(ci, r: Rect2) -> void:
 	_ruin_bricks(ci, r, 11)
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 3), Color("9a8476"))
-	# Its rounded ends.
-	ci.draw_circle(Vector2(r.position.x, r.get_center().y + 4), 6, Color("8a7466"))
-	ci.draw_circle(Vector2(r.end.x, r.get_center().y + 4), 6, Color("8a7466"))
+	SuburbArt.shade_wall(ci, r, -1.0, 1.5)
+	for side: float in [r.position.x - 1.0, r.end.x + 1.0]:   # tufts growing against it
+		for k in 6:
+			ci.draw_line(Vector2(side - 5 + k * 2, r.end.y), Vector2(side - 8 + k * 3.2, r.end.y - 5 - (k * 5) % 6),
+					GRASS.darkened(0.12 * (k % 3)), 1.3)
 
 
 func _paint_kiln_top(ci, r: Rect2) -> void:

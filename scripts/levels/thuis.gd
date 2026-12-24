@@ -41,7 +41,7 @@ const EAVE := 6.0
 const RIDGE := Rect2(204, -58, 120, 5)
 const GUTTER_L := Rect2(104, 2, 70, 5)
 const GUTTER_R := Rect2(354, 2, 66, 5)
-const SKYLIGHT := Rect2(146, -26, 34, 4)
+const SKYLIGHT := Rect2(174, -26, 34, 4)
 const AWNING := Rect2(134, 58, 118, 5)
 const BAY := Rect2(140, 63, 106, 47)
 const DOOR_X := 292.0
@@ -64,9 +64,9 @@ const CAR_WARN := 1.5
 const CAR_WAIT := 1.3
 const CAR_REHIT := 0.8
 
-const SKY_TOP := Color("6f9fd0")
-const SKY_MID := Color("a8c6e2")
-const SKY_LOW := Color("dfe8ef")
+const SKY_TOP := Color("4a8ad6")
+const SKY_MID := Color("8cbdea")
+const SKY_LOW := Color("e2eff6")
 const BRICK := Color("a0483a")
 const BRICK_DARK := Color("7e362c")
 const BRICK_LIGHT := Color("b85a48")
@@ -152,8 +152,16 @@ func build() -> void:
 	rim_strength = 0.32
 	ambient = Color(0.98, 0.99, 1.0)
 	_build_backdrop()
+	var sun := SunLight.new()
+	sun.origin = Vector2(-580, -430)
+	sun.direction = Vector2(0.55, 1.0)
+	sun.color = Color(1.0, 0.97, 0.83)
+	sun.strength = 0.07
+	sun.shafts = 5
+	add_child(sun)
 	_live_art.append(add_art(_draw_pond_back, -9))
-	_live_art.append(add_art(_draw_willows, -8))
+	add_art(_draw_willows, -8)
+	_live_art.append(add_art(_draw_fronds, -8))
 	add_art(_draw_house, -7)
 	add_art(_draw_garage, -7)
 	add_art(_draw_street_side, -6)
@@ -579,12 +587,12 @@ func _draw_sky(ci) -> void:
 	SuburbArt.glow(ci, Vector2(-300, -250), 170, Color(1.0, 0.98, 0.9, 0.4), 10)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
-	for i in 7:   # the heavy grey ones up high
-		var at := Vector2(rng.randf_range(-1100, 1100), rng.randf_range(-330, -200))
-		SuburbArt.cloud(ci, at, rng.randf_range(1.6, 2.4), Color("9aa6b2"), Color("d4dbe2"))
-	for i in 10:
-		var at := Vector2(rng.randf_range(-1100, 1100), rng.randf_range(-230, -60))
-		SuburbArt.cloud(ci, at, rng.randf_range(1.0, 1.8), Color("bcc6d0"), Color("f4f6f8"))
+	for i in 9:   # the heavy grey-bottomed ones up high, spread evenly so there are always some in view
+		var at := Vector2(-1080.0 + i * 270.0 + rng.randf_range(-50, 50), -250.0 + (i % 3) * 44.0 + rng.randf_range(-12, 12))
+		SuburbArt.cloud(ci, at, rng.randf_range(2.6, 3.8), Color("9fb2c8"), Color("ffffff"), Color("e6edf4"))
+	for i in 13:   # smaller and paler toward the horizon
+		var at := Vector2(-1080.0 + i * 180.0 + rng.randf_range(-40, 40), -110.0 + (i * 5 % 4) * 36.0 + rng.randf_range(-10, 10))
+		SuburbArt.cloud(ci, at, rng.randf_range(0.9, 1.6), Color("bfd2e4"), Color("ffffff"), Color("eef4f9"))
 
 
 ## Far off: a line of trees with dark roofs poking through.
@@ -600,7 +608,8 @@ func _draw_far(ci) -> void:
 		var w := rng.randf_range(44, 80)
 		SuburbArt.poly(ci, PackedVector2Array([Vector2(rx, 74), Vector2(rx + w * 0.3, 54), Vector2(rx + w * 0.7, 54),
 				Vector2(rx + w, 74)]), Color("5a5a64"), Color(0, 0, 0, 0))
-	ci.draw_rect(Rect2(-1600, 80, 3200, 600), Color("6a8e5a"))
+	ci.draw_rect(Rect2(-1600, 70, 3200, 12), Color("5a7e52"))   # (no sky between the lowest crowns)
+	SuburbArt.meadow(ci, Rect2(-1600, 80, 3200, 600), Color("7da468"), 12, false)
 
 
 ## The neighbours from the photos: red-brick houses with dark tiled hip roofs, white window frames and white bay
@@ -619,7 +628,11 @@ func _draw_neighbours(ci) -> void:
 		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 4, base - wall_h), Vector2(x + w * 0.3, base - wall_h - roof_h),
 				Vector2(x + w * 0.7, base - wall_h - roof_h), Vector2(x + w + 4, base - wall_h)]), ROOF)
 		for r in int(roof_h / 4.0):
-			ci.draw_rect(Rect2(x + 4 + r * 2, base - wall_h - 3 - r * 4, w - 8 - r * 4, 1), ROOF_DARK)
+			var up := (3.0 + r * 4.0) / roof_h   # following the hips
+			var row_l := lerpf(x - 3, x + w * 0.3 + 1, up)
+			ci.draw_rect(Rect2(row_l, base - wall_h - 3 - r * 4, lerpf(x + w + 3, x + w * 0.7 - 1, up) - row_l, 1), ROOF_DARK)
+		SuburbArt.shade_roof(ci, PackedVector2Array([Vector2(x + w * 0.3, base - wall_h - roof_h), Vector2(x + w * 0.7, base - wall_h - roof_h),
+				Vector2(x + w + 4, base - wall_h), Vector2(x - 4, base - wall_h)]))
 		if k % 3 == 1:   # solar panels
 			for p in 3:
 				SuburbArt.box(ci, Rect2(x + w * 0.32 + p * 10, base - wall_h - roof_h + 8, 9, 12), Color("23304a"), Color("8a94a4"))
@@ -628,6 +641,8 @@ func _draw_neighbours(ci) -> void:
 		ci.draw_rect(Rect2(x, base - wall_h, w, wall_h), wall)
 		for b in int(wall_h / 3.0):
 			ci.draw_rect(Rect2(x, base - wall_h + 2 + b * 3, w, 1), wall.darkened(0.1))
+		SuburbArt.shade_wall(ci, Rect2(x, base - wall_h, w, wall_h), -1.0)
+		SuburbArt.box(ci, Rect2(x - 5, base - wall_h - 1, w + 10, 3), TRIM)   # the gutter
 		SuburbArt.window(ci, Rect2(x + 8, base - wall_h + 5, 16, 10), TRIM)
 		SuburbArt.window(ci, Rect2(x + w - 26, base - wall_h + 5, 18, 10), TRIM)
 		SuburbArt.box(ci, Rect2(x + 6, base - 17, 28, 17), TRIM)   # the white bay window
@@ -639,23 +654,36 @@ func _draw_neighbours(ci) -> void:
 		SuburbArt.tree(ci, x + w + 14, base + 2, rng.randf_range(20, 30), Color("4f7e3e"), k)
 		x += w + rng.randf_range(30, 60)
 		k += 1
-	ci.draw_rect(Rect2(-1200, 94, 2400, 400), Color("5a8a48"))
+	SuburbArt.meadow(ci, Rect2(-1200, 94, 2400, 400), Color("679c4e"), 3)
 
 
 ## Closer: a low hedge, a strip of grass, white lamp posts and a little red Aygo parked across the way.
 func _draw_near(ci) -> void:
+	for car: Vector2 in [Vector2(-560, 54), Vector2(300, 60)]:
+		SuburbArt.ground_shadow(ci, car.x - 2, car.x + car.y + 2, 101, 0.6)
 	ci.draw_rect(Rect2(-1000, 96, 2000, 10), Color("7a7470"))
-	var hx := -1000.0
-	while hx < 1000.0:
-		ci.draw_circle(Vector2(hx, 100), 7, HEDGE)
-		ci.draw_circle(Vector2(hx - 1, 98), 4, HEDGE.lightened(0.2))
-		hx += 9.0
+	ci.draw_rect(Rect2(-1000, 96, 2000, 1), Color("a8a29c"))
+	SuburbArt.gradient(ci, Rect2(-1000, 100, 2000, 6), [[0.0, Color(0.1, 0.05, 0.2, 0.0)], [1.0, Color(0.1, 0.05, 0.2, 0.3)]])
 	for lx in [-640.0, -120.0, 420.0]:
 		ci.draw_line(Vector2(lx, 104), Vector2(lx, 34), Color("5a5e64"), 2.0)
 		SuburbArt.box(ci, Rect2(lx - 5, 30, 10, 5), Color("4a4e54"))
 	SuburbArt.car(ci, Rect2(-560, 76, 54, 26), CAR_RED.darkened(0.08), -1.0)
 	SuburbArt.car(ci, Rect2(300, 76, 60, 26), Color("d8d8dc"), 1.0)
-	ci.draw_rect(Rect2(-1000, 104, 2000, 400), Color("5a8a42"))
+	SuburbArt.meadow(ci, Rect2(-1000, 105, 2000, 400), Color("5f9a42"), 8)
+	_hedge_row(ci, 111.0, HEDGE.lightened(0.08))
+
+
+## A low leafy hedge running across the whole backdrop with its foot at `y`: dark behind, sunlit on top.
+func _hedge_row(ci, y: float, col: Color) -> void:
+	for pass_i in 3:
+		for i in 250:
+			var c := Vector2(-1000.0 + i * 8.0, y - 5.0 - (i * 7 % 5) * 0.6)
+			match pass_i:
+				0: ci.draw_circle(c, 6.6, col.darkened(0.5))
+				1: ci.draw_circle(c + Vector2(0, 0.6), 5.6, col.darkened(0.12))
+				2: ci.draw_circle(c + Vector2(-1.2, -2.0), 2.8, col.lightened(0.16))
+	SuburbArt.gradient(ci, Rect2(-1000, y - 5, 2000, 16), [[0.0, Color(0.05, 0.05, 0.12, 0.0)], [0.4, Color(0.05, 0.05, 0.12, 0.35)],
+			[1.0, Color(0.05, 0.05, 0.12, 0.0)]])   # its shaded foot and its shadow on the grass
 
 
 # --- The pond and the willows --------------------------------------------------------
@@ -686,41 +714,71 @@ func _draw_pond_back(ci) -> void:
 
 
 ## The two weeping willows: the big one leaning over the bridge (with a branch to stand on) and the one by the
-## jetty, whose branch holds the rope swing. Their long fronds sway.
+## jetty, whose branch holds the rope swing. (Their fronds sway, so they are drawn apart: _draw_fronds.)
 func _draw_willows(ci) -> void:
 	_willow(ci, Vector2(WILLOW_X, 100), 1.0, 3)
-	_willow(ci, Vector2(-482, WATER.position.y - 8), 0.82, 7)
 	# The branch the rope swing hangs from.
 	ci.draw_line(Vector2(-482, -10), SWING_PIVOT + Vector2(-2, 0), INK, 6.0)
 	ci.draw_line(Vector2(-482, -10), SWING_PIVOT + Vector2(-2, 0), SuburbArt.BARK, 4.0)
 	ci.draw_line(SWING_PIVOT + Vector2(-4, -2), SWING_PIVOT + Vector2(14, -8), SuburbArt.BARK, 3.0)
+	_willow(ci, Vector2(-482, WATER.position.y - 8), 0.82, 7)
 
 
 func _willow(ci, base: Vector2, s: float, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var crown := base + Vector2(4, -170) * s
+	SuburbArt.ground_shadow(ci, base.x - 50 * s, base.x + 50 * s, base.y + 8, 0.35)
 	# The trunk forking into a few big limbs.
-	ci.draw_line(base, base + Vector2(0, -80) * s, INK, 14.0 * s)
-	ci.draw_line(base, base + Vector2(0, -80) * s, SuburbArt.BARK, 11.0 * s)
+	SuburbArt.trunk(ci, base + Vector2(0, 12), 108.0 * s, 13.0 * s)
+	var limbs := []
 	for limb: Vector2 in [Vector2(-50, -150), Vector2(10, -190), Vector2(60, -140)]:
-		ci.draw_line(base + Vector2(0, -76) * s, base + limb * s, SuburbArt.BARK.darkened(0.2), 6.0 * s)
-	# The crown: soft blobs, then curtains of fronds hanging nearly to the ground.
-	for i in 14:
-		var c := crown + Vector2(rng.randf_range(-90, 90), rng.randf_range(-50, 40)) * s
-		ci.draw_circle(c, rng.randf_range(22, 36) * s, WILLOW_DARK)
-	for i in 14:
-		var c := crown + Vector2(rng.randf_range(-80, 80), rng.randf_range(-60, 20)) * s
-		ci.draw_circle(c, rng.randf_range(16, 28) * s, WILLOW)
-		ci.draw_circle(c + Vector2(-4, -6) * s, rng.randf_range(6, 12) * s, WILLOW_LIT)
-	var n := int(64 * s)
-	for k in n:
-		var fx := crown.x + (k / float(n) * 2.0 - 1.0) * 108.0 * s
-		var top := crown.y + (10.0 + absf(fx - crown.x) * 0.25) * s
-		var length := (110.0 + rng.randf_range(-20, 40)) * s
-		var sway := sin(_t * 1.1 + k * 0.35) * 2.5
-		var col: Color = [WILLOW_DARK, WILLOW, WILLOW_LIT][k % 3]
-		ci.draw_line(Vector2(fx, top), Vector2(fx + sway, top + length), col, 2.0)
+		limbs.append([base + Vector2(0, -76) * s, base + limb * s, 8.0 * s, 4.0 * s])
+	SuburbArt.draw_branches(ci, limbs, SuburbArt.BARK.darkened(0.2), Color(0, 0, 0, 0), INK)
+	# The crown: domes of leaves, combed over with strands arching out from the top and falling.
+	var domes := [Vector3(-54, 12, 54), Vector3(56, 10, 52), Vector3(0, -22, 68)]
+	for d: Vector3 in domes:
+		ci.draw_circle(crown + Vector2(d.x, d.y) * s, d.z * s + 1.2, INK)
+	for d: Vector3 in domes:
+		ci.draw_circle(crown + Vector2(d.x, d.y) * s, d.z * s, WILLOW_DARK.darkened(0.18))
+	for d: Vector3 in domes:
+		var c := crown + Vector2(d.x, d.y) * s
+		var strands := int(d.z * 8.0 * s)
+		for i in strands:
+			var depth := sqrt(rng.randf())   # 0 in the middle of the dome, 1 at its rim
+			var a := rng.randf() * TAU
+			if i % 4 == 0:   # every fourth one springs from the top edge, so the crown has a leafy outline
+				depth = 1.02
+				a = -rng.randf_range(0.02, 0.98) * PI
+			var off := Vector2.from_angle(a) * depth
+			var at := c + off * d.z * s * 0.97
+			var sun := clampf(0.5 - off.x * 0.3 - off.y * 0.55 + rng.randf_range(-0.16, 0.16), 0.0, 1.0)
+			var col := WILLOW_DARK.darkened(0.1).lerp(WILLOW, minf(sun * 2.0, 1.0)).lerp(WILLOW_LIT.lightened(0.1), maxf(sun * 2.0 - 1.0, 0.0))
+			var out := Vector2(off.x * 9.0, 9.0) * s
+			var fall := Vector2(off.x * 4.0, rng.randf_range(10, 17)) * s
+			ci.draw_line(at, at + out, col, 2.6 * s)
+			ci.draw_line(at + out, at + out + fall, col.darkened(0.08), 1.8 * s)
+
+
+## The willows' long fronds, swaying: longest at the sides, each one bending in the breeze. Plain lines, so a whole
+## curtain is one batch.
+func _draw_fronds(ci) -> void:
+	for tree: Array in [[Vector2(WILLOW_X, 100), 1.0, 3], [Vector2(-482, WATER.position.y - 8), 0.82, 7]]:
+		var s: float = tree[1]
+		var crown: Vector2 = tree[0] + Vector2(4, -170) * s
+		var rng := RandomNumberGenerator.new()
+		rng.seed = tree[2]
+		var n := int(66 * s)
+		for k in n:
+			var side := k / float(n - 1) * 2.0 - 1.0
+			var x := crown.x + side * 104.0 * s
+			var top := crown.y + (30.0 - 22.0 * side * side + rng.randf_range(-14, 10)) * s
+			var length := (76.0 + 34.0 * absf(side) + rng.randf_range(-24, 26)) * s
+			var sway := sin(_t * 1.1 + k * 0.35) * 3.0
+			var col: Color = [WILLOW_DARK, WILLOW, WILLOW_LIT][k % 3]
+			var bend := Vector2(x + sway * 0.3, top + length * 0.5)
+			ci.draw_line(Vector2(x, top), bend, col.darkened(0.12), 2.2)
+			ci.draw_line(bend, Vector2(x + sway, top + length), col, 1.6)
 
 
 ## The little bridge's far railing: blue steel posts and mesh panels with a steel handrail along the arch.
@@ -784,7 +842,7 @@ func _draw_street_side(ci) -> void:
 
 ## The young maple in front of the house, with a branch to stand on.
 func _draw_tree(ci) -> void:
-	SuburbArt.box(ci, Rect2(TREE_X - 3, 20, 6, GROUND_Y - 20), SuburbArt.BARK)
+	SuburbArt.trunk(ci, Vector2(TREE_X, GROUND_Y), 98, 7)
 	ci.draw_line(Vector2(TREE_X, 50), Vector2(TREE_X - 30, 20), SuburbArt.BARK, 3.0)
 	ci.draw_line(Vector2(TREE_X, 40), Vector2(TREE_X + 22, 6), SuburbArt.BARK, 3.0)
 	SuburbArt.canopy(ci, Vector2(TREE_X - 6, -4), 44, LEAF, 12)
@@ -817,6 +875,7 @@ func _draw_house(ci) -> void:
 	ci.draw_rect(Rect2(wall.position.x, 50, wall.size.x, 3), BRICK_DARK.darkened(0.1))   # the soldier course
 	ci.draw_rect(Rect2(wall.position.x, GROUND_Y - 8, wall.size.x, 8), BRICK_DARK)      # the plinth
 	SuburbArt.frame(ci, wall, SuburbArt.OUTLINE)
+	SuburbArt.shade_wall(ci, wall, -1.0, 0.8)
 	# Upstairs: a window on the left, the big corner window, a small one over the door, one on the right.
 	_white_window(ci, Rect2(146, 16, 30, 26), 1)
 	_white_window(ci, Rect2(196, 14, 64, 30), 3)
@@ -859,11 +918,19 @@ func _draw_house(ci) -> void:
 		var xl := lerpf(HOUSE_L - 12, RIDGE.position.x, k)
 		var xr := lerpf(HOUSE_R + 12, RIDGE.end.x, k)
 		ci.draw_rect(Rect2(xl + 1, ry, xr - xl - 2, 1), ROOF_DARK)
-		var tx := xl + 2.0 + fmod(ry * 1.7, 5.0)
-		while tx < xr - 2:   # the tile joints
+		var tx := xl + 7.0 + fmod(ry * 1.7, 5.0)   # (a joint reaches up to where the roof is narrower)
+		while tx < xr - 7:   # the tile joints
 			ci.draw_rect(Rect2(tx, ry - 3, 1, 3), ROOF_DARK)
 			tx += 6.0
 		ry -= 4.0
+	var moss := RandomNumberGenerator.new()
+	moss.seed = 9
+	for i in 60:   # weathered tiles: some paler, some mossy
+		var line := moss.randi_range(1, 13)
+		var k := (3.0 + line * 4.0) / (EAVE - RIDGE.position.y)
+		var tile_x := lerpf(lerpf(HOUSE_L, RIDGE.position.x, k), lerpf(HOUSE_R, RIDGE.end.x, k), moss.randf_range(0.03, 0.95))
+		ci.draw_rect(Rect2(roundf(tile_x), EAVE - 2 - line * 4, 5, 3), Color(0.7, 0.68, 0.8, 0.2) if i % 3 else Color(0.42, 0.58, 0.3, 0.35))
+	SuburbArt.shade_roof(ci, PackedVector2Array([roof[1], roof[2], roof[3], roof[0]]), 1.3)
 	ci.draw_line(Vector2(HOUSE_L - 12, EAVE), Vector2(RIDGE.position.x, RIDGE.position.y), Color("55535a"), 2.0)
 	ci.draw_line(Vector2(HOUSE_R + 12, EAVE), Vector2(RIDGE.end.x, RIDGE.position.y), Color("55535a"), 2.0)
 	# The white fascia and gutter along the eave.
@@ -892,6 +959,7 @@ func _draw_garage(ci) -> void:
 	while y < g.end.y:
 		ci.draw_rect(Rect2(g.position.x, y, g.size.x, 1), BRICK_DARK)
 		y += 3.0
+	SuburbArt.shade_wall(ci, g, -1.0, 1.1)
 	var door := Rect2(g.position.x + 14, g.position.y + 12, g.size.x - 22, g.size.y - 12)
 	SuburbArt.box(ci, door.grow(2), TRIM)
 	ci.draw_rect(door, Color("2a2e34"))
@@ -899,6 +967,7 @@ func _draw_garage(ci) -> void:
 	while dy < door.end.y:
 		ci.draw_rect(Rect2(door.position.x, dy, door.size.x, 1), Color("3a3e46"))
 		dy += 5.0
+	SuburbArt.gradient(ci, Rect2(door.position, Vector2(door.size.x, 14)), [[0.0, Color(0, 0, 0.05, 0.6)], [1.0, Color(0, 0, 0.05, 0.0)]])
 	SuburbArt.frame(ci, g, SuburbArt.OUTLINE)
 
 
@@ -1031,6 +1100,7 @@ func _paint_skylight(ci, r: Rect2) -> void:
 	ci.draw_rect(glass, SuburbArt.GLASS.lightened(0.15))
 	ci.draw_line(glass.position + Vector2(3, 8), glass.position + Vector2(10, 1), Color(1, 1, 1, 0.5), 1.0)
 	SuburbArt.box(ci, r, Color("6a6a72"))
+	ci.draw_rect(Rect2(r.position.x + 2, r.end.y, r.size.x - 4, 3), Color(0.03, 0.02, 0.1, 0.45))   # its shadow on the tiles
 
 
 func _paint_ridge(ci, r: Rect2) -> void:

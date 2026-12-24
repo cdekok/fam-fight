@@ -16,11 +16,11 @@ const RIPPLE_TIME := 0.5
 ## Colour grades by mood. Every key is a shader uniform.
 const LOOKS := {
 	"sunny": {"shadow_tint": Color(0.9, 0.93, 1.1), "light_tint": Color(1.02, 1.0, 0.985), "contrast": 0.3,
-			"saturation": 1.22, "bloom": 0.2, "bloom_threshold": 0.78, "vignette": 0.45},
+			"saturation": 1.22, "bloom": 0.2, "bloom_threshold": 0.78, "vignette": 0.38},
 	"winter": {"shadow_tint": Color(0.86, 0.92, 1.16), "light_tint": Color(0.97, 0.98, 1.02), "contrast": 0.4,
-			"saturation": 1.3, "bloom": 0.1, "bloom_threshold": 0.86, "vignette": 0.6},
+			"saturation": 1.3, "bloom": 0.12, "bloom_threshold": 0.86, "vignette": 0.42},
 	"cosy": {"shadow_tint": Color(0.96, 0.9, 1.06), "light_tint": Color(1.03, 1.0, 0.95), "contrast": 0.32,
-			"saturation": 1.14, "bloom": 0.4, "bloom_threshold": 0.7, "vignette": 0.6},
+			"saturation": 1.14, "bloom": 0.4, "bloom_threshold": 0.7, "vignette": 0.48},
 	"menu": {"shadow_tint": Color(0.92, 0.92, 1.1), "light_tint": Color(1.05, 1.01, 0.92), "contrast": 0.3,
 			"saturation": 1.22, "bloom": 0.4, "bloom_threshold": 0.72, "vignette": 0.55},
 }

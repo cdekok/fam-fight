@@ -1,18 +1,21 @@
 extends Control
 ## Character select: each player joins with Punch, picks with Left/Right, locks in with Punch
 ## and backs out with Kick. The match starts once 2+ players have joined and everyone is ready.
+## Top to bottom: a tall panel per player with their fighter standing in it, live (SelectPanel, FighterPodium), the
+## roster, the stage picker and the keys. The chosen stage's picture fills the background.
 
 const VIEW_SIZE := Vector2(640, 360)
 const MAX_PLAYERS := 4
 const MIN_PLAYERS := 2
 const START_DELAY := 1.2
 const CPU_START_DELAY := 2.4
-const CARD_SIZE := Vector2(64, 92)
-const CARD_GAP := 5.0
-const SLOT_SIZE := Vector2(148, 92)
-const SLOT_GAP := 8.0
-const GOLD := Color("f2c94c")
-const LOGO_BLUE := Color("1f4fa8")
+const PANEL_SIZE := Vector2(162, 197)
+const PANEL_TOP := 32.0
+const PANEL_STEP := 153.0
+const TILE_SIZE := Vector2(60, 46)
+const TILE_STEP := 58.0
+const TILE_TOP := 246.0
+const WORLD_ZOOM := 2.1      # how big the fighters stand in their panels
 const TITLE := "CHOOSE YOUR FIGHTER"
 ## What each player presses, for the on-screen hints. P1 and P2 also work on gamepads 1 and 2.
 const KEY_HINTS := [
@@ -26,17 +29,19 @@ var _cursor: Array[int] = []
 var _joined: Array[bool] = []
 var _locked_in: Array[bool] = []
 var _cpu: Array[bool] = []        # slots the computer plays: a locked-in player adds them with Down, removes with Up
-var _cards: Array[Panel] = []
-var _card_tags: Array[CardTags] = []
-var _slots: Array[PlayerSlot] = []
-var _title: Label
+var _tiles: Array[RosterTile] = []
+var _slots: Array[SelectPanel] = []
+var _podium: FighterPodium
+var _title := TITLE
 var _countdown := -1.0
 var _settings: SettingsMenu
 var _settings_closed_frame := -1
 var _stage_panel: StagePanel
-var _fx: Control                 # the sunburst behind the cards
+var _backdrop: Backdrop
+var _header: Control
+var _controls: Control           # the table of keys, shown with Tab or a click of a stick
 var _t := 0.0
-var _card_bump: Array[float] = []
+var _title_bump := 0.0
 
 
 func _ready() -> void:
@@ -53,113 +58,132 @@ func _ready() -> void:
 # --- Layout -----------------------------------------------------------------
 
 func _build() -> void:
-	# The suburb from the arena, slightly zoomed out, with a dark band behind the panels.
-	var backdrop := SuburbBackdrop.new()
-	backdrop.parallax = false
-	backdrop.position = VIEW_SIZE / 2.0 + Vector2(0, -100)
-	add_child(backdrop)
-	_fx = Control.new()
-	_fx.size = VIEW_SIZE
-	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fx.draw.connect(func() -> void:
-		_fx.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.06, 0.08, 0.2, 0.3))
-		MenuArt.sunburst(_fx, Vector2(VIEW_SIZE.x / 2.0, 70), 420.0, 28, _t * 0.1, Color(0, 0, 0, 0),
-				Color(1.0, 0.92, 0.55, 0.1)))
-	add_child(_fx)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.06, 0.12, 0.6)
-	shade.position = Vector2(0, 134)
-	shade.size = Vector2(VIEW_SIZE.x, VIEW_SIZE.y - 134)
-	add_child(shade)
-	var band := ColorRect.new()   # a gold trim along the top of the dark band
-	band.color = Color(MenuArt.GOLD, 0.8)
-	band.position = Vector2(0, 133)
-	band.size = Vector2(VIEW_SIZE.x, 1)
-	add_child(band)
-
-	var title := _label(TITLE, 22, GOLD, LOGO_BLUE, 8)
-	title.add_theme_font_override("font", SuburbArt.heading_font())
-	title.add_theme_color_override("font_shadow_color", Color(0.05, 0.08, 0.2, 0.8))
-	title.add_theme_constant_override("shadow_offset_y", 2)
-	title.add_theme_constant_override("shadow_outline_size", 8)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 4)
-	title.size = Vector2(VIEW_SIZE.x, 26)
-	add_child(title)
-	_title = title
-
-	var row_width := Game.ROSTER.size() * CARD_SIZE.x + (Game.ROSTER.size() - 1) * CARD_GAP
-	for i in Game.ROSTER.size():
-		var entry: Dictionary = Game.ROSTER[i]
-		var card := Panel.new()
-		card.position = Vector2((VIEW_SIZE.x - row_width) / 2.0 + i * (CARD_SIZE.x + CARD_GAP), 36)
-		card.size = CARD_SIZE
-		card.pivot_offset = CARD_SIZE / 2.0
-		add_child(card)
-		_cards.append(card)
-		_card_bump.append(0.0)
-
-		var portrait := FighterPortrait.new()
-		portrait.fighter_id = entry.id
-		portrait.locked = entry.get("locked", false)
-		portrait.position = Vector2(2, 12)
-		portrait.size = Vector2(CARD_SIZE.x - 4, 52)
-		portrait.clip_contents = true
-		card.add_child(portrait)
-
-		var tags := CardTags.new()
-		tags.size = Vector2(CARD_SIZE.x, 16)
-		tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_card_tags.append(tags)
-
-		var name_text := _fighter_name(i).to_upper()
-		var name_size := 10
-		while name_size > 7 and SuburbArt.heading_font().get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				name_size).x > CARD_SIZE.x - 6:
-			name_size -= 1   # long names shrink to fit the card
-		var name_label := _label(name_text, name_size, GOLD, Color.BLACK, 4)
-		name_label.add_theme_font_override("font", SuburbArt.heading_font())
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.clip_text = true   # keeps the rect the card's width, so the name stays centred
-		name_label.position = Vector2(0, 64)
-		name_label.size = Vector2(CARD_SIZE.x, 14)
-		card.add_child(name_label)
-
-		var role_text: String = "COMING SOON" if entry.get("locked", false) else entry.role
-		var role_size := 8
-		var role_font := get_theme_default_font()
-		while role_size > 6 and role_font.get_string_size(role_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				role_size).x > CARD_SIZE.x - 4:
-			role_size -= 1   # long roles shrink to fit the narrow card
-		var role := _label(role_text, role_size, Color("a8d8ff"), Color.BLACK, 2)
-		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		role.clip_text = true
-		role.position = Vector2(0, 77)
-		role.size = Vector2(CARD_SIZE.x, 12)
-		card.add_child(role)
-		card.add_child(tags)
-
+	var behind := CanvasLayer.new()   # the background and the panels' back halves
+	behind.layer = -2
+	add_child(behind)
+	_backdrop = Backdrop.new()
+	_backdrop.size = VIEW_SIZE
+	behind.add_child(_backdrop)
+	var world := CanvasLayer.new()    # the fighters, zoomed in; physics don't notice the zoom
+	world.layer = -1
+	world.scale = Vector2.ONE * WORLD_ZOOM
+	add_child(world)
+	_podium = FighterPodium.new()
 	for p in MAX_PLAYERS:
-		var slot := PlayerSlot.new()
+		var slot := SelectPanel.new()
 		slot.player_index = p
-		slot.position = Vector2(12 + p * (SLOT_SIZE.x + SLOT_GAP), 139)
-		slot.size = SLOT_SIZE
+		slot.keys = KEY_HINTS[p]
+		slot.position = Vector2((VIEW_SIZE.x - PANEL_STEP * (MAX_PLAYERS - 1) - PANEL_SIZE.x) / 2.0 + p * PANEL_STEP, PANEL_TOP)
+		slot.size = PANEL_SIZE
+		behind.add_child(slot.back)
 		add_child(slot)
 		_slots.append(slot)
+		_podium.spots.append((slot.position + Vector2(PANEL_SIZE.x * 0.5, SelectPanel.FLOOR)) / WORLD_ZOOM)
+	world.add_child(_podium)
 
-	var controls := ControlsPanel.new()
-	controls.position = Vector2(12, 236)
-	add_child(controls)
+	_header = Control.new()
+	_header.size = VIEW_SIZE
+	_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_header.draw.connect(_draw_header)
+	add_child(_header)
 
-	var controls_size := controls.get_combined_minimum_size()
+	var count := Game.ROSTER.size()
+	var left := (VIEW_SIZE.x - TILE_STEP * (count - 1) - TILE_SIZE.x) / 2.0
+	for i in count:
+		var tile := RosterTile.new()
+		tile.entry = Game.ROSTER[i]
+		tile.label = _fighter_name(i).to_upper()
+		tile.position = Vector2(left + i * TILE_STEP, TILE_TOP)
+		tile.size = TILE_SIZE
+		tile.pivot_offset = TILE_SIZE / 2.0
+		add_child(tile)
+		_tiles.append(tile)
+
 	_stage_panel = StagePanel.new()
 	_stage_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_stage_panel.position = Vector2(controls.position.x + controls_size.x + 8, controls.position.y)
-	_stage_panel.size = Vector2(VIEW_SIZE.x - 12 - _stage_panel.position.x, controls_size.y)
+	_stage_panel.position = Vector2(56, 299)
+	_stage_panel.size = Vector2(VIEW_SIZE.x - 112, 38)
 	_stage_panel.stage = _stage_ids().find(Game.level_id)
 	if _stage_panel.stage < 0:
 		_stage_panel.stage = _stage_ids().size() - 1
 	add_child(_stage_panel)
+	_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
+
+	var cinema := Cinema.new()
+	add_child(cinema)
+	cinema.look("menu")
+
+	var over := CanvasLayer.new()
+	over.layer = 3
+	add_child(over)
+	_controls = Control.new()
+	_controls.size = VIEW_SIZE
+	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls.visible = false
+	over.add_child(_controls)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.08, 0.7)
+	shade.size = VIEW_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls.add_child(shade)
+	var table := ControlsPanel.new()
+	_controls.add_child(table)
+	table.position = (VIEW_SIZE - table.get_combined_minimum_size() * 1.6) / 2.0
+	table.scale = Vector2.ONE * 1.6
+
+
+## The title bar along the top (it doubles as the "what now" line), and the keys along the bottom.
+func _draw_header() -> void:
+	var ci := _header
+	var ready := _countdown >= 0.0
+	var top := Color(0.66, 0.14, 0.12, 0.95) if ready else Color(0.05, 0.08, 0.24, 0.95)
+	var low := Color(top, 0.0)
+	ci.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(VIEW_SIZE.x, 0), Vector2(VIEW_SIZE.x, 40), Vector2(0, 40)]),
+			PackedColorArray([top, top, low, low]))
+	var foot := Color(0.03, 0.04, 0.12, 0.92)
+	ci.draw_polygon(PackedVector2Array([Vector2(0, 232), Vector2(VIEW_SIZE.x, 232), Vector2(VIEW_SIZE.x, 290), Vector2(0, 290)]),
+			PackedColorArray([Color(foot, 0.0), Color(foot, 0.0), foot, foot]))
+	ci.draw_rect(Rect2(0, 290, VIEW_SIZE.x, 70), foot)
+	var s := 1.0 + 0.16 * sin(_title_bump * PI)
+	ci.draw_set_transform(Vector2(VIEW_SIZE.x / 2.0, 14), 0.0, Vector2.ONE * s)
+	MenuArt.logo_text(ci, Vector2.ZERO, _title, 19, _t, 0.8, fmod(_t * 0.4, 1.8) - 0.3)
+	ci.draw_set_transform(Vector2.ZERO)
+	if ready:   # the time left to change your mind
+		var k := clampf(_countdown / START_DELAY, 0.0, 1.0)
+		ci.draw_rect(Rect2(VIEW_SIZE.x / 2.0 - 90, 26, 180, 3), Color(MenuArt.INK, 0.8))
+		ci.draw_rect(Rect2(VIEW_SIZE.x / 2.0 - 90 * k, 26, 180 * k, 3), MenuArt.GOLD)
+	_draw_hints(ci)
+
+
+func _draw_hints(ci: Control) -> void:
+	var font := SuburbArt.heading_font()
+	var hints := [["Left / Right", "Choose"], ["Punch", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
+			["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
+	var fs := 8
+	var total := -14.0
+	for h: Array in hints:
+		total += _width(font, h[0], fs) + _width(font, h[1], fs) + 26.0
+	var x := (VIEW_SIZE.x - total) / 2.0
+	for h: Array in hints:
+		var w := _width(font, h[0], fs) + 8.0
+		var cap := Rect2(x, 343, w, 11)
+		ci.draw_rect(Rect2(cap.position + Vector2(0, 1.5), cap.size), Color("6a7490"))
+		ci.draw_rect(cap, Color("e4e8f4"))
+		ci.draw_string(font, Vector2(x + 4, 351.5), h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, MenuArt.INK)
+		x += w + 4.0
+		ci.draw_string_outline(font, Vector2(x, 351.5), h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, MenuArt.INK)
+		ci.draw_string(font, Vector2(x, 351.5), h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+		x += _width(font, h[1], fs) + 14.0
+
+
+static func _width(font: Font, text: String, fs: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+
+
+func _set_title(text: String) -> void:
+	if text != _title:
+		_title = text
+		_title_bump = 1.0
 
 
 func _stage_ids() -> Array:
@@ -171,17 +195,8 @@ func _cycle_stage(step: int) -> void:
 	_stage_panel.stage = wrapi(_stage_panel.stage + step, 0, ids.size())
 	Game.level_id = ids[_stage_panel.stage]
 	_stage_panel.bump()
+	_backdrop.show_stage(Game.level_id)
 	Audio.play("ui_move", 0.0, 1.2)
-
-
-func _label(text: String, font_size: int, color: Color, outline: Color, outline_size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", outline)
-	label.add_theme_constant_override("outline_size", outline_size)
-	return label
 
 
 # --- Input ------------------------------------------------------------------
@@ -193,7 +208,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	var button := event as InputEventJoypadButton
-	var settings_key := key and key.pressed and not key.echo and key.physical_keycode in [KEY_ESCAPE, KEY_TAB]
+	var table_key := key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB
+	var table_button := button and button.pressed and button.button_index in [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK]
+	var close_table := _controls.visible and key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE
+	if table_key or table_button or close_table:
+		_controls.visible = not _controls.visible
+		Audio.play("ui_confirm" if _controls.visible else "ui_back")
+		get_viewport().set_input_as_handled()
+		return
+	var settings_key := key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE
 	var settings_button := button and button.pressed and button.button_index == JOY_BUTTON_BACK
 	if settings_key or settings_button:
 		_open_settings()
@@ -232,29 +255,22 @@ func _input(event: InputEvent) -> void:
 
 func _open_settings() -> void:
 	_countdown = -1.0
+	_controls.visible = false
 	Audio.play("ui_confirm")
 	_settings = SettingsMenu.new()
 	_settings.closed.connect(func() -> void:
 		_settings = null
 		_settings_closed_frame = Engine.get_process_frames()
 		_stage_panel.stage = maxi(_stage_ids().find(Game.level_id), 0)
+		_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
 		_refresh())
 	add_child(_settings)
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_fx.queue_redraw()
-	for i in _cards.size():
-		_card_bump[i] = maxf(_card_bump[i] - delta * 4.0, 0.0)
-		var hovered := false
-		for p in MAX_PLAYERS:
-			hovered = hovered or (_joined[p] and _cursor[p] == i)
-		var k := _card_bump[i]
-		var s := (1.04 if hovered else 1.0) + 0.12 * k * k
-		_cards[i].scale = Vector2(s, s)
-		_cards[i].position.y = 36.0 + (sin(_t * 4.0 + i) * 1.5 if hovered else 0.0)
-		_cards[i].rotation = sin(k * 12.0) * 0.06 * k
+	_title_bump = maxf(_title_bump - delta * 4.0, 0.0)
+	_header.queue_redraw()
 	# While the settings are open (and on the frame they close) the players' presses belong to them.
 	if _settings or Engine.get_process_frames() == _settings_closed_frame:
 		return
@@ -319,12 +335,12 @@ func _handle_player(p: int) -> bool:
 		return false
 	if pressed.call("left"):
 		_cursor[p] = wrapi(_cursor[p] - 1, 0, Game.ROSTER.size())
-		_card_bump[_cursor[p]] = 1.0
+		_tiles[_cursor[p]].bump()
 		Audio.play("ui_move", 0.0, 0.95)
 		return true
 	if pressed.call("right"):
 		_cursor[p] = wrapi(_cursor[p] + 1, 0, Game.ROSTER.size())
-		_card_bump[_cursor[p]] = 1.0
+		_tiles[_cursor[p]].bump()
 		Audio.play("ui_move", 0.0, 1.05)
 		return true
 	if pressed.call("attack") or pressed.call("jump"):
@@ -333,7 +349,8 @@ func _handle_player(p: int) -> bool:
 			Audio.play("ui_back", 0.0, 0.7)
 			return false
 		_locked_in[p] = true
-		_card_bump[_cursor[p]] = 1.0
+		_podium.flourish(p)
+		_tiles[_cursor[p]].bump()
 		Audio.play("ui_confirm")
 		return true
 	if pressed.call("kick"):
@@ -355,7 +372,7 @@ func _add_cpu() -> bool:
 	_joined[slot] = true
 	_locked_in[slot] = true
 	_cpu[slot] = true
-	_card_bump[_cursor[slot]] = 1.0
+	_tiles[_cursor[slot]].bump()
 	_countdown = CPU_START_DELAY   # time to add another
 	Audio.play("ui_join", 0.0, 0.8)
 	return true
@@ -375,29 +392,12 @@ func _available(p: int) -> bool:
 # --- State ------------------------------------------------------------------
 
 func _refresh() -> void:
-	for i in _cards.size():
+	for i in _tiles.size():
 		var tags: Array[Vector2i] = []   # (player, locked in)
-		var first_color := Color.TRANSPARENT
 		for p in MAX_PLAYERS:
 			if _joined[p] and _cursor[p] == i:
 				tags.append(Vector2i(p, 1 if _locked_in[p] else 0))
-				if first_color.a == 0.0:
-					first_color = Game.PLAYER_COLORS[p]
-		_card_tags[i].tags = tags
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.08, 0.09, 0.16, 0.92)
-		style.set_corner_radius_all(4)
-		style.shadow_color = Color(0, 0, 0, 0.4)
-		style.shadow_size = 4
-		style.shadow_offset = Vector2(0, 3)
-		style.border_color = first_color if first_color.a > 0.0 else Color(0, 0, 0, 0.6)
-		style.set_border_width_all(3 if first_color.a > 0.0 else 1)
-		if first_color.a > 0.0:   # a glow in the (first) hovering player's colour
-			style.shadow_color = Color(first_color, 0.55)
-			style.shadow_size = 8
-			style.shadow_offset = Vector2.ZERO
-		_cards[i].add_theme_stylebox_override("panel", style)
-
+		_tiles[i].tags = tags
 	for p in MAX_PLAYERS:
 		var slot := _slots[p]
 		slot.available = _available(p) or _cpu[p]
@@ -406,7 +406,7 @@ func _refresh() -> void:
 		slot.joined = _joined[p]
 		slot.is_ready = _locked_in[p]
 		slot.entry = Game.ROSTER[_cursor[p]]
-		slot.queue_redraw()
+		_podium.present(p, Game.ROSTER[_cursor[p]].stats if _joined[p] else null)
 
 	var joined := _joined.count(true)
 	var all_ready := joined >= MIN_PLAYERS
@@ -416,7 +416,7 @@ func _refresh() -> void:
 	if all_ready:
 		if _countdown < 0.0:
 			_countdown = START_DELAY
-		_title.text = "GET READY!"
+		_set_title("GET READY!")
 		return
 	_countdown = -1.0
 	# Tell everyone what's still missing, with the actual keys to press.
@@ -425,15 +425,15 @@ func _refresh() -> void:
 		if _joined[p] and not _locked_in[p]:
 			waiting.append("P%d [%s]" % [p + 1, KEY_HINTS[p].punch])
 	if joined == 0:
-		_title.text = TITLE
+		_set_title(TITLE)
 	elif joined < MIN_PLAYERS:
 		var other := 1 if _joined[0] else 0
 		if _locked_in.has(true):
-			_title.text = "P%d: [%s] JOINS,  OR DOWN ADDS A CPU" % [other + 1, KEY_HINTS[other].punch]
+			_set_title("P%d: [%s] JOINS,  OR DOWN ADDS A CPU" % [other + 1, KEY_HINTS[other].punch])
 		else:
-			_title.text = "P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch]
+			_set_title("P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch])
 	else:
-		_title.text = "LOCK IN: " + "  ".join(waiting)
+		_set_title("LOCK IN: " + "  ".join(waiting))
 
 
 func _start() -> void:
@@ -458,306 +458,149 @@ func _fighter_name(i: int) -> String:
 	return entry.stats.display_name if entry.stats else entry.get("name", "???")
 
 
-# --- Card tags --------------------------------------------------------------
+# --- Background -------------------------------------------------------------
 
-## The bobbing "P1" / "P2" flags on top of a roster card, one per player pointing at it.
-## A player who has locked in gets a gold-rimmed flag with a star.
-class CardTags extends Control:
-	const PILL := Vector2(20, 11)
-	var tags: Array[Vector2i] = []:
-		set(value):
-			tags = value
-			queue_redraw()
+## The chosen stage's picture filling the screen, toned down to dusk, sliding slowly; it cross-fades when the stage
+## changes. A turning sunburst for a random stage.
+class Backdrop extends Control:
+	var _now: Texture2D
+	var _was: Texture2D
+	var _fade := 1.0
 	var _t := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+	func show_stage(id: String) -> void:
+		var path := "res://assets/ui/stages/%s.png" % id
+		_was = _now
+		_now = load(path) if ResourceLoader.exists(path) else null
+		_fade = 0.0
 
 	func _process(delta: float) -> void:
 		_t += delta
-		if not tags.is_empty():
-			queue_redraw()
+		_fade = minf(_fade + delta * 3.0, 1.0)
+		queue_redraw()
 
 	func _draw() -> void:
+		_paint(_was, 1.0)
+		_paint(_now, _fade)
+		var top := Color(0.1, 0.12, 0.4, 0.35)
+		var low := Color(0.03, 0.03, 0.14, 0.75)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([top, top, low, low]))
+
+	func _paint(picture: Texture2D, alpha: float) -> void:
+		if picture:
+			var grow := size * 0.05
+			var slide := Vector2(sin(_t * 0.12), cos(_t * 0.1) * 0.5) * grow * 0.45
+			draw_texture_rect(picture, Rect2(-grow * 0.5 + slide, size + grow), false, Color(0.62, 0.64, 0.86, alpha))
+			return
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.13, 0.2, 0.52, alpha))
+		MenuArt.sunburst(self, size / 2.0 + Vector2(0, -40), 460.0, 24, _t * 0.1, Color(0, 0, 0, 0), Color(1.0, 0.92, 0.55, 0.1 * alpha))
+
+
+# --- Roster -----------------------------------------------------------------
+
+## One fighter in the roster: a leaning tile with their picture and name. It lifts, lights up and gets the flags of the
+## players pointing at it; a locked-in player's flag is gold-rimmed.
+class RosterTile extends Control:
+	const LEAN := 8.0
+	const PILL := Vector2(18, 11)
+	var entry := {}
+	var label := ""
+	var tags: Array[Vector2i] = []      # (player, locked in)
+	var _picture: Texture2D
+	var _t := 0.0
+	var _bump := 0.0
+	var _lift := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var path := "res://assets/sprites/fighters/%s/portrait.png" % entry.id
+		_picture = load(path) if ResourceLoader.exists(path) else null
+
+	func bump() -> void:
+		_bump = 1.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_bump = maxf(_bump - delta * 4.0, 0.0)
+		_lift = lerpf(_lift, 0.0 if tags.is_empty() else 1.0, 1.0 - exp(-delta * 16.0))
+		scale = Vector2.ONE * (1.0 + 0.07 * _lift + 0.12 * _bump * _bump)
+		z_index = 0 if tags.is_empty() else 1
+		queue_redraw()
+
+	func _quad(y0: float, y1: float, grow := 0.0) -> PackedVector2Array:
+		var a := LEAN * (1.0 - y0 / size.y)
+		var b := LEAN * (1.0 - y1 / size.y)
+		var w := size.x - LEAN - 2.0
+		return PackedVector2Array([Vector2(a - grow, y0 - grow), Vector2(a + w + grow, y0 - grow), Vector2(b + w + grow, y1 + grow),
+				Vector2(b - grow, y1 + grow)])
+
+	func _draw() -> void:
+		var col: Color = FighterPortrait.LOOKS.get(entry.id, FighterPortrait.LOOKS.kai)[0]
+		var picked := not tags.is_empty()
+		var edge := Color(0.75, 0.82, 1.0, 0.7)
+		if picked:
+			edge = Game.PLAYER_COLORS[tags[0].x]
+			SuburbArt.soft(self, size / 2.0, size * 0.85, Color(edge, 0.55 + 0.2 * sin(_t * 5.0)))
+		draw_colored_polygon(_quad(0, size.y, 3.0 if picked else 2.0), MenuArt.INK)
+		# With more than one player on it, the edge is shared between their colours.
+		for i in maxi(tags.size(), 1):
+			var c: Color = Game.PLAYER_COLORS[tags[i].x] if picked else edge
+			var n := maxi(tags.size(), 1)
+			var y0 := size.y * i / n
+			var y1 := size.y * (i + 1) / n
+			draw_colored_polygon(_quad(y0, y1, 2.0 if picked else 1.0), c)
+		var hi := col.lightened(0.1 if picked else 0.0)
+		draw_polygon(_quad(0, size.y), PackedColorArray([hi, hi, col.darkened(0.6), col.darkened(0.6)]))
+		if _picture:
+			var face := _quad(0, size.y)
+			var uvs := PackedVector2Array()
+			for p in face:
+				uvs.append(Vector2((p.x + (_picture.get_width() - size.x) / 2.0) / _picture.get_width(), (p.y + 1.0) / _picture.get_height()))
+			var tint := Color.WHITE if picked else Color(0.86, 0.87, 0.94)
+			if entry.get("locked", false):
+				tint = Color(0.1, 0.1, 0.16)
+			draw_polygon(face, PackedColorArray([tint]), uvs, _picture)
+		var strip := _quad(size.y - 12.0, size.y)
+		var dark := Color(0.04, 0.05, 0.14, 0.9)
+		draw_polygon(strip, PackedColorArray([Color(dark, 0.55), Color(dark, 0.55), dark, dark]))
 		var font := SuburbArt.heading_font()
-		var gap := 2.0
-		var total := tags.size() * PILL.x + (tags.size() - 1) * gap
-		var x := (size.x - total) / 2.0
+		var fs := 9
+		while fs > 6 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 14.0:
+			fs -= 1
+		var at := Vector2(0, size.y - 2.8)
+		draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, size.x - 2.0, fs, 4, MenuArt.INK)
+		draw_string(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, size.x - 2.0, fs, MenuArt.GOLD if picked else Color.WHITE)
+		_draw_flags(font)
+
+	func _draw_flags(font: Font) -> void:
+		var gap := minf(1.0, (size.x + 6.0 - tags.size() * PILL.x) / maxf(tags.size() - 1, 1))
+		var x := (size.x - tags.size() * PILL.x - (tags.size() - 1) * gap) / 2.0
 		for i in tags.size():
-			var p := tags[i].x
 			var ready := tags[i].y == 1
-			var color: Color = Game.PLAYER_COLORS[p]
-			var bob := 0.0 if ready else roundf(sin(_t * 7.0 + i * 1.7) * 1.5)
-			var r := Rect2(x, 1 + bob, PILL.x, PILL.y)
-			var tip := Vector2(r.get_center().x, r.end.y + 4)
-			var outline := MenuArt.GOLD if ready else MenuArt.INK
-			draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 4, r.end.y - 1),
-					Vector2(tip.x + 4, r.end.y - 1), tip + Vector2(0, 1)]), outline)
-			draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 3, r.end.y - 1),
-					Vector2(tip.x + 3, r.end.y - 1), tip - Vector2(0, 1)]), color)
-			MenuArt.panel(self, r, outline, color, 1.0)
-			draw_rect(Rect2(r.position + Vector2(2, 1), Vector2(r.size.x - 4, 2)), Color(1, 1, 1, 0.25))
-			var label := ("P%d" % (p + 1))
-			var at := Vector2(r.position.x, r.position.y + 9)
-			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, 3, MenuArt.INK)
-			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, Color.WHITE)
+			var col: Color = Game.PLAYER_COLORS[tags[i].x]
+			var bob := 0.0 if ready else sin(_t * 7.0 + i * 1.7) * 1.2
+			var r := Rect2(x, -9.0 + bob, PILL.x, PILL.y)
+			var rim := MenuArt.GOLD if ready else MenuArt.INK
+			var tip := Vector2(r.get_center().x, r.end.y)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-5, -1), tip + Vector2(5, -1), tip + Vector2(0, 5)]), rim)
+			MenuArt.panel(self, r, rim, col, 1.0)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-3, -1), tip + Vector2(3, -1), tip + Vector2(0, 2.6)]), col)
+			var text := "P%d" % (tags[i].x + 1)
+			draw_string_outline(font, Vector2(r.position.x, r.position.y + 8.6), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, 3, MenuArt.INK)
+			draw_string(font, Vector2(r.position.x, r.position.y + 8.6), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 8, Color.WHITE)
 			x += PILL.x + gap
 
 
-# --- Player slot ------------------------------------------------------------
+# --- Stage picker -----------------------------------------------------------
 
-## One player's box under the roster. Empty: a pulsing "press [key] to join". Joined: a big portrait of
-## their pick, chunky stat pips and what to press next. Locked in: a READY! stamp slams onto it.
-class PlayerSlot extends Control:
-	const PIPS := 8
-	## Pips are scaled against the strongest value in the plan's roster.
-	const STAT_MAX := {"HP": 120.0, "SPD": 150.0, "POW": 14.0, "JMP": 3.0}
-	const HEADER := 16.0
-	const PORTRAIT := Rect2(5, 20, 46, 46)
-	const FOOTER := 74.0
-
-	var player_index := 0
-	var is_cpu := false
-	var offer_cpu := false      # somebody is locked in and could add a computer player here
-	var available := true
-	var joined := false:
-		set(value):
-			if value and not joined:
-				_pop = 1.0
-			joined = value
-	var is_ready := false:
-		set(value):
-			if value and not is_ready:
-				_stamp = 1.0
-				_pop = 1.0
-			is_ready = value
-	var entry: Dictionary = {}:
-		set(value):
-			if value != entry and joined:
-				_pop = maxf(_pop, 0.5)
-			entry = value
-			if _portrait:
-				_portrait.fighter_id = value.get("id", "kai")
-				_portrait.locked = value.get("locked", false)
-	var _shake := 0.0
-	var _pop := 0.0
-	var _stamp := 0.0
-	var _t := 0.0
-	var _base_x := NAN
-	var _portrait: FighterPortrait
-	var _overlay: Control
-
-	func _ready() -> void:
-		pivot_offset = size / 2.0
-		_portrait = FighterPortrait.new()
-		_portrait.position = PORTRAIT.position
-		_portrait.size = PORTRAIT.size
-		_portrait.clip_contents = true
-		_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(_portrait)
-		entry = entry
-		_overlay = Control.new()
-		_overlay.size = size
-		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_overlay.draw.connect(_draw_overlay)
-		add_child(_overlay)
-
-	func shake() -> void:
-		_shake = 0.25
-
-	func _process(delta: float) -> void:
-		_t += delta
-		if is_nan(_base_x):
-			_base_x = position.x
-		_shake = maxf(_shake - delta, 0.0)
-		_pop = maxf(_pop - delta * 5.0, 0.0)
-		_stamp = maxf(_stamp - delta * 6.0, 0.0)
-		position.x = _base_x + sin(_shake * 80.0) * 3.0 * _shake / 0.25
-		var s := 1.0 + 0.07 * sin(_pop * PI) * _pop
-		scale = Vector2(s, s)
-		_portrait.visible = joined and available
-		queue_redraw()
-		_overlay.queue_redraw()
-
-	func _draw() -> void:
-		var color: Color = Game.PLAYER_COLORS[player_index]
-		var heading := SuburbArt.heading_font()
-		var font := ThemeDB.fallback_font
-		var box := Rect2(Vector2.ZERO, size)
-
-		if not available or not joined:
-			_draw_empty(color, heading, font)
-			return
-
-		# Body: the player's colour, darkened, with slowly sliding diagonal stripes.
-		MenuArt.panel(self, box, color.lightened(0.2) if is_ready else color, color.darkened(0.72), 2.0)
-		var inner := box.grow(-3)
-		var slide := fmod(_t * 10.0, 14.0)
-		var x := inner.position.x - inner.size.y - 14.0 + slide
-		while x < inner.end.x:
-			var a := Vector2(x, inner.end.y)
-			var pts := PackedVector2Array([a, a + Vector2(6, 0), a + Vector2(6 + inner.size.y, -inner.size.y),
-					a + Vector2(inner.size.y, -inner.size.y)])
-			for k in pts.size():
-				pts[k].x = clampf(pts[k].x, inner.position.x, inner.end.x)
-			draw_colored_polygon(pts, Color(color, 0.1))
-			x += 14.0
-
-		# Header: a slanted P-number badge, then the fighter's name.
-		draw_rect(Rect2(2, 2, size.x - 4, HEADER - 2), color.darkened(0.25))
-		draw_colored_polygon(PackedVector2Array([Vector2(2, 2), Vector2(34, 2), Vector2(28, HEADER),
-				Vector2(2, HEADER)]), color.lightened(0.15))
-		draw_rect(Rect2(2, HEADER, size.x - 4, 1), MenuArt.INK)
-		_text(heading, Vector2(6, 13), "CPU" if is_cpu else "P%d" % (player_index + 1), 9 if is_cpu else 12, Color.WHITE, 4)
-		var stats: FighterStats = entry.get("stats")
-		var fighter_name: String = stats.display_name if stats else entry.get("name", "???")
-		_text(heading, Vector2(34, 12.5), fighter_name.to_upper(), 10, MenuArt.GOLD, 4)
-
-		if stats:
-			var values := {"HP": stats.max_hp, "SPD": stats.move_speed,
-					"POW": stats.punch_damage, "JMP": float(stats.max_jumps)}
-			var y := 21.0
-			for key: String in values:
-				_text(font, Vector2(56, y + 6), key, 7, Color.WHITE, 2)
-				var filled := ceili(clampf(values[key] / STAT_MAX[key], 0.0, 1.0) * PIPS)
-				for i in PIPS:
-					var pip := Rect2(76 + i * 8, y, 7, 6)
-					draw_rect(pip, MenuArt.INK)
-					if i < filled:
-						var lit := color.lightened(0.15 + 0.04 * i)
-						draw_rect(pip.grow(-1), lit)
-						draw_rect(Rect2(pip.position + Vector2(1, 1), Vector2(5, 1)), lit.lightened(0.5))
-					else:
-						draw_rect(pip.grow(-1), Color(1, 1, 1, 0.08))
-				y += 10.0
-			var star := PackedVector2Array()   # drawn: the web build's font has no star
-			for i in 10:
-				star.append(Vector2(60, 65) + Vector2.UP.rotated(i * PI / 5.0) * (4.0 if i % 2 == 0 else 1.7))
-			draw_colored_polygon(star, MenuArt.GOLD)
-			_text(font, Vector2(66, 68), entry.get("special", ""), 8, Color("a8d8ff"), 2)
-		else:
-			_centered(heading, Vector2(28, 46), "COMING SOON!", 10, MenuArt.GOLD, 4, size.x - 28)
-
-		# Footer: what to press next, as little key caps.
-		draw_rect(Rect2(2, FOOTER, size.x - 4, size.y - FOOTER - 2), Color(0, 0, 0, 0.35))
-		var keys: Dictionary = KEY_HINTS[player_index]
-		if is_cpu:
-			_key_row(font, size.y - 6, [["Up", true], ["remove", false]])
-		elif is_ready:
-			_key_row(font, size.y - 6, [[keys.kick, true], ["change", false]])
-		else:
-			_key_row(font, size.y - 6, [[keys.move, true], ["pick", false], [keys.punch, true], ["LOCK IN!", false]])
-
-	## Not joined (or no gamepad): a dashed border marching in the player's colour, a huge faded P-number
-	## and a bouncing key cap to press.
-	func _draw_empty(color: Color, heading: Font, font: Font) -> void:
-		var box := Rect2(Vector2.ZERO, size)
-		var dim := 0.35 if available else 0.75
-		MenuArt.panel(self, box, Color(0, 0, 0, 0), Color(color.darkened(0.8), 0.7), 0.0)
-		_dashed(box.grow(-1), color.darkened(dim), fmod(_t * (12.0 if available else 0.0), 8.0))
-		var big := "P%d" % (player_index + 1)
-		draw_string(heading, Vector2(0, 66), big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, Color(color, 0.16 if available else 0.08))
-		if not available and offer_cpu:
-			var glow := 0.5 + 0.5 * sin(_t * 5.0)
-			_centered(heading, Vector2(0, 42), "+ CPU", 22, color.lightened(0.3 + 0.3 * glow), 6)
-			_centered(heading, Vector2(0, 62), "PRESS DOWN", 10, Color.WHITE, 4)
-			return
-		if not available:
-			# A little gamepad.
-			var c := Vector2(size.x / 2.0, 40)
-			var pad := Rect2(c - Vector2(18, 9), Vector2(36, 18))
-			var grey := Color(1, 1, 1, 0.3)
-			MenuArt.panel(self, pad, grey, Color(0.1, 0.1, 0.16, 0.9), 1.0)
-			draw_rect(Rect2(c + Vector2(-13, -1), Vector2(8, 2)), grey)
-			draw_rect(Rect2(c + Vector2(-10, -4), Vector2(2, 8)), grey)
-			draw_circle(c + Vector2(9, -2), 2, grey)
-			draw_circle(c + Vector2(13, 2), 2, grey)
-			_centered(heading, Vector2(0, 70), "PLUG IN A GAMEPAD", 8, Color(1, 1, 1, 0.45), 3)
-			return
-		var keys: Dictionary = KEY_HINTS[player_index]
-		var pulse := 0.5 + 0.5 * sin(_t * 5.0 + player_index)
-		_centered(heading, Vector2(0, 28), "PRESS", 10, Color.WHITE, 4)
-		var bounce := -absf(sin(_t * 4.0 + player_index * 0.8)) * 4.0
-		var cap := Rect2(size.x / 2.0 - 13, 34 + bounce, 26, 22)
-		draw_rect(Rect2(cap.position + Vector2(0, 3), cap.size), MenuArt.INK)
-		MenuArt.panel(self, cap, MenuArt.INK, color.lerp(Color.WHITE, 0.15 * pulse), 1.0)
-		draw_rect(Rect2(cap.position + Vector2(3, 2), Vector2(cap.size.x - 6, 3)), Color(1, 1, 1, 0.3))
-		_centered(heading, Vector2(cap.position.x, cap.position.y + 17), keys.punch, 14, Color.WHITE, 4, cap.size.x)
-		_centered(heading, Vector2(0, 72), "TO JOIN!", 11, MenuArt.GOLD.lerp(Color.WHITE, pulse * 0.4), 4)
-		if player_index < 2:
-			_centered(font, Vector2(0, 85), "or (X) on a gamepad", 7, Color(1, 1, 1, 0.55), 2)
-
-	## Over the portrait: its frame, and the READY! stamp.
-	func _draw_overlay() -> void:
-		if not (joined and available):
-			return
-		SuburbArt.frame(_overlay, PORTRAIT.grow(1), Color.WHITE)
-		SuburbArt.frame(_overlay, PORTRAIT.grow(2), MenuArt.INK)
-		if not is_ready:
-			return
-		var heading := SuburbArt.heading_font()
-		var k := _stamp
-		var s := 1.0 + 1.4 * k * k
-		_overlay.draw_set_transform(Vector2(size.x / 2.0 + 2, 46), -0.16, Vector2(s, s))
-		var r := Rect2(-46, -14, 92, 26)
-		var a := 1.0 - k
-		_overlay.draw_rect(r.grow(2), Color(MenuArt.INK, 0.85 * a))
-		_overlay.draw_rect(r, Color(MenuArt.GOLD, a), false, 2.0)
-		_overlay.draw_rect(r.grow(-3), Color(MenuArt.GOLD, a), false, 1.0)
-		_overlay.draw_string_outline(heading, Vector2(r.position.x, 8), "READY!", HORIZONTAL_ALIGNMENT_CENTER,
-				r.size.x, 20, 6, Color(Color("c0392b"), a))
-		_overlay.draw_string(heading, Vector2(r.position.x, 8), "READY!", HORIZONTAL_ALIGNMENT_CENTER,
-				r.size.x, 20, Color(MenuArt.GOLD_LIGHT, a))
-		_overlay.draw_set_transform(Vector2.ZERO)
-
-	## A row of key caps ([text, true]) and words ([text, false]), centred on the slot.
-	func _key_row(font: Font, baseline: float, parts: Array) -> void:
-		var widths: Array[float] = []
-		var total := 0.0
-		for part: Array in parts:
-			var w := font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x + (6.0 if part[1] else 0.0)
-			widths.append(w)
-			total += w + 4.0
-		var x := (size.x - total + 4.0) / 2.0
-		for i in parts.size():
-			var part: Array = parts[i]
-			if part[1]:
-				var cap := Rect2(x, baseline - 8, widths[i], 11)
-				draw_rect(Rect2(cap.position + Vector2(0, 1), cap.size), MenuArt.INK)
-				draw_rect(cap, Color(0.85, 0.87, 0.95))
-				draw_string(font, Vector2(x + 3, baseline), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 7, MenuArt.INK)
-			else:
-				var col := MenuArt.GOLD if part[0].ends_with("!") else Color.WHITE
-				_text(font, Vector2(x, baseline), part[0], 7, col, 2)
-			x += widths[i] + 4.0
-
-	func _dashed(r: Rect2, color: Color, offset: float) -> void:
-		var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
-		for e in 4:
-			var a: Vector2 = corners[e]
-			var b: Vector2 = corners[e + 1]
-			var length := a.distance_to(b)
-			var dir := (b - a) / length
-			var d := offset - 8.0
-			while d < length:
-				var from := maxf(d, 0.0)
-				var to := minf(d + 4.0, length)
-				if to > from:
-					draw_line(a + dir * from, a + dir * to, color, 2.0)
-				d += 8.0
-
-	func _text(font: Font, at: Vector2, text: String, font_size: int, color: Color, outline := 2) -> void:
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline, MenuArt.INK)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-
-	func _centered(font: Font, at: Vector2, text: String, font_size: int, color: Color, outline := 2,
-			width := -1.0) -> void:
-		var w := size.x if width < 0.0 else width
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, outline, MenuArt.INK)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
-
-
-# --- Stage panel ------------------------------------------------------------
-
-## The stage picker: a picture of the stage, its name and blurb, and the keys to change it.
+## The stage picker: a leaning bar with the stage's picture, name and blurb, an arrow at each end and the keys that
+## change it. The pictures come from scripts/debug/stage_thumb.gd.
 class StagePanel extends Control:
+	const LEAN := 10.0
 	var stage := 0
 	var _pictures := {}   # stage id -> Texture2D
 	var _bump := 0.0
@@ -771,53 +614,56 @@ class StagePanel extends Control:
 		_bump = maxf(_bump - delta * 4.0, 0.0)
 		queue_redraw()
 
+	func _slab(x0: float, x1: float, grow := 0.0) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(x0 + LEAN - grow, -grow), Vector2(x1 + LEAN + grow, -grow), Vector2(x1 + grow, size.y + grow),
+				Vector2(x0 - grow, size.y + grow)])
+
 	func _draw() -> void:
 		var font := SuburbArt.heading_font()
-		MenuArt.panel(self, Rect2(Vector2.ZERO, size), MenuArt.GOLD, Color(0.08, 0.1, 0.16, 0.9), 1.0)
-		var ids: Array = Game.LEVELS.map(func(e: Dictionary) -> String: return e.id)
-		ids.append("random")
+		var ids: Array = Game.stage_ids()
 		var id: String = ids[clampi(stage, 0, ids.size() - 1)]
-		var thumb := Rect2(8, 20, 128, 72)
-		var k := _bump
-		draw_set_transform(thumb.get_center(), sin(k * 14.0) * 0.05 * k, Vector2.ONE * (1.0 + 0.08 * k))
-		var local := Rect2(-thumb.size / 2.0, thumb.size)
-		_paint_thumb(id, local)
-		SuburbArt.frame(self, local.grow(1), Color.WHITE)
-		SuburbArt.frame(self, local.grow(2), MenuArt.INK)
-		draw_set_transform(Vector2.ZERO)
-		_text(font, Vector2(8, 12), "STAGE", 9, MenuArt.GOLD)
-		var name_text := Game.level_name(id).to_upper()
+		var w := size.x - LEAN
+		draw_colored_polygon(_slab(0, w, 2.5), MenuArt.INK)
+		draw_colored_polygon(_slab(0, w, 1.0), MenuArt.GOLD)
+		var blue := Color(0.12, 0.2, 0.5)
+		draw_polygon(_slab(0, w), PackedColorArray([blue.lightened(0.08), blue.darkened(0.2), blue.darkened(0.6), blue.darkened(0.5)]))
+		# The picture in a leaning window.
+		var pic := _slab(26, 26 + 96)
+		var uvs := PackedVector2Array([Vector2(0.09, 0.32), Vector2(0.99, 0.32), Vector2(0.9, 0.94), Vector2(0.0, 0.94)])
+		var picture := _picture(id)
+		if picture:
+			draw_polygon(pic, PackedColorArray([Color.WHITE.lerp(Color(1.6, 1.6, 1.6), _bump)]), uvs, picture)
+		else:
+			draw_colored_polygon(pic, Color("3a4a9a"))
+			_text(font, Vector2(26, 29), "?", 96 + LEAN, 30, MenuArt.GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_line(pic[0], pic[3], MenuArt.GOLD, 1.5)
+		draw_line(pic[1], pic[2], MenuArt.GOLD, 1.5)
 		var blurb := "A surprise every match!"
 		for e: Dictionary in Game.LEVELS:
 			if e.id == id:
 				blurb = e.blurb
-		var tx := thumb.end.x + 8
-		var arrows := 2.0 * sin(_t * 6.0)
-		_text(font, Vector2(tx, 30), "< " + name_text + " >", 11, Color.WHITE)
-		draw_string(ThemeDB.fallback_font, Vector2(tx, 44), blurb, HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 6, 8,
-				Color("a8d8ff"))
-		_text(ThemeDB.fallback_font, Vector2(tx + arrows * 0.0, 58), "[R] [,] [Y] [LB] [RB] / click: stage", 8, MenuArt.GOLD)
-		var help := ["Punch [F] [.] [X]: join, then lock in", "Left / Right: choose   Kick: back out",
-				"[Enter] [Space] [Start]: fight now!", "[Esc] [Tab] [Select]: menu"]
-		for i in help.size():
-			draw_string(ThemeDB.fallback_font, Vector2(tx, 77 + i * 9), help[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 7,
-					Color(1, 1, 1, 0.75))
+		var tx := 142.0 + 8.0 * _bump
+		_text(font, Vector2(tx, 10), "STAGE  %d / %d" % [stage + 1, ids.size()], -1, 7, Color("a8d8ff"), 3)
+		_text(font, Vector2(tx, 24), Game.level_name(id).to_upper(), -1, 15, MenuArt.GOLD, 5)
+		_text(font, Vector2(tx, 34), blurb, -1, 8, Color.WHITE, 3)
+		_text(font, Vector2(0, 16), "Press R, LB / RB", size.x - 40.0, 8, Color(1, 1, 1, 0.85), 3, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(font, Vector2(0, 28), "or click to change", size.x - 40.0, 8, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_RIGHT)
+		var nudge := sin(_t * 5.0) * 1.5
+		var mid := size.y / 2.0
+		_arrow(Vector2(10 - nudge, mid), -1.0)
+		_arrow(Vector2(size.x - 12 + nudge, mid), 1.0)
 
-	func _text(font: Font, at: Vector2, text: String, font_size: int, color: Color) -> void:
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, MenuArt.INK)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	func _arrow(tip: Vector2, dir: float) -> void:
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(dir * 2, 0), tip + Vector2(-dir * 11, -10), tip + Vector2(-dir * 11, 10)]), MenuArt.INK)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * 9, -7), tip + Vector2(-dir * 9, 7)]), MenuArt.GOLD)
 
-	## The stage's picture (rendered by scripts/debug/stage_thumb.gd), or a question mark for a random one.
-	func _paint_thumb(id: String, r: Rect2) -> void:
+	func _text(font: Font, at: Vector2, text: String, width: float, fs: int, col: Color, outline: int,
+			align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+		draw_string_outline(font, at, text, align, width, fs, outline, MenuArt.INK)
+		draw_string(font, at, text, align, width, fs, col)
+
+	func _picture(id: String) -> Texture2D:
 		if not _pictures.has(id):
 			var path := "res://assets/ui/stages/%s.png" % id
 			_pictures[id] = load(path) if ResourceLoader.exists(path) else null
-		if _pictures[id]:
-			draw_texture_rect(_pictures[id], r, false)
-			return
-		draw_rect(r, Color("2a2f5a"))
-		MenuArt.sunburst(self, r.get_center(), 60, 12, _t * 0.8, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08))
-		var font := SuburbArt.heading_font()
-		draw_string_outline(font, r.position + Vector2(0, 46), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 40, 8,
-				MenuArt.LOGO_BLUE)
-		draw_string(font, r.position + Vector2(0, 46), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 40, MenuArt.GOLD)
+		return _pictures[id]

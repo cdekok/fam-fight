@@ -15,6 +15,7 @@ fighters brawl across a pixel-art suburb and grab weapons that drop from the sky
 On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special.
 
 **Computer players:** on the character select, lock in and press Down to add a CPU fighter (Up removes one).
+Tab (or clicking a stick) shows the table of keys there.
 
 ## Running from source
 
@@ -53,6 +54,13 @@ git-ignored.
 Settings → Effects is *Auto* by default: it starts on High and steps down to Medium (no glow, cheaper fighter
 outlines) and Low (no screen effects) when the game can't hold 60 fps. Measure with `scripts/debug/bench.gd`. After
 changing a stage's art, refresh its picture on the character select with `scripts/debug/stage_thumb.gd`.
+
+### Fighter animation
+
+The fighters are physics ragdolls (`scripts/fighter/fighter.gd`), drawn as 3D puppets (`puppet_3d.gd`). The acting on
+top (run cycle, planted feet, follow-through, hit reactions) lives in `puppet_motion.gd`. It is only for show: reach,
+timing and knockback come from the physics, so changing it never changes the balance. Each fighter's stance and bounce
+is a line in its `STYLE` table.
 
 The heading font is Lilita One, under the SIL Open Font License (`assets/fonts/LilitaOne-OFL.txt`).
 

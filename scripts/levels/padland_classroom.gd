@@ -257,7 +257,9 @@ func _build_backdrop() -> void:
 			ci.draw_rect(Rect2(x, top, w, 200), wall)
 			SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 2, top), Vector2(x + w / 2.0, top - w * 0.45),
 					Vector2(x + w + 2, top)]), Color("3a4258") if rng.randf() < 0.6 else Color("a8503a"))
+			SuburbArt.shade_wall(ci, Rect2(x, top, w, 90), -1.0)
 			SuburbArt.window(ci, Rect2(roundf(x + 10), roundf(top + 10), 10, 12))
+			SuburbArt.window(ci, Rect2(roundf(x + w - 20), roundf(top + 10), 10, 12))
 			x += w + rng.randf_range(6, 30)
 		# The church tower with its spire.
 		SuburbArt.box(ci, Rect2(-150, -10, 34, 140), Color("8a5a48"))
@@ -274,13 +276,12 @@ func _build_backdrop() -> void:
 	BakedArt.connect_painter(tree_canvas, func(ci) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 6
+		SuburbArt.meadow(ci, Rect2(-1100, 122, 2200, 400), Color("62a048"), 7)   # seen past either end of the building
 		for i in 18:
 			var tx := -1000.0 + i * 115.0 + rng.randf_range(-30, 30)
 			var s := rng.randf_range(40, 60)
 			# A trunk that forks into the crown, so the trees don't float over the roof.
-			SuburbArt.box(ci, Rect2(tx - 4, -50, 8, 190), Color("5a4a3a"))
-			SuburbArt.beam(ci, Vector2(tx, -30), Vector2(tx - s * 0.4, -60), 3.0, Color("5a4a3a"))
-			SuburbArt.beam(ci, Vector2(tx, -40), Vector2(tx + s * 0.35, -70), 3.0, Color("5a4a3a"))
+			SuburbArt.trunk(ci, Vector2(tx, 140), 200, 9, Color("5a4a3a"))
 			SuburbArt.canopy(ci, Vector2(tx, -58 - s * 0.2), s, Color("4f8a3c"), rng))
 	trees.add_child(tree_canvas)
 
@@ -302,7 +303,7 @@ func _draw_building(ci) -> void:
 		y += 4.0
 	SuburbArt.frame(ci, fascia, SuburbArt.OUTLINE)
 	# The hallway: warm beige walls, coat hooks with jackets and bags hanging.
-	var hall := Rect2(r.position.x, r.position.y, HALL_WALL_X - r.position.x, r.size.y)
+	var hall := Rect2(r.position.x, r.position.y, HALL_WALL_X + 6 - r.position.x, r.size.y)   # up to the classroom: no gap in the doorway
 	ci.draw_rect(hall, HALL)
 	ci.draw_rect(Rect2(hall.position.x, 70, hall.size.x, 40), HALL.darkened(0.08))   # the scuffed lower half
 	ci.draw_rect(Rect2(hall.position.x, 69, hall.size.x, 2), Color("b89a6a"))
@@ -324,17 +325,39 @@ func _draw_building(ci) -> void:
 	# The classroom.
 	var room := Rect2(HALL_WALL_X + 6, r.position.y, r.end.x - HALL_WALL_X - 6, r.size.y)
 	ci.draw_rect(room, WALL)
-	ci.draw_rect(Rect2(room.position.x, 96, room.size.x, 14), Color("8aa0b4"))   # the skirting tiles
+	for lamp: Rect2 in LAMPS:   # the light of the lamps on the wall
+		SuburbArt.soft(ci, lamp.get_center() + Vector2(0, 10), Vector2(96, 60), Color(1.0, 0.98, 0.88, 0.3))
+	# A painted lower wall in soft sage with a wooden rail, and the skirting tiles.
+	SuburbArt.gradient(ci, Rect2(room.position.x, 48, room.size.x, 48), [[0.0, Color("b4cbb0")], [1.0, Color("94b096")]])
+	ci.draw_rect(Rect2(room.position.x, 46, room.size.x, 3), Color("c89a62"))
+	ci.draw_rect(Rect2(room.position.x, 46, room.size.x, 1), Color("e6c08a"))
+	ci.draw_rect(Rect2(room.position.x, 49, room.size.x, 2), Color(0.1, 0.05, 0.15, 0.16))
+	ci.draw_rect(Rect2(room.position.x, 96, room.size.x, 14), Color("8aa0b4"))
+	for tx in range(int(room.position.x), int(room.end.x), 12):
+		ci.draw_rect(Rect2(tx, 97, 1, 13), Color("748a9e"))
+	ci.draw_rect(Rect2(room.position.x, 96, room.size.x, 1), Color("b4c6d4"))
 	# Big windows onto the schoolyard trees (the sky shows through).
 	for wx in [-226.0, -60.0, 300.0]:
 		var win := Rect2(wx, -66, 90 if wx < 0.0 else 70, 60)
 		# The view: sky, then the schoolyard trees.
-		SuburbArt.bands(ci, win, SKY_TOP.lightened(0.15), SKY_LOW, 4)
-		ci.draw_rect(Rect2(win.position.x, win.position.y + win.size.y * 0.55, win.size.x, win.size.y * 0.45), Color("4f8a3c"))
-		var bump := win.position.x + 4.0
-		while bump < win.end.x - 6.0:
-			ci.draw_rect(Rect2(bump, win.position.y + win.size.y * 0.42 + fmod(bump * 7.0, 6.0), 10, 8), Color("5f9e3e"))
-			bump += 12.0
+		SuburbArt.gradient(ci, win, [[0.0, SKY_TOP.lightened(0.15)], [0.55, SKY_LOW], [1.0, SKY_LOW]])
+		SuburbArt.soft(ci, win.position + Vector2(win.size.x * 0.3, 16), Vector2(20, 5), Color(1, 1, 1, 0.9))
+		SuburbArt.soft(ci, win.position + Vector2(win.size.x * 0.62, 11), Vector2(16, 4), Color(1, 1, 1, 0.8))
+		var bump := win.position.x + 5.0
+		var bi := 0
+		while bump < win.end.x - 4.0:   # the far tree line, the field, then two nearer trees
+			ci.draw_circle(Vector2(bump, win.position.y + 37), 3.0 + bi % 3, Color("6a9c5c"))
+			bump += 5.0
+			bi += 1
+		SuburbArt.gradient(ci, Rect2(win.position.x, win.position.y + 38, win.size.x, 22), [[0.0, Color("8cc060")], [1.0, Color("4f8a3c")]])
+		for k in 2:
+			var tree_at := Vector2(win.position.x + win.size.x * (0.24 + 0.52 * k), win.position.y + 46)
+			SuburbArt.trunk(ci, tree_at, 10, 2, Color("5a4a3a"))
+			SuburbArt.canopy(ci, tree_at + Vector2(0, -15), 9.0, Color("5a9440"), int(wx) + k)
+		for k in 2:   # the sky mirrored in the panes
+			var gx := win.position.x + 8 + k * win.size.x * 0.5
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(gx + 12, win.position.y), Vector2(gx + 20, win.position.y),
+					Vector2(gx + 6, win.end.y), Vector2(gx - 2, win.end.y)]), Color(1, 1, 1, 0.16))
 		SuburbArt.frame(ci, win.grow(2), Color("f4f6f8"))
 		SuburbArt.frame(ci, win.grow(3), SuburbArt.OUTLINE)
 		ci.draw_rect(Rect2(win.position.x, win.get_center().y, win.size.x, 2), Color("f4f6f8"))
@@ -364,11 +387,15 @@ func _draw_building(ci) -> void:
 	SuburbArt.sign_text(ci, Rect2(DIGIBORD.position.x, DIGIBORD.position.y + 6, DIGIBORD.size.x, 22),
 			PackedStringArray(["7 + 5 = ?"]), Color.WHITE, 14)
 	for k in 3:
-		SuburbArt.box(ci, Rect2(DIGIBORD.position.x + 18 + k * 30, DIGIBORD.position.y + 32, 24, 16), [Color("e04040"), Color("3fbf5f"), Color("e8c23a")][k])
-	SuburbArt.sign_text(ci, Rect2(DIGIBORD.position.x + 18, DIGIBORD.position.y + 32, 84, 16), PackedStringArray(["11    12    13"]), Color.WHITE, 8)
+		var button := Rect2(DIGIBORD.position.x + 18 + k * 30, DIGIBORD.position.y + 32, 24, 16)
+		SuburbArt.box(ci, button, [Color("e04040"), Color("3fbf5f"), Color("e8a23a")][k])
+		ci.draw_rect(Rect2(button.position + Vector2(1, 1), Vector2(22, 2)), Color(1, 1, 1, 0.3))
+		SuburbArt.sign_text(ci, button, PackedStringArray([str(11 + k)]), Color.WHITE, 9)
+	ci.draw_colored_polygon(PackedVector2Array([DIGIBORD.position + Vector2(70, 3), DIGIBORD.position + Vector2(96, 3),
+			DIGIBORD.position + Vector2(52, 53), DIGIBORD.position + Vector2(26, 53)]), Color(1, 1, 1, 0.07))   # a reflection
 	ci.draw_rect(Rect2(DIGIBORD.position.x - 20, DIGIBORD.end.y + 4, DIGIBORD.size.x + 40, 3), Color("b8bcc0"))   # the marker tray
 	# Kids' drawings taped up between the windows: houses, suns and a cat.
-	var spots := [Vector2(-128, 6), Vector2(-104, 10), Vector2(-80, 6), Vector2(236, 4), Vector2(256, 8), Vector2(276, 4)]
+	var spots := [Vector2(-128, -38), Vector2(-106, -34), Vector2(-84, -38), Vector2(252, -60), Vector2(274, -55), Vector2(262, -30)]
 	for k in spots.size():
 		var dp: Vector2 = spots[k]
 		var paper := Rect2(dp, Vector2(16, 20))
@@ -378,19 +405,21 @@ func _draw_building(ci) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([paper.position + Vector2(2, 11), paper.position + Vector2(7, 7),
 				paper.position + Vector2(12, 11)]), Color("c0392b"))
 		ci.draw_rect(Rect2(paper.position.x + 6, paper.position.y - 1, 4, 2), Color(1, 1, 1, 0.6))   # tape
-	# A clock over the door.
-	ci.draw_circle(Vector2(HALL_WALL_X + 40, -62), 9, SuburbArt.OUTLINE)
-	ci.draw_circle(Vector2(HALL_WALL_X + 40, -62), 8, Color.WHITE)
+	# A clock between the windows.
+	var clock := Vector2(-98, -57)
+	ci.draw_circle(clock, 9, SuburbArt.OUTLINE)
+	ci.draw_circle(clock, 8, Color.WHITE)
 	var minutes := fmod(Time.get_ticks_msec() / 1000.0, 60.0) / 60.0
-	ci.draw_line(Vector2(HALL_WALL_X + 40, -62), Vector2(HALL_WALL_X + 40, -62) + Vector2.from_angle(-PI / 2 + TAU * minutes) * 6, INK, 1.0)
-	ci.draw_line(Vector2(HALL_WALL_X + 40, -62), Vector2(HALL_WALL_X + 44, -62), INK, 1.5)
+	ci.draw_line(clock, clock + Vector2.from_angle(-PI / 2 + TAU * minutes) * 6, INK, 1.0)
+	ci.draw_line(clock, clock + Vector2(4, 0), INK, 1.5)
 	# Sunlight falling in through the windows onto the floor, and soft shadow under the ceiling and in the corners.
 	for wx in [-226.0, -60.0, 300.0]:
 		var ww := 90.0 if wx < 0.0 else 70.0
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(wx, -6), Vector2(wx + ww, -6), Vector2(wx + ww - 70, 110),
 				Vector2(wx - 70, 110)]), Color(1.0, 0.96, 0.78, 0.2))
 		ci.draw_rect(Rect2(wx - 70, 104, ww, 6), Color(1.0, 0.96, 0.78, 0.18))
-	SuburbArt.gradient(ci, Rect2(r.position.x, r.position.y, r.size.x, 24), [[0.0, Color(0.2, 0.15, 0.1, 0.22)], [1.0, Color(0.2, 0.15, 0.1, 0.0)]])
+	SuburbArt.shade_wall(ci, hall, 1.0, 1.0)
+	SuburbArt.shade_wall(ci, room, -1.0, 0.8)
 	SuburbArt.gradient(ci, Rect2(r.position.x, r.end.y - 16, r.size.x, 16), [[0.0, Color(0.2, 0.15, 0.1, 0.0)], [1.0, Color(0.2, 0.15, 0.1, 0.18)]])
 	# The wall between hall and classroom, cut away, with the open doorway.
 	var wall := Rect2(HALL_WALL_X - 4, r.position.y, 10, 40 - r.position.y)
@@ -608,6 +637,6 @@ func _paint_glow(ci) -> void:
 		if not _lamp_lit(i):
 			continue
 		var c := (_hinge(i) + _free_end(i)) / 2.0
-		ci.draw_circle(c + Vector2(0, 24), 54, Color(0.85, 0.92, 1.0, 0.012))
-		ci.draw_circle(c + Vector2(0, 8), 26, Color(0.9, 0.95, 1.0, 0.02))
-	ci.draw_rect(DIGIBORD.grow(10), Color(0.3, 0.5, 1.0, 0.05))
+		SuburbArt.soft(ci, c + Vector2(0, 22), Vector2(80, 60), Color(0.9, 0.95, 1.0, 0.07))
+		SuburbArt.soft(ci, c, Vector2(56, 12), Color(1.0, 1.0, 0.94, 0.2))
+	SuburbArt.soft(ci, DIGIBORD.get_center(), DIGIBORD.size * 0.85, Color(0.3, 0.5, 1.0, 0.12))

@@ -256,23 +256,37 @@ func _draw_village(ci) -> void:
 	rng.seed = 8
 	var base := 120.0
 	var bricks := [Color("8a5a48"), Color("9a6a52"), Color("7a6a62"), Color("a8a49a")]
+	# The far quay: a cobbled street in front of the houses, and its brick wall down to the water.
+	ci.draw_rect(Rect2(-1200, base + 14, 2400, 500), Color("4a2e2a"))
+	SuburbArt.gradient(ci, Rect2(-1200, base - 1, 2400, 13), [[0.0, Color("8a7f7c")], [1.0, Color("a89c94")]])
+	ci.draw_rect(Rect2(-1200, base + 12, 2400, 3), Color("c8beb2"))
+	for k in 260:
+		ci.draw_rect(Rect2(-1200 + (k * 53) % 2400, base + 2 + (k * 7) % 9, 5, 1), Color("75696a"))
+	for k in 500:
+		var brick := Vector2(-1200 + (k * 9.6), base + 17 + (k % 3) * 5)
+		ci.draw_rect(Rect2(brick, Vector2(8, 3)), Color("6e443a").darkened(0.06 * (k % 4)))
 	var x := -1000.0
 	while x < 1000.0:
 		var w := rng.randf_range(44, 70)
 		var h := rng.randf_range(60, 90)
 		var top := base - h
 		var col: Color = bricks[rng.randi() % bricks.size()]
-		ci.draw_rect(Rect2(x, top, w, h + 100), col)
+		ci.draw_rect(Rect2(x, top, w, h), col)
+		for by in range(int(top) + 4, int(base), 4):
+			ci.draw_rect(Rect2(x, by, w, 1), col.darkened(0.1))
+		SuburbArt.shade_wall(ci, Rect2(x, top, w, h), -1.0)
 		var roof := Color("3a4258") if rng.randf() < 0.5 else Color("a8503a")
 		SuburbArt.poly(ci, PackedVector2Array([Vector2(x - 2, top), Vector2(x + w / 2.0, top - w * 0.55),
 				Vector2(x + w + 2, top)]), roof)
 		for k in 2:
 			for row in 2:
 				SuburbArt.window(ci, Rect2(roundf(x + 8 + k * (w - 26)), roundf(top + 10 + row * 24), 10, 14))
+		ci.draw_rect(Rect2(roundf(x + w / 2.0 - 5), base - 17, 10, 17), [Color("2f4a3e"), Color("6a2a28"), Color("2a3a5a")][int(w) % 3])   # the front door
 		x += w + rng.randf_range(4, 24)
 	# The church tower and spire, far right.
 	var tx := 620.0
-	ci.draw_rect(Rect2(tx, base - 150, 34, 160), Color("8a5a48"))
+	ci.draw_rect(Rect2(tx, base - 150, 34, 150), Color("8a5a48"))
+	SuburbArt.shade_wall(ci, Rect2(tx, base - 150, 34, 150), -1.0)
 	SuburbArt.poly(ci, PackedVector2Array([Vector2(tx - 2, base - 150), Vector2(tx + 17, base - 240), Vector2(tx + 36, base - 150)]),
 			Color("4a5a6a"))
 	ci.draw_circle(Vector2(tx + 17, base - 128), 7, Color("e8e0c8"))
@@ -281,18 +295,13 @@ func _draw_village(ci) -> void:
 	for i in 9:
 		var bx := rng.randf_range(-900, 900)
 		var bh := rng.randf_range(70, 110)
-		var trunk := Color("5a4a44")
-		ci.draw_line(Vector2(bx, base), Vector2(bx, base - bh), trunk, 3.0)
-		for k in 7:
-			var y := base - bh * rng.randf_range(0.45, 1.0)
-			var dx := rng.randf_range(-26, 26)
-			ci.draw_line(Vector2(bx, y), Vector2(bx + dx, y - rng.randf_range(10, 26)), trunk, 1.0)
+		SuburbArt.bare_tree(ci, Vector2(bx, base + 4), bh, rng, Color("5a4a44"))
 
 
 ## The canal past the quay on the left, and the gap past the kitchen wall on the right.
 func _draw_canal(ci) -> void:
 	var water := Rect2(-1200, 150, 700, 400)
-	ci.draw_rect(water, Color("3a6a80"))
+	SuburbArt.gradient(ci, water, [[0.0, Color("5a94aa")], [0.12, Color("3a6a80")], [1.0, Color("1c3a50")]])
 	for k in 10:
 		var y := water.position.y + 4 + k * 9
 		var off := fmod(k * 37.0, 60.0)
@@ -352,6 +361,15 @@ func _draw_roof(ci) -> void:
 		y -= 7.0
 		row += 1
 	ci.draw_rect(Rect2(l + 38, top - 3, r - l - 72, 4), TILE.darkened(0.35))   # ridge
+	var worn := RandomNumberGenerator.new()
+	worn.seed = 7
+	for i in 170:   # sun-bleached, sooty and mossy tiles
+		var line := worn.randi_range(0, 13)
+		var k := (4.0 + line * 7.0) / 104.0
+		var tx := lerpf(lerpf(l, l + 38, k) + 3, lerpf(r, r - 34, k) - 12, worn.randf())
+		ci.draw_rect(Rect2(roundf(tx), -101 - line * 7, 8, 4),
+				[Color(1.0, 0.8, 0.5, 0.2), Color(0.25, 0.05, 0.1, 0.22), Color(0.4, 0.5, 0.2, 0.22)][i % 3])
+	SuburbArt.shade_roof(ci, PackedVector2Array([roof[3], roof[2], roof[1], roof[0]]), 1.2)
 	# A chimney and a dormer over the facade.
 	SuburbArt.box(ci, Rect2(150, top - 24, 18, 30), Color("8a4a3a"))
 	SuburbArt.box(ci, Rect2(147, top - 28, 24, 5), Color("6a3a2e"))
@@ -359,6 +377,7 @@ func _draw_roof(ci) -> void:
 	SuburbArt.poly(ci, PackedVector2Array([Vector2(d.position.x - 6, d.position.y), Vector2(d.get_center().x, d.position.y - 22),
 			Vector2(d.end.x + 6, d.position.y)]), TILE.darkened(0.1))
 	SuburbArt.box(ci, d, PLASTER)
+	SuburbArt.shade_wall(ci, d, -1.0)
 	SuburbArt.window(ci, Rect2(d.position.x + 12, d.position.y + 10, 32, 30), Color("f4f1e6"))
 	_awning(ci, Rect2(d.position.x + 8, d.position.y + 6, 40, 6))
 
@@ -369,6 +388,16 @@ func _draw_facade(ci) -> void:
 	ci.draw_rect(Rect2(f.position.x + 1, f.position.y + 1, 4, f.size.y - 2), PLASTER.darkened(0.08))
 	ci.draw_rect(Rect2(f.position.x, f.position.y, f.size.x, 6), Color("2f3440"))   # the dark eave board
 	ci.draw_rect(Rect2(f.position.x, FLOOR.position.y - 10, f.size.x, 10), Color("5a5f66"))   # plinth
+	var plaster := RandomNumberGenerator.new()
+	plaster.seed = 3
+	for i in 26:   # old plaster: faint stains and pale patches
+		SuburbArt.soft(ci, Vector2(plaster.randf_range(f.position.x + 40, f.end.x - 40), plaster.randf_range(f.position.y + 20, FLOOR.position.y - 26)),
+				Vector2(plaster.randf_range(14, 38), plaster.randf_range(5, 12)), Color(0.72, 0.62, 0.5, 0.18) if i % 2 else Color(1, 1, 1, 0.4))
+	for y in range(int(f.position.y) + 8, int(FLOOR.position.y) - 12, 12):   # corner stones up the left edge
+		SuburbArt.box(ci, Rect2(f.position.x, y, 12 if (y / 12) % 2 == 0 else 8, 11), Color("d8cfbf"), Color("a89c8a"))
+	ci.draw_rect(Rect2(f.position.x, 4, f.size.x, 4), Color("e0d8c8"))   # the string course between the floors
+	ci.draw_rect(Rect2(f.position.x, 8, f.size.x, 2), Color(0.1, 0.04, 0.2, 0.2))
+	SuburbArt.shade_wall(ci, Rect2(f.position.x, f.position.y + 6, f.size.x, FLOOR.position.y - f.position.y - 6), -1.0, 0.85)
 	# Upper windows with their own little awnings.
 	for wx in [-420.0, -306.0]:
 		var w := Rect2(wx, -62, 28, 34)
@@ -413,7 +442,6 @@ func _draw_facade(ci) -> void:
 func _draw_interior(ci) -> void:
 	var r := INSIDE
 	ci.draw_rect(r, WALL_RED)
-	SuburbArt.bands(ci, Rect2(r.position.x, r.position.y + 14, r.size.x, 40), WALL_RED.darkened(0.3), WALL_RED, 4)
 	ci.draw_rect(Rect2(r.position.x, FLOOR.position.y - 8, r.size.x, 8), WALL_RED.darkened(0.35))   # skirting
 	# The wood ceiling with dark beams.
 	ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 14), Color("c8a27a"))
@@ -422,6 +450,21 @@ func _draw_interior(ci) -> void:
 		ci.draw_rect(Rect2(x, r.position.y, 8, 14), Color("4a3024"))
 		x += 44.0
 	ci.draw_rect(Rect2(r.position.x, r.position.y + 13, r.size.x, 2), Color("3a2418"))
+	# Dark wood panelling along the bottom, the wall above it lit in warm pools by the lamps.
+	for lamp: Vector2 in LAMP_ANCHORS:
+		SuburbArt.soft(ci, Vector2(lamp.x + (24.0 if lamp.x < 0.0 else 0.0), 0), Vector2(110, 90), Color(1.0, 0.56, 0.26, 0.42))
+	SuburbArt.soft(ci, Vector2(BAR.get_center().x, 30), Vector2(150, 60), Color(1.0, 0.5, 0.26, 0.3))
+	var panel := Rect2(r.position.x, 70, r.size.x, FLOOR.position.y - 70)
+	SuburbArt.gradient(ci, panel, [[0.0, Color("6e3022")], [1.0, Color("3e1a16")]])
+	ci.draw_rect(Rect2(panel.position.x, panel.position.y - 2, panel.size.x, 2), Color("c0744a"))
+	ci.draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 2), Color(0.1, 0.02, 0.06, 0.5))
+	x = panel.position.x + 6
+	while x < panel.end.x - 24:
+		SuburbArt.frame(ci, Rect2(x, panel.position.y + 6, 24, panel.size.y - 12), Color("8a4430"))
+		ci.draw_rect(Rect2(x, panel.end.y - 7, 24, 1), Color("2a100e"))
+		x += 30.0
+	SuburbArt.gradient(ci, Rect2(r.position.x, r.position.y + 15, r.size.x, 34), [[0.0, Color(0.12, 0.0, 0.08, 0.55)],
+			[1.0, Color(0.12, 0.0, 0.08, 0.0)]])   # the ceiling's shadow
 	# A wooden slat screen behind the first table.
 	var screen := Rect2(r.position.x + 4, r.position.y + 15, 58, FLOOR.position.y - r.position.y - 15)
 	ci.draw_rect(screen, Color("6a3a22"))
@@ -430,6 +473,7 @@ func _draw_interior(ci) -> void:
 		ci.draw_rect(Rect2(x, screen.position.y, 4, screen.size.y), Color("c48a52"))
 		ci.draw_rect(Rect2(x, screen.position.y, 1, screen.size.y), Color("d8a06a"))
 		x += 6.0
+	SuburbArt.shade_wall(ci, screen, 1.0)
 	# The Mizo logo painted big on the wall over the sushi bar, in black calligraphy ink.
 	_draw_logo(ci, Vector2(BAR.get_center().x + 6, -50), 190.0, INK, WALL_RED.lightened(0.5))
 	# Framed prints and a tall potted bamboo by the kitchen.
@@ -458,6 +502,8 @@ func _draw_interior(ci) -> void:
 	while x < kitchen.end.x:
 		ci.draw_rect(Rect2(x, kitchen.position.y, 1, kitchen.size.y), Color("b8bcc0"))
 		x += 8.0
+	SuburbArt.shade_wall(ci, kitchen, -1.0, 0.9)
+	SuburbArt.soft(ci, Vector2(WOK_X, 0), Vector2(74, 70), Color(1.0, 0.94, 0.78, 0.6))
 	SuburbArt.frame(ci, kitchen, SuburbArt.OUTLINE)
 	SuburbArt.poly(ci, PackedVector2Array([Vector2(HOOD.position.x + 8, HOOD.position.y), Vector2(HOOD.end.x - 8, HOOD.position.y),
 			Vector2(HOOD.end.x, HOOD.end.y), Vector2(HOOD.position.x, HOOD.end.y)]), Color("9aa3ad"))
@@ -466,6 +512,7 @@ func _draw_interior(ci) -> void:
 	# A big steel fridge at the back.
 	var fridge := Rect2(446, 22, 42, 88)
 	SuburbArt.box(ci, fridge, Color("c4cad0"))
+	SuburbArt.shade_wall(ci, fridge.grow(-1), -1.0, 0.9)
 	ci.draw_rect(Rect2(fridge.position.x + 1, fridge.position.y + 30, fridge.size.x - 2, 1), SuburbArt.OUTLINE)
 	ci.draw_rect(Rect2(fridge.position.x + 4, fridge.position.y + 8, 2, 16), Color("6a727c"))
 	ci.draw_rect(Rect2(fridge.position.x + 4, fridge.position.y + 36, 2, 24), Color("6a727c"))
@@ -866,9 +913,9 @@ func _paint_glow(ci) -> void:
 	for i in LAMP_ANCHORS.size():
 		var c := _lamp_pos(i)
 		var flicker := 0.9 + 0.1 * sin(_t * 5.0 + i * 2.0)
-		ci.draw_circle(c, 46, Color(1.0, 0.65, 0.3, 0.05 * flicker))
-		ci.draw_circle(c, 26, Color(1.0, 0.7, 0.35, 0.08 * flicker))
-		ci.draw_circle(c, 14, Color(1.0, 0.8, 0.5, 0.12 * flicker))
+		SuburbArt.soft(ci, c, Vector2.ONE * 74.0, Color(1.0, 0.62, 0.28, 0.3 * flicker))
+		SuburbArt.soft(ci, c, Vector2.ONE * 24.0, Color(1.0, 0.8, 0.5, 0.4 * flicker))
+		SuburbArt.soft(ci, Vector2(c.x, FLOOR.position.y), Vector2(70, 9), Color(1.0, 0.6, 0.28, 0.3 * flicker))
 	ci.draw_rect(Rect2(AWNING.position.x + 7, AWNING.end.y + 9, AWNING.size.x - 14, 42), Color(1.0, 0.6, 0.3, 0.08))
 	var heat := 0.0
 	if _wok == Wok.HEAT:
@@ -876,5 +923,4 @@ func _paint_glow(ci) -> void:
 	elif _wok == Wok.BURST:
 		heat = 2.0 * clampf(_wok_timer / BURST_TIME, 0.0, 1.0)
 	if heat > 0.0:
-		ci.draw_circle(Vector2(WOK_X, STOVE.position.y - 20), 40.0 + 30.0 * heat, Color(1.0, 0.5, 0.15, 0.08 * heat))
-		ci.draw_circle(Vector2(WOK_X, STOVE.position.y - 10), 18.0 + 10.0 * heat, Color(1.0, 0.6, 0.2, 0.12 * heat))
+		SuburbArt.soft(ci, Vector2(WOK_X, STOVE.position.y - 20), Vector2.ONE * (60.0 + 50.0 * heat), Color(1.0, 0.52, 0.18, 0.3 * heat))

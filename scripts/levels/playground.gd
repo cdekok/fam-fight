@@ -102,8 +102,16 @@ func build() -> void:
 	rim_strength = 0.4
 	ambient = Color(1.0, 1.0, 0.98)
 	_build_backdrop()
+	var sun := SunLight.new()
+	sun.origin = Vector2(-580, -430)
+	sun.direction = Vector2(0.55, 1.0)
+	sun.color = Color(1.0, 0.97, 0.83)
+	sun.strength = 0.07
+	sun.shafts = 5
+	add_child(sun)
 	add_art(_draw_hedges, -9)
-	_live_art.append(add_art(_draw_park, -8))
+	add_art(_draw_park, -8)
+	_live_art.append(add_art(_draw_fronds, -8))
 	add_art(_draw_tower, -6)
 	add_art(_draw_swing_frame, -6)
 	add_art(_draw_end_post, -6)
@@ -333,9 +341,12 @@ func _draw_sky(ci) -> void:
 	ci.draw_circle(Vector2(-330, -230), 14, Color(1.0, 1.0, 0.94))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
-	for i in 9:
-		var at := Vector2(rng.randf_range(-1100, 1100), rng.randf_range(-300, -80))
-		SuburbArt.cloud(ci, at, rng.randf_range(0.9, 1.7), Color("b8d4ee"), Color.WHITE)
+	for i in 9:   # fat ones up high, spread evenly so there are always some in view
+		var at := Vector2(-1100.0 + i * 270.0 + rng.randf_range(-50, 50), -240.0 + (i % 3) * 46.0 + rng.randf_range(-12, 12))
+		SuburbArt.cloud(ci, at, rng.randf_range(2.2, 3.4), Color("a9c8ea"), Color.WHITE)
+	for i in 12:   # smaller toward the horizon
+		var at := Vector2(-1100.0 + i * 190.0 + rng.randf_range(-40, 40), -100.0 + (i * 5 % 4) * 34.0 + rng.randf_range(-8, 8))
+		SuburbArt.cloud(ci, at, rng.randf_range(0.8, 1.4), Color("c0daf2"), Color.WHITE)
 	for i in 7:   # high wisps, like in the photo
 		var at := Vector2(rng.randf_range(-1100, 1100), rng.randf_range(-360, -200))
 		for k in 5:
@@ -367,7 +378,8 @@ func _draw_far_town(ci) -> void:
 	# A water tower further on.
 	ci.draw_rect(Rect2(-560, 30, 10, 44), Color("9a9aa4"))
 	ci.draw_rect(Rect2(-570, 18, 30, 14), Color("aaaab4"))
-	ci.draw_rect(Rect2(-1600, 78, 3200, 600), Color("6a9a5a"))
+	ci.draw_rect(Rect2(-1600, 68, 3200, 12), Color("5a8a5a"))   # (no sky between the lowest crowns)
+	SuburbArt.meadow(ci, Rect2(-1600, 78, 3200, 600), Color("7cae68"), 11, false)
 
 
 ## Closer: the rows of Dutch terraced houses from the photos, brick and cream, dark tiled roofs with dormers and
@@ -389,10 +401,14 @@ func _draw_terraces(ci) -> void:
 		SuburbArt.poly(ci, roof, ROOF)
 		for k in int(roof_h / 4.0):   # tile rows
 			var y := base - wall_h - 3.0 - k * 4.0
-			ci.draw_rect(Rect2(x0 + 2, y, n * w - 4, 1), ROOF.darkened(0.2))
+			var up := (3.0 + k * 4.0) / roof_h   # following the slanted ends
+			ci.draw_rect(Rect2(x0 - 3 + 18 * up, y, n * w + 6 - 36 * up, 1), ROOF.darkened(0.2))
+		SuburbArt.shade_roof(ci, PackedVector2Array([roof[1], roof[2], roof[3], roof[0]]))
 		ci.draw_rect(Rect2(x0 - 4, base - wall_h, n * w + 8, wall_h), wall)
 		for k in int(wall_h / 3.0):   # brick courses
 			ci.draw_rect(Rect2(x0 - 4, base - wall_h + 2 + k * 3, n * w + 8, 1), wall.darkened(0.12))
+		SuburbArt.shade_wall(ci, Rect2(x0 - 4, base - wall_h, n * w + 8, wall_h), -1.0)
+		ci.draw_rect(Rect2(x0 - 5, base - wall_h - 1, n * w + 10, 2), SuburbArt.TRIM)   # the gutter
 		for i in n:
 			var hx := x0 + i * w
 			ci.draw_rect(Rect2(hx, base - wall_h, 1, wall_h), wall.darkened(0.3))   # party walls
@@ -408,11 +424,14 @@ func _draw_terraces(ci) -> void:
 				ci.draw_rect(Rect2(hx + 15, ry + 15, 14, 7), SuburbArt.GLASS)
 			else:
 				for k in 3:
+					if (i == 0 and k == 0) or (i == n - 1 and k == 2):
+						continue   # the roof slants away here
 					SuburbArt.box(ci, Rect2(hx + 6 + k * 12, ry + 10, 11, 14), Color("23304a"), Color("aab4c4"))
 					ci.draw_rect(Rect2(hx + 7 + k * 12, ry + 16, 9, 1), Color("3a4a6a"))
 		# The tall gable end at one side of each row (a steep roof like in the first photo).
 		var gx := x0 + n * w + 4
 		ci.draw_rect(Rect2(gx, base - wall_h - 6, 40, wall_h + 6), BRICK_LIGHT.darkened(0.08))
+		SuburbArt.shade_wall(ci, Rect2(gx, base - wall_h - 6, 40, wall_h + 6), -1.0)
 		SuburbArt.poly(ci, PackedVector2Array([Vector2(gx - 2, base - wall_h - 6), Vector2(gx + 20, base - wall_h - 50),
 				Vector2(gx + 42, base - wall_h - 6)]), ROOF)
 		SuburbArt.window(ci, Rect2(gx + 14, base - wall_h - 24, 12, 12), SuburbArt.TRIM)
@@ -420,7 +439,7 @@ func _draw_terraces(ci) -> void:
 	for i in 10:   # trees between the rows
 		var tx := -1000.0 + i * 220.0 + rng.randf_range(-40, 40)
 		SuburbArt.tree(ci, tx, 96, rng.randf_range(26, 36), Color("4f8a3e"), i)
-	ci.draw_rect(Rect2(-1200, 92, 2400, 400), Color("5a9248"))
+	SuburbArt.meadow(ci, Rect2(-1200, 92, 2400, 400), Color("65a04c"), 4)
 
 
 ## The street along the playground (the second photo): parked cars, the white curved lamp posts, the green
@@ -428,6 +447,7 @@ func _draw_terraces(ci) -> void:
 func _draw_street(ci) -> void:
 	ci.draw_rect(Rect2(-1000, 92, 2000, 12), Color("8a8a90"))   # the road
 	ci.draw_rect(Rect2(-1000, 91, 2000, 1), Color("b4b4ba"))
+	SuburbArt.gradient(ci, Rect2(-1000, 94, 2000, 10), [[0.0, Color(0.1, 0.05, 0.2, 0.0)], [1.0, Color(0.1, 0.05, 0.2, 0.45)]])
 	var paints := [Color("c83a34"), Color("d8d8dc"), Color("2a2a30"), Color("4a5a7a"), Color("9aa2ac"), Color("3a5a4a")]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
@@ -446,12 +466,21 @@ func _draw_street(ci) -> void:
 	for bx in [-410.0, 330.0]:   # wheelie bins by the kerb
 		SuburbArt.box(ci, Rect2(bx, 86, 12, 18), Color("3a7a3a"))
 		SuburbArt.box(ci, Rect2(bx + 14, 86, 12, 18), Color("3a7a3a"))
-	ci.draw_rect(Rect2(-1000, 100, 2000, 400), Color("5a9a42"))
-	var hx := -1000.0
-	while hx < 1000.0:   # the low hedge along the road
-		ci.draw_circle(Vector2(hx, 102), 7, Color("4a8a3a"))
-		ci.draw_circle(Vector2(hx - 1, 100), 4, Color("6aaa4a"))
-		hx += 9.0
+	SuburbArt.meadow(ci, Rect2(-1000, 102, 2000, 400), Color("5f9f42"), 6)
+	_hedge_row(ci, 108.0, Color("4f8f3c"))
+
+
+## A low leafy hedge running across the whole backdrop with its foot at `y`: dark behind, sunlit on top.
+func _hedge_row(ci, y: float, col: Color) -> void:
+	for pass_i in 3:
+		for i in 250:
+			var c := Vector2(-1000.0 + i * 8.0, y - 5.0 - (i * 7 % 5) * 0.6)
+			match pass_i:
+				0: ci.draw_circle(c, 6.6, col.darkened(0.5))
+				1: ci.draw_circle(c + Vector2(0, 0.6), 5.6, col.darkened(0.12))
+				2: ci.draw_circle(c + Vector2(-1.2, -2.0), 2.8, col.lightened(0.16))
+	SuburbArt.gradient(ci, Rect2(-1000, y - 5, 2000, 16), [[0.0, Color(0.05, 0.05, 0.12, 0.0)], [0.4, Color(0.05, 0.05, 0.12, 0.35)],
+			[1.0, Color(0.05, 0.05, 0.12, 0.0)]])   # its shaded foot and its shadow on the grass
 
 
 # --- The playground around the toys ------------------------------------------------
@@ -463,39 +492,59 @@ func _draw_hedges(ci) -> void:
 	for seg: Vector3 in [Vector3(-560, -120, 74), Vector3(-80, 330, 80), Vector3(380, 580, 72)]:
 		var top := seg.z
 		ci.draw_rect(Rect2(seg.x, top, seg.y - seg.x, GROUND_Y - top + 4), HEDGE)
-		ci.draw_rect(Rect2(seg.x, top, seg.y - seg.x, 2), HEDGE.lightened(0.2))
-		ci.draw_rect(Rect2(seg.x, top + 2, seg.y - seg.x, 3), HEDGE.lightened(0.08))
-		for i in int((seg.y - seg.x) / 3.0):
-			var p := Vector2(rng.randf_range(seg.x, seg.y), rng.randf_range(top + 5, GROUND_Y)).floor()
-			ci.draw_rect(Rect2(p, Vector2(2, 1)), HEDGE.darkened(0.18) if i % 2 else HEDGE.lightened(0.12))
+		SuburbArt.gradient(ci, Rect2(seg.x, top, seg.y - seg.x, GROUND_Y - top + 4),
+				[[0.0, HEDGE.lightened(0.12)], [0.35, HEDGE], [1.0, HEDGE.darkened(0.45)]])
+		var edge := PackedVector2Array()   # leafy all round: up one end, along the top, down the other
+		var y := GROUND_Y - 2.0
+		while y > top + 3.0:
+			edge.append(Vector2(seg.x + 1.0, y))
+			edge.append(Vector2(seg.y - 1.0, y))
+			y -= 4.0
+		var x := seg.x + 2.5
+		while x <= seg.y - 2.0:
+			edge.append(Vector2(x, top + 1.0 + (int(x) * 5 % 3) * 0.5))
+			x += 4.0
+		for c in edge:
+			ci.draw_circle(c, 3.8, HEDGE.darkened(0.6))
+		for c in edge:
+			var low := clampf((c.y - top) / (GROUND_Y - top), 0.0, 1.0)
+			ci.draw_circle(c + Vector2(0, 0.8), 3.1, HEDGE.lightened(0.08).lerp(HEDGE.darkened(0.42), low))
+		for c in edge:
+			if c.y < top + 3.0:
+				ci.draw_circle(c + Vector2(-0.6, -0.6), 1.8, HEDGE.lightened(0.28))
+		for i in int((seg.y - seg.x) * 1.2):   # leaves, lit near the top and dark lower down
+			var p := Vector2(rng.randf_range(seg.x, seg.y - 2), rng.randf_range(top + 5, GROUND_Y)).floor()
+			var low := (p.y - top) / (GROUND_Y - top)
+			ci.draw_rect(Rect2(p, Vector2(2, 1)), HEDGE.darkened(0.25 + 0.3 * low) if i % 2 else HEDGE.lightened(0.24 * (1.0 - low)))
 
 
-## The tall poplar and the willow, the white lamp post (with the party balloons), and the bench's backrest.
+## What stands on the grass casts a soft shadow. Then the tall poplar and the willow (its fronds sway: _draw_fronds), the white lamp post (with the party balloons), and the bench's backrest.
 func _draw_park(ci) -> void:
-	# The poplar behind the disc: a tall narrow crown.
+	for span: Vector2 in [Vector2(-480, -370), Vector2(-350, -170), Vector2(-104, 24), Vector2(86, 154), Vector2(390, 480)]:
+		SuburbArt.ground_shadow(ci, span.x, span.y, GROUND_Y, 0.4)
+	# The poplar behind the disc: boughs stacked up into a flame shape, from the bottom to the tip.
 	var px := 120.0
-	SuburbArt.box(ci, Rect2(px - 4, -10, 8, GROUND_Y + 10), SuburbArt.BARK)
+	SuburbArt.trunk(ci, Vector2(px, GROUND_Y), 130, 9)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	for i in 16:
-		var y := -170.0 + i * 11.0
-		var w := 26.0 * sin(PI * (i + 1) / 17.0) + 6.0
-		var c := Vector2(px + rng.randf_range(-4, 4), y)
-		ci.draw_circle(c, w * 0.6 + 1, Color("2a5a2a"))
-	for i in 16:
-		var y := -170.0 + i * 11.0
-		var w := 26.0 * sin(PI * (i + 1) / 17.0) + 6.0
-		var c := Vector2(px + rng.randf_range(-4, 4), y)
-		ci.draw_circle(c, w * 0.6, Color("3a7a34"))
-		ci.draw_circle(c + Vector2(-w * 0.2, -3), w * 0.3, Color("5a9a44"))
+	var crown: Array[Vector3] = []   # (x, y, radius)
+	for i in 15:
+		var k := i / 14.0
+		crown.append(Vector3(px + rng.randf_range(-2.5, 2.5), 12.0 - k * 186.0, 25.0 * sin(PI * (0.3 + 0.66 * k)) + 3.0))
+	for c in crown:
+		_leaves(ci, Vector2(c.x, c.y), c.z + 1.2, Color("17361c"))
+	for c in crown:
+		_leaves(ci, Vector2(c.x, c.y), c.z, Color("2a5f2c"))
+	for i in 900:   # upswept leaves, sunlit on the left and toward the top
+		var c := crown[rng.randi_range(0, 14)]
+		var off := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * c.z
+		var sun := clampf(0.46 - off.x / 80.0 - (c.y + 80.0) / 420.0 + rng.randf_range(-0.28, 0.28), 0.0, 1.0)
+		var at := Vector2(c.x, c.y) + off
+		var tip := at + Vector2(signf(off.x) * 0.8, -rng.randf_range(4.5, 7.5))
+		ci.draw_line(at, tip, Color("1f4a24").lerp(Color("6cb04a"), sun), rng.randf_range(1.6, 2.6))
 	# The weeping willow on the left behind the swings.
-	var wx := -560.0
-	SuburbArt.box(ci, Rect2(wx - 6, -40, 12, GROUND_Y + 40), SuburbArt.BARK)
-	SuburbArt.canopy(ci, Vector2(wx + 10, -60), 60, Color("6a9a3a"), 8)
-	for k in 26:   # the hanging fronds, swaying
-		var fx := wx - 50.0 + k * 4.5
-		var sway := sin(_t * 1.2 + k * 0.4) * 2.0
-		ci.draw_line(Vector2(fx, -40), Vector2(fx + sway, 10 + (k * 7 % 20)), Color("7aaa44"), 2.0)
+	SuburbArt.trunk(ci, Vector2(-560, GROUND_Y), 160, 13)
+	SuburbArt.canopy(ci, Vector2(-550, -66), 60, Color("6a9a3a"), 8)
 	# The lamp post by the path (the balloons are tied to it: _draw_balloons).
 	var lx := LAMP_X
 	ci.draw_line(Vector2(lx, GROUND_Y), Vector2(lx, -40), Color("9aa2ac"), 3.0)
@@ -503,6 +552,27 @@ func _draw_park(ci) -> void:
 	SuburbArt.box(ci, Rect2(lx - 7, -50, 14, 10), Color("e8eaec"))
 	ci.draw_rect(Rect2(lx - 5, -42, 10, 3), Color("fff8d0"))
 	SuburbArt.poly(ci, PackedVector2Array([Vector2(lx - 9, -50), Vector2(lx, -56), Vector2(lx + 9, -50)]), Color("6a7078"))
+
+
+## A round clump with a ragged, leafy edge.
+func _leaves(ci, at: Vector2, r: float, col: Color) -> void:
+	ci.draw_circle(at, r, col)
+	for k in 14:
+		var out := Vector2.from_angle(k * TAU / 14.0 + at.y) * r
+		ci.draw_line(at + out * 0.9, at + out + Vector2(0, -3.0), col, 2.6)
+
+
+## The willow's hanging fronds, swaying. Plain lines, so they are one batch.
+func _draw_fronds(ci) -> void:
+	for k in 32:
+		var x := -616.0 + k * 4.2
+		var top := -62.0 + 34.0 * (1.0 - pow((k - 15.5) / 16.0, 2.0))
+		var length := 62.0 + (k * 17 % 28)
+		var sway := sin(_t * 1.2 + k * 0.4) * 2.6
+		var col: Color = [Color("56822e"), Color("76a640"), Color("94c254")][k % 3]
+		var bend := Vector2(x + sway * 0.3, top + length * 0.5)
+		ci.draw_line(Vector2(x, top), bend, col.darkened(0.12), 2.2)
+		ci.draw_line(bend, Vector2(x + sway, top + length), col, 1.6)
 
 
 ## Party balloons tied to the lamp post (blue, white and green, like in the photo), bobbing in the breeze.

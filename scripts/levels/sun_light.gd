@@ -46,6 +46,5 @@ func _draw() -> void:
 		var c0 := Color(color, alpha)
 		var c1 := Color(color, 0.0)
 		draw_polygon(points, PackedColorArray([c0, c0, c1, c1]))
-	# The glow of the sun itself, a few soft rings.
-	for k in 5:
-		draw_circle(origin, 220.0 - k * 38.0, Color(color, strength * 0.35))
+	# The glow of the sun itself.
+	SuburbArt.soft(self, origin, Vector2.ONE * 300.0, Color(color, strength * 2.2))
