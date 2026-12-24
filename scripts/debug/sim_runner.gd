@@ -24,6 +24,9 @@ extends SceneTree
 ## De Speeltuin: `-- zip_kick --level speeltuin` (or zip_super / swing / wheel / wall), see _playground_scenario.
 ## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
+## Computer players: `-- bots [rounds=20] [skills=easy,hard] [fighters=kai,kai]`: they fight that many rounds, and the log
+## shows who won and how long the rounds took. Run it with `--fixed-fps 60` to go as fast as the machine can.
+## Sudden death: `-- sudden`: nobody presses anything, so only sudden death (after 3 s here) can end the round.
 
 var _arena: Node
 var _t := 0.0
@@ -49,6 +52,10 @@ func _initialize() -> void:
 			for i in order.size():
 				picks[i] = load("res://data/fighters/%s.tres" % order[i])
 			root.get_node("Game").picks = picks
+	if "bots" in OS.get_cmdline_user_args():
+		_setup_bots()
+	if "sudden" in OS.get_cmdline_user_args():
+		root.get_node("Settings").sudden_death = 3
 	if "cat" in OS.get_cmdline_user_args():
 		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
 				1: load("res://data/fighters/chris.tres")}
@@ -67,7 +74,7 @@ func _initialize() -> void:
 
 func _physics_process(delta: float) -> bool:
 	_t += delta * Engine.time_scale
-	if Time.get_ticks_msec() > 60000:
+	if Time.get_ticks_msec() > (540000 if "bots" in OS.get_cmdline_user_args() else 60000):
 		printerr("sim: timed out")
 		quit(1)
 		return true
@@ -83,6 +90,10 @@ func _physics_process(delta: float) -> bool:
 			_ult_scenario(arg.trim_prefix("ult_"))
 			# Long enough for the whole special to play out, recovery included.
 			return _t > float({"ult_snowball": 16.0, "ult_jan": 10.0, "ult_janna": 12.0}.get(arg, 6.0))
+	if "bots" in args:
+		return _bots_scenario()
+	if "sudden" in args:
+		return _sudden_scenario()
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
@@ -134,6 +145,64 @@ func _physics_process(delta: float) -> bool:
 			line += "  | %s at (%.0f,%.0f) v=%.0f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.linear_velocity.length()]
 		print(line)
 	return _t > 10.0
+
+
+func _option(key: String, standard: String) -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(key + "="):
+			return arg.trim_prefix(key + "=")
+	return standard
+
+
+var _bot_skills: PackedStringArray
+var _bot_round := 0
+var _bot_start := 0.0
+var _bot_wins := {}
+var _bot_lengths: Array[float] = []
+
+
+func _setup_bots() -> void:
+	_bot_skills = _option("skills", "normal,normal").split(",")
+	var who := _option("fighters", "kai,kai").split(",")
+	var picks := {}
+	var seats: Array[int] = []
+	for i in who.size():
+		picks[i] = load("res://data/fighters/%s.tres" % who[i])
+		seats.append(i)
+	root.get_node("Game").picks = picks
+	root.get_node("Game").bots = seats
+
+
+func _bots_scenario() -> bool:
+	if _arena._round != _bot_round:   # a new round: hand out the skills
+		_bot_round = _arena._round
+		_bot_start = _t
+		_arena.wins = [0, 0, 0, 0]   # so the match never ends
+		for f in _arena.fighters:
+			for child in f.get_children():
+				if child.get_script() == load("res://scripts/fighter/bot.gd"):
+					child.skill = root.get_node("Settings").CPU_SKILL[_bot_skills[f.player_index % _bot_skills.size()]]
+	elif _arena.round_over and _bot_lengths.size() < _bot_round:
+		_bot_lengths.append(_t - _bot_start)
+		var winner := "draw"
+		for f in _arena.fighters:
+			if f.alive:
+				winner = "P%d %s" % [f.player_index + 1, _bot_skills[f.player_index % _bot_skills.size()]]
+		_bot_wins[winner] = _bot_wins.get(winner, 0) + 1
+	if _bot_lengths.size() < int(_option("rounds", "20")):
+		return false
+	_bot_lengths.sort()
+	print("bots: %s | seconds: median %.0f, longest %.0f" % [_bot_wins, _bot_lengths[_bot_lengths.size() / 2], _bot_lengths[-1]])
+	return true
+
+
+func _sudden_scenario() -> bool:
+	if _t >= _next_print or _arena.round_over:
+		_next_print = _t + 2.0
+		print("t=%.1f sudden=%s weapons=%d hp=%s knockback=%.2f over=%s" % [_t, _arena._sudden,
+				_arena.get_tree().get_nodes_in_group("weapons").size(),
+				_arena.fighters.map(func(f) -> int: return roundi(f.hp)), _arena.fighters[0].knockback_scale, _arena.round_over])
+	return _arena.round_over or _t > 90.0
 
 
 func _hold(action: String, on: bool) -> void:

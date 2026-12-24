@@ -20,12 +20,24 @@ const WEAPON_TYPES := [
 	preload("res://scripts/weapons/nerf_gun.gd"),
 	preload("res://scripts/weapons/guitar.gd"),
 ]
-const MAX_WEAPONS := 3
 const WEAPON_INTERVAL := Vector2(4.0, 7.0)
 const FIRST_WEAPON_DELAY := 1.5
+# (The match rules stretch the interval and set the limit: Settings.WEAPON_DROPS.)
 # Now and then a piece of sushi drops too: eat it for HP, or throw it. At most one at a time.
 const SUSHI := preload("res://scripts/weapons/sushi.gd")
 const SUSHI_INTERVAL := Vector2(25.0, 40.0)
+
+# Sudden death: a round that lasts longer than Settings.sudden_death gets a rain of weapons, and everyone flies
+# further with every second. If that doesn't settle it either, everybody gets hungry and loses HP.
+const SUDDEN_WEAPON_INTERVAL := Vector2(0.5, 1.1)
+const SUDDEN_MAX_WEAPONS := 8
+const SUDDEN_KNOCKBACK := Vector2(1.4, 2.2)   # at the start -> at most
+const SUDDEN_GROW_TIME := 30.0                # seconds to get there
+const HUNGER_DELAY := 20.0
+const HUNGER := 3.0                           # HP per second
+const COUNTDOWN := 10                         # the clock shows for the last seconds before it
+const SUDDEN_LINES := ["Dinner's ready! Last one standing eats", "The food is getting cold!", "Grandma has had enough of this",
+		"Bedtime! Finish it"]
 
 var fighters: Array[Fighter] = []
 var wins := [0, 0, 0, 0]
@@ -67,6 +79,10 @@ var _last_ult_ms := -100000
 var _in_intro := false
 var _finisher: Fighter = null     # the camera closes in on whoever just got knocked out for the round
 var _last_real_us := 0
+var _round_time := 0.0
+var _sudden := false
+var _clock: Label
+var _stage_pick := ""             # Game.level_id when this match started
 
 const WIN_LINES := ["Dinner is on the loser", "Mum saw everything", "Not in the good living room!", "Somebody call Grandma",
 		"That's one for the family app", "Winner picks the film", "Loser does the dishes", "Back seat for you, then",
@@ -76,6 +92,7 @@ const ROUND_LINES := ["No biting. (Snowball excepted)", "Mind the furniture", "S
 
 
 func _ready() -> void:
+	_stage_pick = Game.level_id
 	level = (Game.level_script() as GDScript).new()
 	level.arena = self
 	add_child(level)
@@ -134,6 +151,13 @@ func _build_hud() -> void:
 		card.visible = false
 		layer.add_child(card)
 		_cards.append(card)
+	_clock = Label.new()
+	MenuCard.style_label(_clock, 18, Color("ff6b5a"))
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clock.position = Vector2(0, 38)
+	_clock.size = Vector2(VIEW_SIZE.x, 22)
+	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_clock)
 	_combos = ComboCounter.new()
 	layer.add_child(_combos)
 	_announcer = Announcer.new()
@@ -191,6 +215,9 @@ func _start_round() -> void:
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	level.reset_round()
 	round_over = false
+	_round_time = 0.0
+	_sudden = false
+	_clock.text = ""
 	_finisher = null
 	_combos.reset()
 	_round += 1
@@ -215,7 +242,10 @@ func _start_round() -> void:
 		f.meter = meters[i]
 		if i in Game.bots:
 			f.input_slot = InputManager.MAX_PLAYERS + i
-			f.add_child(Bot.new())
+			var bot := Bot.new()
+			bot.skill = Settings.CPU_SKILL[Settings.cpu_level]
+			f.add_child(bot)
+		f.allow_ultimate = Settings.ultimates
 		add_child(f)
 		f.hit_landed.connect(_on_hit_landed)
 		f.died.connect(_on_fighter_died)
@@ -242,8 +272,10 @@ func _announce_round() -> void:
 
 ## A line under the round number: match point if somebody is one win away, or else a house rule.
 func _round_line() -> String:
+	if Settings.wins_to_win == 1:
+		return "WINNER TAKES ALL!"
 	for i in wins.size():
-		if wins[i] == PlayerCard.WINS_TO_WIN - 1:
+		if wins[i] == Settings.wins_to_win - 1:
 			return "MATCH POINT!"
 	return ROUND_LINES.pick_random()
 
@@ -253,11 +285,44 @@ func _physics_process(delta: float) -> void:
 		if f.alive and not level.kill_rect.has_point(f.torso.global_position):
 			_ko_blast(f)
 			f.kill()
+	_update_sudden_death(delta)
 	_update_weapons(delta)
 	if not round_over and not fighters.is_empty():
 		var alive := fighters.filter(func(f: Fighter) -> bool: return f.alive)
 		if alive.size() <= 1:
 			_end_round(alive[0] if alive.size() == 1 else null)
+
+
+# --- Sudden death -----------------------------------------------------------
+
+func _update_sudden_death(delta: float) -> void:
+	if round_over or fighters.is_empty() or Settings.sudden_death <= 0:
+		_clock.text = ""
+		return
+	_round_time += delta
+	var over := _round_time - Settings.sudden_death
+	if over < 0.0:
+		var left := ceili(-over)
+		var text := str(left) if left <= COUNTDOWN else ""
+		if text != _clock.text:
+			_clock.text = text
+			if text != "":
+				Audio.play("tick", -4.0, 1.0 if left > 3 else 1.3, 0.0)
+		return
+	if not _sudden:
+		_sudden = true
+		_clock.text = ""
+		_weapon_timer = 0.0
+		_show_banner("SUDDEN DEATH!", Color("c0392b"), 1.2, SUDDEN_LINES.pick_random())
+		Audio.play("bell")
+		Audio.play("thunder", -6.0)
+		flash(Color(1.0, 0.4, 0.3), 0.3)
+		_shake = maxf(_shake, 4.0)
+	var k := clampf(over / SUDDEN_GROW_TIME, 0.0, 1.0)
+	for f in fighters:
+		f.knockback_scale = lerpf(SUDDEN_KNOCKBACK.x, SUDDEN_KNOCKBACK.y, k)
+		if over > HUNGER_DELAY:
+			f.starve(HUNGER * delta)
 
 
 # --- Weapons ----------------------------------------------------------------
@@ -267,13 +332,18 @@ func _update_weapons(delta: float) -> void:
 	for w: Weapon in weapons:
 		if w.holder == null and not level.kill_rect.has_point(w.global_position):
 			w.queue_free()
-	if not spawn_weapons or round_over:
+	var drops: Dictionary = Settings.WEAPON_DROPS[Settings.weapon_drops]
+	if not spawn_weapons or round_over or drops.most == 0:
 		return
+	var every: Vector2 = SUDDEN_WEAPON_INTERVAL if _sudden else WEAPON_INTERVAL * drops.every
+	var most: int = SUDDEN_MAX_WEAPONS if _sudden else drops.most
 	_weapon_timer -= delta
 	if _weapon_timer <= 0.0:
-		_weapon_timer = randf_range(WEAPON_INTERVAL.x, WEAPON_INTERVAL.y)
-		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < MAX_WEAPONS:
+		_weapon_timer = randf_range(every.x, every.y)
+		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < most:
 			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+	if _sudden:
+		return   # no more healing
 	_sushi_timer -= delta
 	if _sushi_timer <= 0.0:
 		_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
@@ -319,14 +389,15 @@ func _end_round(winner: Fighter) -> void:
 	await get_tree().create_timer(0.35, true, false, true).timeout
 	Engine.time_scale = 1.0
 	Audio.muffle_music(false, 0.6)
-	if winner and wins[winner.player_index] >= PlayerCard.WINS_TO_WIN:
+	if winner and wins[winner.player_index] >= Settings.wins_to_win:
 		await _match_won(winner)
 		return
 	await get_tree().create_timer(2.0).timeout
 	_start_round()
 
 
-## First to WINS_TO_WIN rounds: a big finale with the winner's portrait, then back to the select screen.
+## First to Settings.wins_to_win rounds: a big finale with the winner's portrait, then the MatchMenu (rematch, next
+## stage or other fighters).
 func _match_won(winner: Fighter) -> void:
 	await get_tree().create_timer(0.6).timeout
 	var col: Color = PLAYER_COLORS[winner.player_index]
@@ -339,7 +410,7 @@ func _match_won(winner: Fighter) -> void:
 		MenuArt.sunburst(finale, Vector2(VIEW_SIZE.x / 2.0, 150), 420.0, 24, t[0] * 0.3, Color(0, 0, 0, 0),
 				Color(col.lightened(0.4), 0.18))
 		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), winner.stats.display_name.to_upper(), 40, t[0], 2.5)
-		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 250), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 228), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
 				-1.0, MenuArt.GOLD, col.darkened(0.3))
 		_draw_match_achievements(finale, t[0]))
 	finale.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -359,9 +430,30 @@ func _match_won(winner: Fighter) -> void:
 	finale.create_tween().tween_method(func(v: float) -> void:
 		t[0] = v
 		finale.queue_redraw(), 0.0, 6.0, 6.0)
-	# Leave more time to read when achievements were earned.
-	await get_tree().create_timer(5.0 + 0.7 * mini(Achievements.match_awards.size(), _achievement_columns() * 3)).timeout
-	Game.go_to_select()
+	# Leave more time to read when achievements were earned. Punch or Enter goes on sooner.
+	var wait := 3.5 + 0.7 * mini(Achievements.match_awards.size(), _achievement_columns() * 3)
+	var waited := 0.0
+	while waited < wait and not (waited > 1.5 and _go_on_pressed()):
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return   # quit from the pause menu
+		if not get_tree().paused:
+			waited += get_process_delta_time()
+	var menu := MatchMenu.new()
+	menu.stage = Game.id_of_script(level.get_script())
+	menu.stage_repicked = Game.level_id != _stage_pick
+	_hud_layer.add_child(menu)
+
+
+func _go_on_pressed() -> bool:
+	if get_tree().paused:
+		return false
+	if Input.is_action_just_pressed("ui_accept"):
+		return true
+	for p in InputManager.MAX_PLAYERS:
+		if Input.is_action_just_pressed(InputManager.action_for(p, "attack")):
+			return true
+	return false
 
 
 ## With more than two players there's more to list: the finale's achievement cards go in two columns.

@@ -168,7 +168,7 @@ Balance notes:
 - The tiger was toned down from the first idea (20 s, 300 HP) to 12 s and 150 HP, so it doesn't eat a whole round.
 - A blocking target takes 50% of the knockback (built: `Fighter.Guard.HALF`). The freeze, the lock-on and Philas's lightning can't be blocked (but blocking the slipper itself stops the bolt, built).
 - An ultimate that lands the last KO of a round triggers the normal slow-mo, plus a bigger confetti burst.
-- Settings get an **Ultimates: on / off** toggle for "pure" matches.
+- The match rules have an **Ultimates: on / off** toggle for "pure" matches ✅ built.
 
 #### Implementation ✅ built (U0–U5)
 
@@ -421,7 +421,10 @@ fam-fight/
 | **WeaponSpawner** | Weighted random crates dropped from spawn points, with a max of N weapons on the map |
 | **Camera** | Camera2D that tracks the bounding box of living fighters, with screen shake on big hits. Zoom is clamped between 1.8 and the zoom that shows the level's whole `view_rect` (keep it 16:9) |
 | **Juice** | Hit-stop (40–80 ms freeze), screen shake, impact sprites, dust particles, slow-mo final KO, and character voice barks |
-| **AI bots** (later) | A simple state machine (seek weapon → approach → attack → avoid edges), so you can play with fewer than 4 humans |
+| **AI bots** ✅ built | `Bot`: a simple state machine (seek weapon → approach → attack → avoid edges), so you can play with fewer than 4 humans. Easy / normal / hard is `Bot.skill` (`Settings.CPU_SKILL`); `sim_runner.gd -- bots skills=normal,hard` measures it |
+| **Match rules** ✅ built | `RulesMenu` (Taunt on the character select), saved by `Settings`: rounds to win, weapon drops, ultimates, sudden death, CPU level |
+| **Sudden death** ✅ built | After 60 s (a rule): weapons rain down, knockback grows, and 20 s later everyone loses 3 HP/s, so a round always ends (`test_arena.gd`, `SUDDEN_*` and `HUNGER*`) |
+| **After a match** ✅ built | `MatchMenu` after the finale: next stage, rematch or change fighters. The character select remembers everyone's picks |
 | **Online** (stretch) | Physics ragdolls are hard to sync, so start local-only and consider Steam Remote Play Together instead of netcode |
 
 ---

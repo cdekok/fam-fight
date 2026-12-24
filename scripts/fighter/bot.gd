@@ -10,11 +10,14 @@ const PUNCH_REACH := 25.0              # at body scale 1, centre to centre
 const EDGE_LOOK := 34.0
 const DROP_OK := 260.0                 # a fall this deep still ends on something
 const STUCK_TIME := 0.35
+const NORMAL_SKILL := 0.6
+const SLOWEST := 2.4                   # REACT is stretched this much at skill 0 ...
+const QUICKEST := 0.55                 # ... and shrunk to this at skill 1
 
 ## Whether it may use its ultimate (the title screen's brawlers don't).
 var use_ultimate := true
-## 0..1: how often it takes an opening, blocks and goes for weapons.
-var skill := 0.6
+## 0..1: how quickly it reacts and how often it takes an opening, blocks and goes for weapons (Settings.CPU_SKILL).
+var skill := NORMAL_SKILL
 
 var fighter: Fighter
 var _think := 0.4
@@ -55,8 +58,20 @@ func _physics_process(delta: float) -> void:
 		_stuck = 0.0
 	_think -= delta
 	if _think <= 0.0:
-		_think = randf_range(REACT.x, REACT.y)
+		_think = randf_range(REACT.x, REACT.y) * _reaction()
 		_decide()
+
+
+func _reaction() -> float:
+	if skill < NORMAL_SKILL:
+		return remap(skill, 0.0, NORMAL_SKILL, SLOWEST, 1.0)
+	return remap(skill, NORMAL_SKILL, 1.0, 1.0, QUICKEST)
+
+
+## A quick thinker decides more often: habits that don't win fights (hopping about, backing off, sitting behind a guard)
+## are scaled by this, so they don't get more common with skill.
+func _habit() -> float:
+	return minf(_reaction(), 1.0) * lerpf(1.0, 0.4, _mastery())
 
 
 func _decide() -> void:
@@ -87,9 +102,10 @@ func _decide() -> void:
 		_press("special")
 		return
 	# Guard up when somebody is swinging at us from close by.
-	if dist < 46.0 and _target.is_attacking() and randf() < 0.45 * skill:
+	if dist < 46.0 and _target.is_attacking() and randf() < _guard_chance():
 		_face(side)
-		_press("block", randf_range(0.2, 0.45))
+		# The better the player, the shorter the guard: up for the hit, then straight back to swinging.
+		_press("block", randf_range(0.2, 0.45) * lerpf(1.0, 0.6, _mastery()))
 		_steer(0.0)
 		return
 	var goal := to
@@ -109,6 +125,20 @@ func _decide() -> void:
 	_travel(goal, me)
 
 
+## A punch lands before anybody can react, so a sharp player keeps swinging through those and saves the guard for what
+## can be read: kicks and weapons.
+func _guard_chance() -> float:
+	if skill <= NORMAL_SKILL:
+		return 0.45 * skill
+	var slow := _target.weapon != null or _target._move_name == "kick"
+	return lerpf(0.27, 0.7 if slow else 0.05, _mastery())
+
+
+## 0 up to a normal player, 1 for the best.
+func _mastery() -> float:
+	return clampf(remap(skill, NORMAL_SKILL, 1.0, 0.0, 1.0), 0.0, 1.0)
+
+
 ## In reach: swing, and now and then back off afterwards. True if it did something about it.
 func _fight(to: Vector2, side: float) -> bool:
 	var reach := PUNCH_REACH * maxf(fighter.stats.body_scale, 0.7) + 7.0
@@ -123,8 +153,8 @@ func _fight(to: Vector2, side: float) -> bool:
 			_press("up", 0.12)
 		elif to.y > 16.0 or _target.posture != Fighter.Posture.STAND:
 			_press("down", 0.12)
-		_press("kick" if randf() < 0.35 else "attack")
-		if randf() < 0.12:
+		_press("kick" if randf() < lerpf(0.35, 0.08, _mastery()) else "attack")
+		if randf() < 0.12 * _habit():
 			_retreat = randf_range(0.3, 0.8)
 	return true
 
@@ -172,7 +202,7 @@ func _travel(goal: Vector2, me: Vector2) -> void:
 	elif goal.y > 50.0 and fighter.grounded and absf(goal.x) < 90.0 and randf() < 0.3:
 		_press("down", 0.05)
 		_drop_tap = 0.12
-	elif randf() < 0.03:
+	elif randf() < 0.03 * _habit():
 		_press("jump", 0.2)
 
 

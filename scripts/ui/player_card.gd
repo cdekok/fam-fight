@@ -6,7 +6,6 @@ extends Control
 const SIZE := Vector2(152, 30)
 const OUTLINE := Color("1e1820")
 const GOLD := Color("f2c94c")
-const WINS_TO_WIN := 5
 const BAR := Rect2(32, 13, 116, 8)
 ## The FAM meter strip, beside the round-win pips under the HP bar.
 const METER := Rect2(72, 24, 74, 4)
@@ -124,8 +123,9 @@ func _draw() -> void:
 	draw_string(font, bar.position + Vector2(0, 7), hp_text, HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 7,
 			Color("ff6b6b") if not fighter.alive else Color.WHITE)
 	# round-win pips
-	for i in WINS_TO_WIN:
-		var pip := Rect2(BAR.position.x + i * 7, 24, 5, 4)
+	var step := minf(7.0, 38.0 / Settings.wins_to_win)   # seven of them squeeze up to stay clear of the meter
+	for i in Settings.wins_to_win:
+		var pip := Rect2(BAR.position.x + i * step, 24, step - 2.0, 4)
 		draw_rect(pip.grow(1), OUTLINE)
 		draw_rect(pip, GOLD if i < wins else Color("3a3346"))
 		if i < wins:

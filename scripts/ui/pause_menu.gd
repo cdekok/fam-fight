@@ -59,6 +59,7 @@ func _ready() -> void:
 
 	for i in ROWS.size():
 		var item := _label(LABELS[ROWS[i]], 12, Color.WHITE)
+		_panel.add_child(item)   # before sizing it: outside the tree it is measured in the default font size
 		item.position = Vector2(0, ROW_TOP + i * ROW_STEP)
 		item.size = Vector2(PANEL_SIZE.x, ROW_STEP - 2.0)
 		item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -73,7 +74,6 @@ func _ready() -> void:
 			if not _settings and click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
 				_row = i
 				_choose())
-		_panel.add_child(item)
 		_items.append(item)
 	var hint := _label("Esc / Kick / Start: resume", 8, Color(1, 1, 1, 0.6))
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE

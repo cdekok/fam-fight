@@ -38,6 +38,24 @@ var shake := 1.0
 var rumble := true
 ## Fighters drawn as toon-shaded 3D puppets (Puppet3D) instead of 2D pixel-art cut-outs.
 var fighters_3d := true
+## The match rules, set in the RulesMenu on the character select. They count from the next match on.
+const WINS_CHOICES: Array[int] = [1, 3, 5, 7]
+## How the sky drops behave: `every` stretches the time between them, `most` is how many can lie around.
+const WEAPON_DROPS := {
+	"off": {"every": 0.0, "most": 0},
+	"few": {"every": 2.0, "most": 2},
+	"normal": {"every": 1.0, "most": 3},
+	"lots": {"every": 0.4, "most": 6},
+}
+## Seconds before a round goes into sudden death. 0 = never.
+const SUDDEN_DEATH_CHOICES: Array[int] = [0, 45, 60, 90, 120]
+## How good the computer players are (Bot.skill).
+const CPU_SKILL := {"easy": 0.1, "normal": 0.6, "hard": 1.0}
+var wins_to_win := 5
+var weapon_drops := "normal"
+var ultimates := true
+var sudden_death := 60
+var cpu_level := "normal"
 ## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
 var music_volume: float:
 	get: return Audio.music_volume
@@ -67,6 +85,8 @@ func _load() -> void:
 		flashes = cfg.get_value("graphics", "flashes", flashes)
 		shake = clampf(cfg.get_value("graphics", "shake", shake), 0.0, 1.0)
 		rumble = cfg.get_value("input", "rumble", rumble)
+		if DisplayServer.get_name() != "headless":   # the sims always fight by the standard rules
+			_load_rules(cfg)
 		if fight_song != Audio.SHUFFLE and fight_song not in Audio.fight_songs:
 			fight_song = Audio.SHUFFLE
 	if not FileAccess.file_exists(PATH) or "--resolution" in OS.get_cmdline_args():
@@ -81,6 +101,18 @@ func _load() -> void:
 	apply.call_deferred()
 
 
+## Anything that isn't one of the choices (an edited or older file) keeps the standard rule.
+func _load_rules(cfg: ConfigFile) -> void:
+	var pick := func(key: String, choices: Array, standard: Variant) -> Variant:
+		var value: Variant = cfg.get_value("match", key, standard)
+		return value if value in choices else standard
+	wins_to_win = pick.call("wins_to_win", WINS_CHOICES, wins_to_win)
+	weapon_drops = pick.call("weapon_drops", WEAPON_DROPS.keys(), weapon_drops)
+	ultimates = pick.call("ultimates", [true, false], ultimates)
+	sudden_death = pick.call("sudden_death", SUDDEN_DEATH_CHOICES, sudden_death)
+	cpu_level = pick.call("cpu_level", CPU_SKILL.keys(), cpu_level)
+
+
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("display", "mode", display_mode)
@@ -91,6 +123,11 @@ func save() -> void:
 	cfg.set_value("graphics", "flashes", flashes)
 	cfg.set_value("graphics", "shake", shake)
 	cfg.set_value("input", "rumble", rumble)
+	cfg.set_value("match", "wins_to_win", wins_to_win)
+	cfg.set_value("match", "weapon_drops", weapon_drops)
+	cfg.set_value("match", "ultimates", ultimates)
+	cfg.set_value("match", "sudden_death", sudden_death)
+	cfg.set_value("match", "cpu_level", cpu_level)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "fight_song", fight_song)

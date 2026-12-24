@@ -24,6 +24,8 @@ extends SceneTree
 ## modes "kliko", "car", "awning", "rope" (`--level thuis`): P1 rides the kliko down the street onto the bridge at
 ## P2; rides the red car's roof as it backs out (it runs P2 over); bounces off the awning onto the roof; swings out
 ## over the pond on the rope swing and jumps off. A close-up following P1.
+## mode "rules" (select): opens the match rules. mode "sudden": sudden death after 12 s (shoot at 5 s for the clock, 12.7 s for
+## the banner). mode "won": P2 is knocked out at match point, and the finale and its menu follow (shoot at 9 s).
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -66,6 +68,9 @@ func _initialize() -> void:
 		for i in order.size():
 			picks[i] = load("res://data/fighters/%s.tres" % order[i])
 		root.get_node("Game").picks = picks
+	root.get_node("Settings").ultimates = true   # whatever rules were saved
+	if _mode == "sudden":
+		root.get_node("Settings").sudden_death = 12
 	if _mode == "cat":
 		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
 				1: load("res://data/fighters/chris.tres")}
@@ -84,6 +89,12 @@ func _process(delta: float) -> bool:
 			_frame = 1
 		_hold("p1_down", fmod(_t, 0.2) < 0.05 and _t > 1.7 and _t < 2.5)
 		_hold("p1_attack", _t > 2.7 and _t < 2.75)
+	if _mode == "rules":
+		_hold("p1_taunt", _t > 1.0 and _t < 1.05)
+	if _mode == "won" and _t > 1.5 and _frame == 0:
+		_frame = 1
+		_scene.wins[0] = root.get_node("Settings").wins_to_win - 1
+		_scene.fighters[1].kill()
 	if _mode == "join":
 		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.0 and _t < 1.05))
 		_hold("p2_attack", _t > 0.4 and _t < 0.45)

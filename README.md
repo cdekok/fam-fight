@@ -17,6 +17,9 @@ On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taun
 **Computer players:** on the character select, lock in and press Down to add a CPU fighter (Up removes one).
 Tab (or clicking a stick) shows the table of keys there.
 
+**Match rules:** press Taunt (E, L or RT) on the character select to set the rounds to win, weapon drops, ultimates,
+sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.
+
 ## Running from source
 
 Open the project in Godot 4.8 and press F5. Or run it from a terminal:

@@ -132,6 +132,10 @@ var alive := true
 var meter := 0.0
 ## Hits and stings pass straight through (the ultimate freeze, Kai's dash...).
 var invulnerable := false
+## Every hit's knockback on this fighter is multiplied by this (sudden death turns it up).
+var knockback_scale := 1.0
+## Set to false before adding the fighter for a match without ultimates.
+var allow_ultimate := true
 ## This fighter's ultimate (from stats.ultimate), or null.
 var ultimate: Ultimate = null
 ## What the fighter is standing on (the collider under the ground ray), or null.
@@ -273,7 +277,7 @@ func _ready() -> void:
 	_gravity = ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)
 	_build_body()
 	_tint_to_level()
-	if stats.ultimate:
+	if stats.ultimate and allow_ultimate:
 		ultimate = stats.ultimate.new()
 		ultimate.fighter = self
 		add_child(ultimate)
@@ -1707,6 +1711,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 		guard := Guard.NORMAL) -> bool:
 	if not alive or invulnerable:
 		return false
+	knockback *= knockback_scale
 	if blocking and guard != Guard.NONE and _faces_hit(knockback, attacker):
 		if guard == Guard.NORMAL:
 			_block_hit(damage, knockback, attacker)
@@ -1770,6 +1775,16 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	if hp <= 0.0 and not (ultimate and ultimate.is_running() and ultimate.absorb_ko()):
 		kill()
 	return false
+
+
+## Lose HP to hunger in sudden death: no flinch, no meter, and an ultimate that is running holds it off.
+func starve(amount: float) -> void:
+	if not alive or (ultimate and ultimate.is_running()):
+		return
+	hp = maxf(0.0, hp - amount)
+	health_changed.emit(self)
+	if hp <= 0.0:
+		kill()
 
 
 ## Get some HP back (up to the maximum). Returns how much was actually healed.

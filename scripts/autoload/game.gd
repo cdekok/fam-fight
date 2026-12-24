@@ -55,6 +55,8 @@ var bots: Array[int] = []
 var show_intro := false
 ## The stage for the next match: an id from LEVELS, or "random".
 var level_id := "random"
+## The stage for the next match only, over `level_id` (a rematch on the same stage, or "Next stage"). "" = none.
+var _next_stage := ""
 
 
 func _ready() -> void:
@@ -65,10 +67,12 @@ func _ready() -> void:
 		level_id = args[at + 1]
 
 
-## The Level script for the next match (a random one for "random").
+## The Level script for the match that starts now (a random one for "random").
 func level_script() -> GDScript:
+	var id := _next_stage if _next_stage != "" else level_id
+	_next_stage = ""
 	for entry: Dictionary in LEVELS:
-		if entry.id == level_id:
+		if entry.id == id:
 			return entry.script
 	return LEVELS.pick_random().script
 
@@ -85,6 +89,19 @@ func name_of_script(script: Script) -> String:
 		if entry.script == script:
 			return entry.name
 	return ""
+
+
+func id_of_script(script: Script) -> String:
+	for entry: Dictionary in LEVELS:
+		if entry.script == script:
+			return entry.id
+	return ""
+
+
+## The stage after `id` in menu order.
+func stage_after(id: String) -> String:
+	var ids := LEVELS.map(func(e: Dictionary) -> String: return e.id)
+	return ids[wrapi(ids.find(id) + 1, 0, ids.size())]
 
 
 func level_name(id: String) -> String:
@@ -111,3 +128,11 @@ func start_match(new_picks: Dictionary, computer: Array[int] = []) -> void:
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(ARENA_SCENE)
 
+
+## Fight again with the same fighters on stage `id` ("" = whatever stage is picked). The intro only plays when the
+## stage is new.
+func rematch(id: String, new_stage: bool) -> void:
+	_next_stage = id
+	show_intro = new_stage
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file(ARENA_SCENE)

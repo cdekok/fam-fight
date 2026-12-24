@@ -34,7 +34,7 @@ var _slots: Array[SelectPanel] = []
 var _podium: FighterPodium
 var _title := TITLE
 var _countdown := -1.0
-var _settings: SettingsMenu
+var _settings: Control           # the open overlay: the SettingsMenu or the RulesMenu
 var _settings_closed_frame := -1
 var _stage_panel: StagePanel
 var _backdrop: Backdrop
@@ -50,9 +50,22 @@ func _ready() -> void:
 		_joined.append(false)
 		_locked_in.append(false)
 		_cpu.append(false)
+	_restore_picks()
 	_build()
 	_refresh()
 	Audio.play_music("menu")
+
+
+## Back from a match: everyone still sits where they were, on the fighter they had, and only has to lock in (or pick
+## another). The computer players are ready.
+func _restore_picks() -> void:
+	for p: int in Game.picks:
+		for i in Game.ROSTER.size():
+			if Game.ROSTER[i].stats == Game.picks[p]:
+				_cursor[p] = i
+				_joined[p] = true
+				_cpu[p] = p in Game.bots
+				_locked_in[p] = _cpu[p]
 
 
 # --- Layout -----------------------------------------------------------------
@@ -158,7 +171,7 @@ func _draw_header() -> void:
 func _draw_hints(ci: Control) -> void:
 	var font := SuburbArt.heading_font()
 	var hints := [["Left / Right", "Choose"], ["Punch", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
-			["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
+			["E / L / RT", "Rules"], ["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
 	var fs := 8
 	var total := -14.0
 	for h: Array in hints:
@@ -253,12 +266,12 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _open_settings() -> void:
+func _open_settings(menu: Control = SettingsMenu.new()) -> void:
 	_countdown = -1.0
 	_controls.visible = false
 	Audio.play("ui_confirm")
-	_settings = SettingsMenu.new()
-	_settings.closed.connect(func() -> void:
+	_settings = menu
+	_settings.connect("closed", func() -> void:
 		_settings = null
 		_settings_closed_frame = Engine.get_process_frames()
 		_stage_panel.stage = maxi(_stage_ids().find(Game.level_id), 0)
@@ -274,6 +287,11 @@ func _process(delta: float) -> void:
 	# While the settings are open (and on the frame they close) the players' presses belong to them.
 	if _settings or Engine.get_process_frames() == _settings_closed_frame:
 		return
+	# Any player can open the match rules, joined or not: Taunt (E, L, RT).
+	for p in MAX_PLAYERS:
+		if _available(p) and Input.is_action_just_pressed(InputManager.action_for(p, "taunt")):
+			_open_settings(RulesMenu.new())
+			return
 	# Any player can change the stage, joined or not: Pickup (R , Y) or RB goes forward, LB goes back.
 	for p in MAX_PLAYERS:
 		if not _available(p):
@@ -402,7 +420,7 @@ func _refresh() -> void:
 		var slot := _slots[p]
 		slot.available = _available(p) or _cpu[p]
 		slot.is_cpu = _cpu[p]
-		slot.offer_cpu = _locked_in.has(true)
+		slot.offer_cpu = _person_locked_in()
 		slot.joined = _joined[p]
 		slot.is_ready = _locked_in[p]
 		slot.entry = Game.ROSTER[_cursor[p]]
@@ -428,12 +446,17 @@ func _refresh() -> void:
 		_set_title(TITLE)
 	elif joined < MIN_PLAYERS:
 		var other := 1 if _joined[0] else 0
-		if _locked_in.has(true):
+		if _person_locked_in():
 			_set_title("P%d: [%s] JOINS,  OR DOWN ADDS A CPU" % [other + 1, KEY_HINTS[other].punch])
 		else:
 			_set_title("P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch])
 	else:
 		_set_title("LOCK IN: " + "  ".join(waiting))
+
+
+## Only a person who has locked in can add computer players.
+func _person_locked_in() -> bool:
+	return range(MAX_PLAYERS).any(func(p: int) -> bool: return _locked_in[p] and not _cpu[p])
 
 
 func _start() -> void:
