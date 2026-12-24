@@ -814,7 +814,7 @@ func _draw_bridge_rail(ci) -> void:
 
 # --- The street side ----------------------------------------------------------------
 
-## The row of klikos out on the kerb (mostly green, some grey), the street sign and a black bollard.
+## The row of klikos out on the kerb (mostly green, some grey) and a black bollard.
 func _draw_street_side(ci) -> void:
 	var x := KLIKO_ROW.x
 	var k := 0
@@ -829,12 +829,6 @@ func _draw_street_side(ci) -> void:
 		ci.draw_circle(Vector2(x + 5, GROUND_Y - 3), 3.0, INK)
 		x += 17.0
 		k += 1
-	# The street sign: a white name plate with a blue rim.
-	var sx := -104.0
-	SuburbArt.box(ci, Rect2(sx - 1, GROUND_Y - 44, 3, 44), Color("8a8f99"))
-	var plate := Rect2(sx - 22, GROUND_Y - 56, 46, 13)
-	SuburbArt.box(ci, plate, Color("f4f6fa"))
-	SuburbArt.frame(ci, plate.grow(-1), Color("2a4a9a"))
 	# The black bollard with its red band, by the drive.
 	SuburbArt.box(ci, Rect2(414, GROUND_Y - 22, 5, 22), Color("1e1e22"))
 	ci.draw_rect(Rect2(414, GROUND_Y - 19, 5, 2), Color("c8302a"))

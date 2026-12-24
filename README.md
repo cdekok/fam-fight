@@ -55,6 +55,15 @@ The icon is drawn in `tools/art/icon.svg`. After changing it, run `tools/art/mak
 `brew install librsvg imagemagick`) to remake the files in `assets/ui/icon/`: `.ico` for Windows, `.icns` for macOS and
 `.png` for the web page and the game window.
 
+### Steam library pictures
+
+`tools/art/steam/` holds the pictures for the Steam library (`capsule`, `wide`, `hero` and `logo`), made from the real
+fighters by `scripts/debug/steam_art.gd`. After changing the fighters' looks or the logo, make them again:
+
+```sh
+godot --path . --quit-after 3000 --script res://scripts/debug/steam_art.gd
+```
+
 ### Effects levels
 
 Settings → Effects is *Auto* by default: it starts on High and steps down to Medium (no glow, cheaper fighter
@@ -120,7 +129,13 @@ version, change `GODOT_VERSION` in the workflow.
    Set the file type to "All files" if it doesn't show up.
 4. For the icon, open the game's Properties in Steam, click the square next to its name and pick
    `FamFight.png` (in the release download, or `assets/ui/icon/icon.png` here).
-5. Back in Gaming Mode it's under the Non-Steam tab. Don't force a Proton version: this is a
+5. For the library pictures, use the files in `steam-art/` (in the release download, or `tools/art/steam/` here). In
+   Desktop Mode's Steam library, right-click each spot → Set Custom Artwork (or Set Custom Background / Logo):
+   - `capsule.png`: the tall cover in the library grid.
+   - `wide.png`: the wide cover, shown when it's the game you played last.
+   - `hero.png`: the background at the top of the game's page.
+   - `logo.png`: the logo on that background. It goes at the bottom left, where the picture leaves room.
+6. Back in Gaming Mode it's under the Non-Steam tab. Don't force a Proton version: this is a
    native Linux build.
 
 ## Publishing the web build
