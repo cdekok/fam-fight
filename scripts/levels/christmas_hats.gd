@@ -9,6 +9,8 @@ const HEAD_CHANCE := 1.0        # ... and so does anything that hits the head ..
 const BODY_CHANCE := 0.2        # ... and a light hit elsewhere sometimes does
 const PICKUP_DELAY := 0.7       # a hat that just came off can't be picked up again this soon
 const PICKUP_RANGE := 16.0
+const CROWN := Vector3(-0.8, 4.7, 0.0)      # where the band sits, in the 3D head's own space
+const TURN_AT := 0.25           # the hat turns round once the face points this far the other way
 const RED := Color("d42c30")
 const RED_LIGHT := Color("f0605a")
 const RED_DARK := Color("98202a")
@@ -51,6 +53,7 @@ class TipState:
 
 func _init(owner_level: Level) -> void:
 	level = owner_level
+	process_priority = 10   # after the fighters: their 3D heads have moved for this frame
 
 
 ## A new round: the loose hats are swept away, and the new fighters get fresh ones.
@@ -152,8 +155,15 @@ func _put_on(f: Fighter) -> void:
 	_tips[hat] = TipState.new()
 
 
-## Sits the hat on the crown of the head, tilted with it and flipped with the facing.
+## Sits the hat on the crown of the head, tilted with it and flipped with the facing. The 3D puppet's head is not
+## where the ragdoll's is (it nods, bobs, stretches and turns by itself), so there the hat follows the drawn one.
 func _place(f: Fighter, hat: Node2D) -> void:
+	if f.puppet:
+		var axes := f.puppet.head_axes()
+		var front: float = axes[2]
+		var flip := signf(front) if absf(front) > TURN_AT else signf(hat.global_transform.determinant())
+		hat.global_transform = Transform2D(axes[0] * flip, axes[1], f.puppet.head_point(CROWN))
+		return
 	var head: RigidBody2D = f.parts["Head"]
 	var r := f.face_radius()
 	hat.global_rotation = head.global_rotation
@@ -178,9 +188,10 @@ func _knock_off(f: Fighter, knockback: Vector2) -> void:
 	var hat: Node2D = _worn[f]
 	_worn.erase(f)
 	var at := hat.global_position
-	var flip := hat.scale.x
-	var k := absf(hat.scale.y)
-	var rot := hat.global_rotation
+	var xf := hat.global_transform   # (a mirrored one reads back as upside down through scale and rotation)
+	var flip := signf(xf.determinant())
+	var k := f.face_radius() / 7.5
+	var rot := xf.y.angle() - PI * 0.5
 	hat.queue_free()
 	var push := knockback.normalized() if knockback.length() > 1.0 else Vector2(-f.facing, 0)
 	var speed := clampf(knockback.length() * 0.9, 160.0, 520.0)

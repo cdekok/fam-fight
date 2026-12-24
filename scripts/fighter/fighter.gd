@@ -219,6 +219,7 @@ var _last_attacker: Fighter = null      # who hit us last, for the KO meter bonu
 var _last_hit_time := -100.0
 var _aura: Node2D                       # the glow around a fighter whose ultimate is ready
 var _aura_spark := 0.0
+var puppet: Puppet3D                    # the 3D look (null with the 2D sprites)
 var _xray_time := 0.0                   # > 0: struck by lightning, the skeleton shows
 var _xray: Node2D
 var _scorch_time := 0.0                 # > 0: singed by the grill, smoking
@@ -417,7 +418,8 @@ func _build_overlays() -> void:
 	if Settings.fighters_3d:
 		for visual in _visuals:
 			visual.visible = false
-		add_child(Puppet3D.new(self))
+		puppet = Puppet3D.new(self)
+		add_child(puppet)
 
 
 ## A swing trail for an attacking limb (a key of _trails), following `target` (a global point).

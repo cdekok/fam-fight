@@ -191,6 +191,25 @@ func _sync(delta: float) -> void:
 			claw.visible = claws_out
 
 
+## Where the head is drawn, in the level: puts a point in the head's own space (y up, at body scale 1) on the screen
+## plane. The acting moves the head well away from the ragdoll's, so what sits on it has to follow this one.
+func head_point(at: Vector3) -> Vector2:
+	var p: Vector3 = (_nodes["Head"] as Node3D).transform * at
+	return global_position + Vector2(p.x, -p.y)
+
+
+## How the head is drawn: turned, squashed and stretched. x: a unit across it (to the right when upright), y: a unit
+## down it. `front` in the third place says how far the face points along x (-1 to 1: 0 is right at the camera).
+func head_axes() -> Array:
+	var b := (_nodes["Head"] as Node3D).transform.basis
+	var down := Vector2(-b.y.x, b.y.y)
+	var across := down.normalized().orthogonal()
+	across = -across if across.cross(down) < 0.0 else across
+	var flat := Vector3(across.x, -across.y, 0.0)
+	var reach := Vector3(b.x.dot(flat), b.y.dot(flat), b.z.dot(flat))   # how wide a unit ball in it comes out
+	return [across * reach.length(), down, b.x.dot(flat) / b.x.length()]
+
+
 ## Shows only the part of the render the body is in. The outline shader takes dozens of samples for every pixel around
 ## the figure, and most of the render is empty.
 func _crop(reach: Rect2) -> void:
