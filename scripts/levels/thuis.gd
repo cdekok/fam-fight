@@ -169,6 +169,7 @@ func build() -> void:
 	add_art(_draw_bridge_rail, -5)
 	add_art(_draw_front_garden, -3)
 	_add_ground()
+	ponds = [WATER]
 	add_platform(POND_FLOOR, _paint_pond_floor, -8)
 	add_platform(JETTY, _paint_jetty, -4, true)
 	add_platform(WILLOW_BRANCH, _paint_willow_branch, -4, true)

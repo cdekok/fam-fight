@@ -7,6 +7,10 @@ extends SceneTree
 ## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
+## Super Soaker: `-- soaker --level padland`: P1 sprays P2 from 90 px away until the tank is empty (pushed, soaked), dribbles and
+## throws it; add `block` for P2 to guard, `walk` for P2 to walk into it, `close` for P2 to start in P1's face. `ice` (`--level ijsbaan`, `far`: further left): both on
+## the rink, P2 freezes; add `smash` for a heavy hit on the block. `walker=snowball`: two cats. `low`: P1 ducks and sprays along the floor. `-- soaker hover`: P1 jumps and sprays down.
+## `-- soaker pond --level thuis`: P1 stands in the pond with an empty one, which should fill up.
 ## Specials: `-- ult_kai` (or ult_chris / ult_philas / ult_snowball / ult_grandma / ult_jan / ult_ivar / ult_janna / ult_johan): P1 fires their special
 ## at a 4-player match and the log shows everyone's HP, position and meter (and every prop's HP).
 ## `-- ult_johan [jump|block]`: Kai stands under the piano, jumps as it comes down, or guards.
@@ -25,7 +29,8 @@ extends SceneTree
 ## Restaurant Mizo: `-- mizo --level mizo`: P1 hops onto the sushi belt and stands still (it should carry them right),
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 ## Computer players: `-- bots [rounds=20] [skills=easy,hard] [fighters=kai,kai]`: they fight that many rounds, and the log
-## shows who won and how long the rounds took. Run it with `--fixed-fps 60` to go as fast as the machine can.
+## shows who won and how long the rounds took. `gift=super_soaker`: everyone starts each round holding one.
+## Run it with `--fixed-fps 60` to go as fast as the machine can.
 ## Sudden death: `-- sudden`: nobody presses anything, so only sudden death (after 3 s here) can end the round.
 
 var _arena: Node
@@ -94,6 +99,9 @@ func _physics_process(delta: float) -> bool:
 		return _bots_scenario()
 	if "sudden" in args:
 		return _sudden_scenario()
+	if "soaker" in args:
+		_soaker_scenario()
+		return _t > 9.0
 	if "props" in args:
 		_props_scenario()
 		return _t > 9.0
@@ -173,12 +181,23 @@ func _setup_bots() -> void:
 	root.get_node("Game").bots = seats
 
 
+var _soakings := 0
+var _was_soaked := {}
+
+
 func _bots_scenario() -> bool:
 	if _arena._round != _bot_round:   # a new round: hand out the skills
 		_bot_round = _arena._round
 		_bot_start = _t
 		_arena.wins = [0, 0, 0, 0]   # so the match never ends
+		var gift := _option("gift", "")
 		for f in _arena.fighters:
+			if gift != "":
+				var w = load("res://scripts/weapons/%s.gd" % gift).new()
+				_arena.add_child(w)
+				w.hit_landed.connect(_arena._on_hit_landed)
+				f.weapon = w
+				w.pick_up(f)
 			for child in f.get_children():
 				if child.get_script() == load("res://scripts/fighter/bot.gd"):
 					child.skill = root.get_node("Settings").CPU_SKILL[_bot_skills[f.player_index % _bot_skills.size()]]
@@ -189,6 +208,10 @@ func _bots_scenario() -> bool:
 			if f.alive:
 				winner = "P%d %s" % [f.player_index + 1, _bot_skills[f.player_index % _bot_skills.size()]]
 		_bot_wins[winner] = _bot_wins.get(winner, 0) + 1
+	for f in _arena.fighters:
+		if f.is_soaked() and not _was_soaked.get(f, false):
+			_soakings += 1
+		_was_soaked[f] = f.is_soaked()
 	if _bot_lengths.size() < int(_option("rounds", "20")):
 		return false
 	# What the silly awards counted, per round (SillyAwards.LIST's "usual" is about the highest of these).
@@ -198,6 +221,7 @@ func _bots_scenario() -> bool:
 	print("silly awards: %s" % [_arena._silly.hand_out(_arena.fighters.map(func(f) -> int: return f.player_index), _bot_round).map(
 			func(a: Dictionary) -> String: return "P%d %s %s" % [a.player + 1, a.title, a.value])])
 	_bot_lengths.sort()
+	print("soakings: %d" % _soakings)
 	print("bots: %s | seconds: median %.0f, longest %.0f" % [_bot_wins, _bot_lengths[_bot_lengths.size() / 2], _bot_lengths[-1]])
 	return true
 
@@ -316,6 +340,63 @@ func _combat_scenario(scenario: String) -> void:
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f) v=%.0f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.linear_velocity.length()]
 		print(line)
+
+
+var _soaker = null
+var _soaker_placed := false
+
+
+func _soaker_scenario() -> void:
+	_arena.spawn_weapons = false
+	var args := OS.get_cmdline_user_args()
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	if "ice" in args and _pressed.get("on_ice") == null and _t > 0.7:
+		_pressed["on_ice"] = true
+		_shift(p1, Vector2(-318 if "far" in args else -250, 80))
+	if "smash" in args and absf(_t - 4.2) < 0.009:
+		p2.take_hit(10.0, Vector2(400, -150), p2.torso, true, p1)
+	if _soaker == null and _t > 1.0:
+		for prop in _arena.level.props:
+			prop.damage(999.0, Vector2.RIGHT)   # a clear line of fire
+		_soaker = load("res://scripts/weapons/super_soaker.gd").new()
+		_arena.add_child(_soaker)
+		p1.weapon = _soaker
+		_soaker.pick_up(p1)
+		p1.facing = 1
+	if not _soaker_placed and _t > 1.4:   # (once the smashed props are out of the way)
+		_soaker_placed = true
+		if "pond" in args:
+			_soaker.water = 0.0
+			_shift(p1, _arena.level.ponds[0].get_center())
+		else:
+			_shift(p2, p1.torso.global_position + Vector2(15 if "close" in args else 90, -6))
+	if "hover" in args:
+		_hold("p1_jump", _t > 2.0 and _t < 2.3)
+		_hold("p1_down", _t > 2.3 and _t < 5.0)
+		_hold("p1_attack", _t > 2.35 and _t < 5.0)
+	elif "pond" not in args:
+		_hold("p1_attack", (_t > 2.0 and _t < 5.5) or (_t > 6.0 and _t < 6.1) or (_t > 7.0 and _t < 7.1))
+	_hold("p2_left", ("walk" in args and _t > 2.0) or ("block" in args and _t > 1.6 and _t < 1.65))
+	_hold("p2_block", "block" in args and _t > 1.7)
+	if "low" in args:
+		_hold("p1_down", _t > 1.9)
+	if _t >= _next_print and _t > 1.0:
+		_next_print = _t + 0.25
+		var line := "t=%.2f" % _t
+		for f in [p1, p2]:
+			line += " | P%d (%.0f,%.0f) v=(%.0f,%.0f) hp=%.0f soak=%.2f wet=%.1f push=%.0f grip=%.2f frozen=%.1f alive=%s" % [
+					f.player_index + 1, f.torso.global_position.x, f.torso.global_position.y, f.torso.linear_velocity.x,
+					f.torso.linear_velocity.y, f.hp, f._soak, f._wet_time, f._spray_push, f.traction(), maxf(f._frozen_time, 0.0), f.alive]
+		print(line, " | water=%s holding=%s" % [("%.2f" % _soaker.water) if is_instance_valid(_soaker) else "gone", p1.weapon != null])
+
+
+## Put a whole fighter somewhere else.
+func _shift(f, to: Vector2) -> void:
+	var by: Vector2 = to - f.torso.global_position
+	for part in f.parts.values():
+		part.global_position += by
+		part.linear_velocity = Vector2.ZERO
 
 
 ## Destructible props (run with `--level thuis`): P1 (Kai) walks up to the first prop (a crate) and punches it to bits; at 5 s

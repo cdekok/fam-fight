@@ -40,6 +40,13 @@ const MAUL_TOSS_DAMAGE := 6.0
 const MAUL_TOSS := Vector2(560.0, -300.0)
 const MAUL_BREAK_DISTANCE := 70.0   # pulled this far apart (a wall, a ride...) and she lets go
 const MAUL_WORDS := ["GRRR!", "RRRAWR!", "SHAKE!", "GNASH!"]
+## Water! A few droplets soak her, and she shoots off hissing, away from the stream, puffed up like a toilet brush.
+const WATER_DROPS := 5.0
+const WATER_JUMP := 370.0
+const WATER_FLEE := 190.0
+const WATER_STUN := 0.45
+const PUFF_TIME := 1.2
+const WATER_WORDS := ["KSSSS!", "MRROWR!", "NEE! WATER!"]
 const ICE := Color("8fd8ff")
 const SCRATCH_WORDS := ["SCRATCH!", "SWIPE!", "MRROW!"]
 const BITE_WORDS := ["CHOMP!", "NOM!", "CRUNCH!"]
@@ -50,6 +57,7 @@ var _rig_facing := 1
 var _joint_specs: Array = []   # [joint, body a, body b, anchor in a's local space]
 var _tail_phase := 0.0
 var _claws_out := false
+var _puff_time := 0.0          # > 0: fur on end (water!)
 var _inks: Array[Node2D] = []
 var _blue_faces := {}   # face -> head texture with her blue eye (seen facing left); empty: same as _sprite_faces
 var _maul_victim: Fighter = null   # latched on (the tiger's held bite)
@@ -405,6 +413,8 @@ func _apply_pose(delta: float) -> void:
 		_apply_strum_pose(base)
 		_drive(parts["Tail1"], base, 40.0, 0.8)
 		_drive(parts["Tail2"], base, 40.0, 0.8)
+	if _frozen_time > 0.0 and alive:
+		_hold_frozen_pose()
 
 
 ## The legs during a scratch or a bite, as pose overrides (angle, gain).
@@ -465,6 +475,37 @@ func _apply_cat_sting(base: float) -> void:
 		_drive(parts["Lower" + limb], upper - facing * 0.4 * maxf(0.0, s), 30.0, 0.55)
 		i += 1
 	_drive(parts["Head"], base - facing * (0.5 if not _sting_front else -0.4), 18.0, 0.45)
+
+
+func _drops_to_soak() -> float:
+	return WATER_DROPS
+
+
+## (The snow tiger is far too grand to care, and she can't jump off a ride.)
+func _get_soaked() -> void:
+	super()
+	if ride or (ultimate and ultimate.is_running()):
+		return
+	_puff_time = PUFF_TIME
+	drop_weapon()
+	_move_name = ""
+	_attack_elapsed = -1.0
+	stun_time = maxf(stun_time, WATER_STUN)
+	_stun_floor = STING_STIFFNESS
+	stiffness = minf(stiffness, STING_STIFFNESS)
+	launch_up(WATER_JUMP)
+	for part: RigidBody2D in parts.values():
+		part.linear_velocity.x = _spray_dir * WATER_FLEE
+	_set_face("hurt", PUFF_TIME)
+	hush_voice(0.5)
+	Audio.play_at("hiss", torso.global_position, 0.0, 1.15)
+	Audio.play_at("boing", torso.global_position, -10.0, 1.4)
+	Vfx.comic_word(get_parent(), face_point() + Vector2(0, -22), WATER_WORDS.pick_random(), stats.top_accent, true)
+
+
+## How far her fur stands on end, 0..1 (Puppet3D): up at once, settling slowly.
+func puff() -> float:
+	return clampf(_puff_time / (PUFF_TIME * 0.6), 0.0, 1.0) if alive else 0.0
 
 
 # --- Moves --------------------------------------------------------------------
@@ -708,6 +749,7 @@ func _marker_offset() -> Vector2:
 
 func _update_visuals(delta: float) -> void:
 	super(delta)
+	_puff_time -= delta
 	var claws := _move_name == "scratch"
 	if claws != _claws_out:
 		_claws_out = claws

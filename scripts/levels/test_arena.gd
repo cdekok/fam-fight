@@ -19,6 +19,7 @@ const WEAPON_TYPES := [
 	preload("res://scripts/weapons/towel.gd"),
 	preload("res://scripts/weapons/nerf_gun.gd"),
 	preload("res://scripts/weapons/guitar.gd"),
+	preload("res://scripts/weapons/super_soaker.gd"),
 ]
 const WEAPON_INTERVAL := Vector2(4.0, 7.0)
 const FIRST_WEAPON_DELAY := 1.5

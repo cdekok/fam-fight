@@ -28,6 +28,8 @@ var mood := "sunny"
 var arena: Node
 ## The smashable props (crates, bins, fences, pots); they come back every round.
 var props: Array[Destructible] = []
+## Water you can fall into: a water gun fills up again in it.
+var ponds: Array[Rect2] = []
 ## The one-way platforms. Standing fighters pass through them sideways (Fighter._pass_platforms).
 var one_way_platforms: Array[StaticBody2D] = []
 

@@ -6,6 +6,8 @@ extends SceneTree
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
 ## mode "nerf": P1 picks up a nerf blaster and shoots P2 from a distance (the stage's props are smashed first).
+## mode "soaker": P1 sprays P2 with the water gun from a few steps away until P2 (`--soaked <id>`,
+## default chris) is soaked; P2 walks into it, or with `--still` stands there. `--low`: P1 aims low (for the cat). On the rink they freeze.
 ## mode "spread": P1 walks left and P2 walks right (for 2.5 s, or `--walk <seconds>`), to check the camera zoom-out.
 ## mode "kick" / "kick_high" / "kick_low" / "kick_duck" / "kick_air": P1 walks up to P2 and throws one kick
 ## (holding up, down, ducking first, or jumping first); saves a burst of frames through the whole kick.
@@ -57,6 +59,9 @@ func _initialize() -> void:
 	var walk_at := args.find("--walk")
 	if walk_at != -1 and walk_at + 1 < args.size():
 		_spread_time = float(args[walk_at + 1])
+	if "--soaked" in args:
+		root.get_node("Game").picks = {0: load("res://data/fighters/kai.tres"),
+				1: load("res://data/fighters/%s.tres" % args[args.find("--soaked") + 1])}
 	if _mode == "four" or (_mode == "won" and "--four" in args):
 		var game: Node = root.get_node("Game")
 		game.picks = {0: load("res://data/fighters/kai.tres"), 1: load("res://data/fighters/chris.tres"),
@@ -125,6 +130,33 @@ func _process(delta: float) -> bool:
 		if _t > 3.0 and _t >= _next_frame and _frame < 30:
 			_frame = maxi(_frame, 0)
 			_next_frame = _t + 0.05
+			_save("%s_%02d.png" % [_out, _frame])
+			_frame += 1
+	if _mode == "soaker":
+		_scene.spawn_weapons = false
+		var p1 = _scene.fighters[0]
+		var p2 = _scene.fighters[1]
+		if _frame == 0 and _t > 1.0:
+			_frame = 1
+			if _scene.level.get("ICE"):   # the rink: both onto the ice
+				var ice_by: Vector2 = Vector2(-250, 80) - p1.torso.global_position
+				for part in p1.parts.values():
+					part.global_position += ice_by
+			for prop in _scene.level.props:
+				prop.damage(999.0, Vector2.RIGHT)
+			var gun = load("res://scripts/weapons/super_soaker.gd").new()
+			_scene.add_child(gun)
+			p1.weapon = gun
+			gun.pick_up(p1)
+			p1.facing = 1
+			var by: Vector2 = p1.torso.global_position + Vector2(110, 0) - p2.torso.global_position
+			for part in p2.parts.values():
+				part.global_position += by
+		_hold("p2_left", _t > 2.0 and "--still" not in OS.get_cmdline_user_args())
+		_hold("p1_attack", _t > 2.0)
+		_hold("p1_down", _t > 1.9 and "--low" in OS.get_cmdline_user_args())
+		if _t > 2.2 and _t >= _next_frame and _frame < 13:
+			_next_frame = _t + (0.08 if "--still" in OS.get_cmdline_user_args() else 0.25)
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
 	if _mode.begins_with("kick"):

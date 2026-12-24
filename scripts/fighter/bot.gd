@@ -10,6 +10,7 @@ const PUNCH_REACH := 25.0              # at body scale 1, centre to centre
 const EDGE_LOOK := 34.0
 const DROP_OK := 260.0                 # a fall this deep still ends on something
 const STUCK_TIME := 0.35
+const SPRAY_REACH := 170.0             # how far a water gun's stream carries, about
 const NORMAL_SKILL := 0.6
 const SLOWEST := 2.4                   # REACT is stretched this much at skill 0 ...
 const QUICKEST := 0.55                 # ... and shrunk to this at skill 1
@@ -171,12 +172,41 @@ func _use_weapon(to: Vector2, side: float) -> bool:
 				_press("attack")
 			return true
 		return false
+	if fighter.weapon is SuperSoaker:
+		return _use_soaker(fighter.weapon, to, side)
 	var throws := fighter.weapon is Slipper or fighter.weapon is SnowballWeapon
 	if level_with and absf(to.x) > 60.0 and absf(to.x) < 220.0 and randf() < (0.3 if throws else 0.02):
 		_face(side)
 		_press("pickup")
 		return true
 	return false
+
+
+## Hold the stream on them from a few steps away, all the more when it can wash them off an edge, aiming up or down at
+## someone higher or lower. Not through a wall, or further up or down than it can aim. An empty one gets thrown.
+func _use_soaker(soaker: SuperSoaker, to: Vector2, side: float) -> bool:
+	var slope := to.y / maxf(absf(to.x), 1.0)
+	var in_reach := absf(to.x) > 24.0 and absf(to.x) < SPRAY_REACH and slope > -1.2 and slope < 0.35 and _clear_line()
+	if soaker.is_attacking():
+		_steer(0.0)
+		if not in_reach or side != float(fighter.facing):
+			_let_go("attack")   # (it can't turn while it sprays)
+		elif soaker.water > 0.0:
+			_press("attack", 0.4)
+			if to.y > 6.0:   # a cat, or somebody lying down: duck and spray along the floor
+				_press("down", 0.25)
+			elif slope < -0.4:
+				_press("up", 0.25)
+		return true
+	if not in_reach:
+		return false
+	_face(side)
+	if side != float(fighter.facing):
+		return true
+	var edge := not _floor_ahead(_target.torso.global_position, side * 3.0)
+	if randf() < (0.9 if edge else 0.3 + 0.4 * skill):
+		_press("attack", 0.4 if soaker.water > 0.0 else 0.05)
+	return true
 
 
 ## Walk (or jump, or drop) toward `goal`, minding the edges.
@@ -258,6 +288,18 @@ func _steer(dir: float) -> void:
 func _face(side: float) -> void:
 	_steer(0.0)
 	_press("right" if side > 0.0 else "left", 0.04)
+
+
+## Nothing solid between us and the target.
+func _clear_line() -> bool:
+	var query := PhysicsRayQueryParameters2D.create(fighter.torso.global_position, _target.torso.global_position,
+			Fighter.WORLD_LAYER | Destructible.PROP_LAYER)
+	return fighter.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _let_go(action: String) -> void:
+	if _held.erase(action):
+		Input.action_release(fighter._act(action))
 
 
 func _press(action: String, time := 0.05) -> void:

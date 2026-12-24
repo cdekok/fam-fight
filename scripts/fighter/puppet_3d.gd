@@ -27,6 +27,9 @@ const MOUTH_INSIDE := Color("5a1e24")
 const TONGUE := Color("e0606e")
 const SWEAT := Color("8fd3ff")
 const BACK_SHADE := 0.86   # the limbs on the far side are a little darker, like the 2D art
+## A cat with her fur on end: how much bigger each part gets.
+const PUFFS := {"Torso": Vector3(1.1, 1.4, 1.35), "Head": Vector3(1.15, 1.15, 1.15), "Tail1": Vector3(2.0, 1.1, 2.0),
+		"Tail2": Vector3(2.4, 1.15, 2.4)}
 const FLASH_MSEC := 45        # real time
 static var _mesh_cache := {}
 
@@ -69,6 +72,9 @@ var _hits_flashed := 0
 var _hit_at := 0
 var _grey := -1.0
 var _scorch := -1.0
+var _wet := -1.0
+var _tufts: Array[Dictionary] = []     # hair that sticks out, and where it hangs when wet: {node, dry, wet}
+var _strands: Array[Node3D] = []       # wet hair plastered over the forehead: only seen when soaked
 var _t := 0.0
 var _light := Vector3(-0.5, 0.8, 0.6)
 var _ambient := Color.WHITE
@@ -163,7 +169,8 @@ func _sync(delta: float) -> void:
 	# Snap the centre to the viewport's texel grid, so the sprite never gets resampled between texels.
 	var anchor := (fighter.torso.global_position * _density).round() / _density
 	global_position = anchor
-	_motion.update(delta)
+	if not fighter.is_frozen():   # (frozen solid: caught in the middle of whatever they were doing)
+		_motion.update(delta)
 	var off := fighter.torso.global_position - anchor
 	var mirror := Transform3D(Basis.from_scale(Vector3(_motion.side, 1, 1)), Vector3(off.x, -off.y, 0))
 	var reach := Rect2()          # the parts' centres, to crop the sprite to the body
@@ -171,6 +178,8 @@ func _sync(delta: float) -> void:
 		if not _motion.pose.has(part_name):
 			continue
 		var at: Transform3D = mirror * (_motion.pose[part_name] as Transform3D)
+		if _cat and (fighter as CatFighter).puff() > 0.0 and PUFFS.has(part_name):
+			at.basis = at.basis.scaled_local(Vector3.ONE.lerp(PUFFS[part_name], (fighter as CatFighter).puff()))
 		(_nodes[part_name] as Node3D).transform = at
 		reach = reach.expand(Vector2(at.origin.x, -at.origin.y))
 	for side: String in _feet:
@@ -258,6 +267,12 @@ func _update_tints() -> void:
 	var flash := 1.0 if fighter._flash > 0.0 and blink else 0.0
 	var grey := 0.0 if fighter.alive else 1.0
 	var scorch := clampf(fighter._scorch_time, 0.0, 1.0) * 0.7
+	var wet := snappedf(fighter.wetness(), 0.05)
+	if wet != _wet:
+		_wet = wet
+		_flatten_hair(wet)
+		for m in _materials:
+			m.set_shader_parameter("wet", wet)
 	if flash == _flash and grey == _grey and is_equal_approx(scorch, _scorch):
 		return
 	_flash = flash
@@ -267,6 +282,14 @@ func _update_tints() -> void:
 		m.set_shader_parameter("flash", flash)
 		m.set_shader_parameter("grey", grey)
 		m.set_shader_parameter("scorch", scorch)
+
+
+## Wet hair: the tufts droop against the head and a few strands stick to the forehead.
+func _flatten_hair(wet: float) -> void:
+	for t in _tufts:
+		(t.node as Node3D).transform = (t.dry as Transform3D).interpolate_with(t.wet, wet)
+	for strand in _strands:
+		strand.visible = wet > 0.6
 
 
 # --- Hanging things ---------------------------------------------------------------
@@ -738,7 +761,11 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 				var dir := Vector3(cos(p) * cos(y), sin(p), cos(p) * sin(y))
 				var base := cap + dir * cap_r * 0.8
 				dir = (dir + Vector3(-0.35, 0.2, 0)).normalized()   # swept back a little
-				_spike(node, base, dir, t[3], t[2], lit if i % 5 == 2 else hair)
+				var tuft := _spike(node, base, dir, t[3], t[2], lit if i % 5 == 2 else hair)
+				# Wet, it lies down along the head instead, a little sunk in.
+				var flat := _spike(node, base * 0.94, Vector3(dir.x * 0.35, -1.0, dir.z * 0.35), t[3], t[2], hair)
+				_tufts.append({"node": tuft, "dry": tuft.transform, "wet": flat.transform})
+				flat.free()
 			# Bangs falling over the forehead, down to the brows.
 			for z in [-2.4, 0.0, 2.4]:
 				_spike(node, Vector3(3.0, 4.8, z), Vector3(0.9, -0.35, z * 0.1), 1.5, 2.6, hair)
@@ -825,6 +852,11 @@ func _build_hair(node: Node3D, st: FighterStats) -> void:
 			_ball(node, Vector3(-1.8, 6.2, 2.6), Vector3(2.4, 0.9, 1.5), lit, Vector3(0, 0, 0.3))
 		_:   # bald: the famous shine comes from the gloss
 			pass
+	if st.hair_style not in ["bald", "fringe", "buzz"]:
+		for z: float in [-2.6, 0.2, 2.9]:
+			var strand := _spike(node, Vector3(4.6, 4.9, z), Vector3(0.32, -1.0, z * 0.05), 0.95, 5.2 - absf(z) * 0.5, hair)
+			strand.visible = false
+			_strands.append(strand)
 	if st.glasses:
 		_build_glasses(node)
 

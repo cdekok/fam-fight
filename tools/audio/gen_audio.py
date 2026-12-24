@@ -5,6 +5,7 @@
     python3 tools/audio/gen_audio.py ult      # only the ultimate sounds
     python3 tools/audio/gen_audio.py stage    # only the Backyard BBQ sounds
     python3 tools/audio/gen_audio.py nerf     # only the nerf gun sounds
+    python3 tools/audio/gen_audio.py soaker   # only the water gun sounds
     python3 tools/audio/gen_audio.py groin    # only the hit-in-the-groin sounds
     python3 tools/audio/gen_audio.py guitar   # only the guitar sounds
     python3 tools/audio/gen_audio.py towel    # only the towel-snap sounds
@@ -972,6 +973,77 @@ def nerf_sounds():
         sfx(f"dart_hit_{i}", dart_hit(i), 0.6)
 
 
+def soaker_spray(variant):
+    """A slice of a water gun's stream: a pressurised hiss that fades in and out, so slices overlap into one."""
+    d = 0.36
+    t = secs(d)
+    swell = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 0.7
+    hiss = bp(noise(d), 1800 + variant * 150, 7000)
+    body = bp(noise(d), 500, 1500) * 0.5
+    patter = hp(noise(d), 3000) * (0.5 + 0.5 * np.sin(2 * np.pi * (31 + variant * 3) * t)) * 0.4
+    return mix(hiss, body, patter) * swell
+
+
+def soaker_empty():
+    """An empty water gun: a wet, sputtering wheeze and a last drip."""
+    d = 0.55
+    out = np.zeros(int(SR * d))
+    for i, at in enumerate([0.0, 0.07, 0.13, 0.22]):
+        b = 0.07
+        place(out, bp(noise(b), 350, 1600 - i * 200) * env(b, 0.004, 0.05) * (1.0 - i * 0.18), at)
+    place(out, sine(glide(700, 1500, 0.06)) * env(0.06, 0.002, 0.045) * 0.5, 0.42)
+    return soft_clip(out, 1.5)
+
+
+def soaker_fill(variant):
+    """Water glugging into the tank: a few round bubbles."""
+    d = 0.32
+    out = bp(noise(d), 500, 1800) * env(d, 0.03, 0.25) * 0.12
+    for i in range(3):
+        f = 330 + 60 * i + 40 * variant
+        place(out, sine(glide(f, f * 1.7, 0.08)) * env(0.08, 0.004, 0.07), i * 0.09)
+    return out
+
+
+def freeze():
+    """Water freezing solid in an instant: a rush of crackles running up into a glassy ring."""
+    d = 0.8
+    out = np.zeros(int(SR * d))
+    for i in range(26):
+        at = 0.32 * (i / 26) ** 0.7
+        c = 0.02
+        place(out, hp(noise(c), 2500) * env(c, 0.0003, 0.008) * rng.uniform(0.3, 0.9), at)
+    creak = sine(glide(500, 2400, 0.35)) * env(0.35, 0.1, 0.25) * 0.25
+    place(out, creak, 0.0)
+    for f, a in [(2093, 0.4), (3136, 0.28), (4699, 0.16)]:
+        place(out, sine(const(f, 0.45)) * env(0.45, 0.002, 0.3) * a, 0.33)
+    return reverb(out, 0.3, 0.25, 0.4)
+
+
+def ice_break():
+    """A block of ice bursting: a hard crack, then chunks tinkling on the floor."""
+    d = 0.8
+    snap = bp(noise(d), 1200, 7000) * env(d, 0.0004, 0.05) + thump(260, 90, d, 0.05) * 0.7
+    out = np.zeros(int(SR * d))
+    for _ in range(14):
+        f = rng.uniform(1800, 5200)
+        b = 0.12
+        place(out, sine(const(f, b)) * env(b, 0.0005, 0.05) * rng.uniform(0.1, 0.35), rng.uniform(0.04, 0.5))
+    return reverb(mix(snap, out), 0.25, 0.2, 0.3)
+
+
+def soaker_sounds():
+    global rng
+    rng = np.random.default_rng(101)
+    for i in range(1, 4):
+        sfx(f"soaker_spray_{i}", soaker_spray(i), 0.5)
+    sfx("soaker_empty", soaker_empty(), 0.6)
+    for i in range(1, 3):
+        sfx(f"soaker_fill_{i}", soaker_fill(i), 0.55)
+    sfx("freeze", freeze(), 0.65)
+    sfx("ice_break", ice_break(), 0.7)
+
+
 # --- A hit in the groin ------------------------------------------------------------
 
 def nut_ding():
@@ -1623,6 +1695,7 @@ def main():
     playground_sounds()
     home_sounds()
     taunt_sounds()
+    soaker_sounds()
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1635,6 +1708,8 @@ if __name__ == "__main__":
         stage_sounds()
     elif sys.argv[1:] == ["nerf"]:
         nerf_sounds()
+    elif sys.argv[1:] == ["soaker"]:
+        soaker_sounds()
     elif sys.argv[1:] == ["groin"]:
         groin_sounds()
     elif sys.argv[1:] == ["guitar"]:

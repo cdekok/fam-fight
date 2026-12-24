@@ -29,6 +29,7 @@ uniform vec3 part_offset = vec3(0.0);
 uniform float flash = 0.0;
 uniform float grey = 0.0;
 uniform float scorch = 0.0;
+uniform float wet = 0.0;         // soaked by a water gun: darker, cooler and shiny
 instance uniform float sick = 0.0;   // per mesh: the face turning green after a hit in the groin
 
 varying vec3 obj;
@@ -80,6 +81,10 @@ void fragment() {
 	if (gloss > 0.0) {
 		float spec = dot(reflect(-l, n), VIEW);
 		col += rim_color.rgb * aastep(0.92, spec) * gloss;
+	}
+	if (wet > 0.0) {
+		col = mix(col, col * vec3(0.68, 0.78, 0.92), wet * (1.0 - emit));
+		col += vec3(0.75, 0.92, 1.0) * aastep(0.88, dot(reflect(-l, n), VIEW)) * 0.45 * wet * (1.0 - emit);
 	}
 	col *= ambient.rgb;
 	col = mix(col, base, emit);

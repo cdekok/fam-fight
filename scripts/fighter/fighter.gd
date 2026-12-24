@@ -83,6 +83,28 @@ const COLLAR_TIME := 3.5        # how long a smashed guitar hangs round the neck
 const PAINT_WIPE := 0.22        # seconds of blindness each button press wipes off
 const PAINT_STEER := 0.55       # how much of the stick still gets through
 const PAINT_FLIP := 0.35        # chance per stumble that left and right swap
+# Sprayed with a water gun (SuperSoaker): each droplet pushes a bit more, like a floor that moves under you, so you can
+# still walk into it, slowly. After about a second of it you're soaked: dripping, hair flat, and no grip in wet shoes.
+const SPRAY_PUSH := 115.0       # the drift under a steady stream (px/s, at weight 1) ...
+const SPRAY_MAX_PUSH := 175.0   # ... never more than this, however light
+const SPRAY_BUILD := 14.0       # how much of it each droplet adds
+const SPRAY_FADE := 320.0       # px/s² it wears off once the stream stops
+const SPRAY_GUARD := 0.3        # share of the push that gets past a raised guard (and it keeps you dry)
+const SPRAY_DROPS := 60.0       # droplets until you're soaked
+const SPRAY_DROP_DAMAGE := 0.035   # about 2 HP a second, never a knockout
+const SPRAY_TUMBLE := 7.0       # px/s each droplet adds to a body that isn't on its feet
+const WET_TIME := 5.0
+const WET_GRIP := 0.4
+const WET_SLIP_CHANCE := 0.1    # like SLIP_CHANCE
+# Soaked and standing on ice: frozen solid in a block that slides at a touch, until it cracks. Every button press chips a
+# bit off, and a heavy hit smashes it at once.
+const FREEZE_DELAY := 0.4       # soaked this long first
+const FREEZE_TIME := 1.4
+const FREEZE_CHIP := 0.07       # seconds each button press takes off
+const FREEZE_IMMUNITY := 4.0
+const FREEZE_GLIDE := 0.1       # how much of the usual braking a sliding block gets
+const FREEZE_STIFFNESS := 0.95
+const FREEZE_MAX_SLIDE := 160.0 # px/s: the stream can't push a block (or a tumbling body) faster than this
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
 const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
@@ -203,6 +225,18 @@ var _paint_mask: Node2D
 var _blind_timer := 0.0           # the next stumble
 var _blind_wander := 0.0
 var _blind_flip := false
+var _spray_push := 0.0            # the drift from a water gun's stream, px/s
+var _spray_since := 1.0           # seconds since the last droplet
+var _spray_hurt := 0.0            # damage saved up, taken a whole HP at a time
+var _soak := 0.0                  # 0..1: how wet; at 1 you're soaked
+var _wet_time := 0.0              # > 0: soaked
+var _drip_timer := 0.0
+var _wet_since := 0.0             # seconds since getting soaked
+var _spray_dir := 1.0             # which way the last droplet flew
+var _frozen_time := 0.0           # > 0: frozen solid in a block of ice
+var _freeze_immune := 0.0
+var _frozen_pose := {}            # part name -> its rotation relative to the torso
+var _ice: Node2D
 var _welt_time := 0.0
 var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
@@ -401,6 +435,12 @@ func _build_overlays() -> void:
 	_dizzy.visible = false
 	_dizzy.draw.connect(_paint_dizzy)
 	add_child(_dizzy)
+	_ice = Node2D.new()
+	_ice.top_level = true
+	_ice.z_index = 12
+	_ice.visible = false
+	_ice.draw.connect(_paint_ice)
+	add_child(_ice)
 	_collar = Node2D.new()
 	_collar.top_level = true
 	_collar.z_index = 2
@@ -662,7 +702,8 @@ func _physics_process(delta: float) -> void:
 	# Flinching fighters stay on their feet, so brake them like friction would.
 	if alive and grounded and stun_time > 0.0 and _stun_floor > 0.0:
 		var velocity := torso.linear_velocity
-		velocity.x = move_toward(velocity.x, floor_speed(), stats.ground_accel * 0.6 * traction() * delta)
+		velocity.x = move_toward(velocity.x, floor_speed(), stats.ground_accel * 0.6 * traction() * delta
+				* (FREEZE_GLIDE if _frozen_time > 0.0 else 1.0))
 		torso.linear_velocity = velocity
 
 	# Releasing jump early cuts the jump short.
@@ -862,6 +903,10 @@ func _update_timers(delta: float) -> void:
 	_flail_time -= delta
 	_getup_time -= delta
 	_slip_cooldown -= delta
+	_spray_since += delta
+	if _spray_since > 0.05:
+		_spray_push = move_toward(_spray_push, 0.0, SPRAY_FADE * delta)
+		_soak = maxf(0.0, _soak - 0.25 * delta)
 	if _knocked_down and stun_time <= 0.0:
 		_knocked_down = false
 		_flail_time = 0.0
@@ -964,8 +1009,9 @@ func _apply_balance() -> void:
 func _move(move: float, delta: float) -> void:
 	var grip := traction()
 	var accel := stats.ground_accel * grip if grounded else stats.air_accel
-	var drift := floor_speed()
-	var target := move * stats.move_speed * (ICE_GLIDE if grip < 1.0 else 1.0) + drift
+	var icy := floor_grip() < 1.0
+	var drift := floor_speed() + _spray_push
+	var target := move * stats.move_speed * (ICE_GLIDE if icy else 1.0) + drift
 	if grounded and move != 0.0:
 		# Stop at arm's length, starting to brake early enough to not slide into them.
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
@@ -982,8 +1028,8 @@ func _move(move: float, delta: float) -> void:
 		if grip < 1.0:
 			Vfx.sparks(get_parent(), _feet() + Vector2(signf(velocity.x) * 4.0, 0), Color("e8f6ff"), 2, 90.0,
 					Vector2(signf(velocity.x), -0.5))
-			# Turning hard at speed on the ice: sometimes the feet go and you land on your bum.
-			if absf(own) > SLIP_SPEED and _slip_cooldown <= 0.0 and randf() < SLIP_CHANCE:
+			# Turning hard at speed on the ice (or in wet shoes): sometimes the feet go and you land on your bum.
+			if absf(own) > SLIP_SPEED and _slip_cooldown <= 0.0 and randf() < (SLIP_CHANCE if icy else WET_SLIP_CHANCE):
 				slip(signf(own))
 				return
 		else:
@@ -1009,9 +1055,14 @@ func floor_speed() -> float:
 	return 0.0
 
 
-## How much grip the floor gives: 1 normally, less on ice (a level body with a "traction" meta). On ice you
-## speed up and slow down slowly, so you glide on after letting go, and being hit slides you a long way.
+## How much grip you have: the floor's, or less in wet shoes. With little grip you speed up and slow down slowly, so
+## you glide on after letting go, and being hit slides you a long way.
 func traction() -> float:
+	return minf(floor_grip(), WET_GRIP if _wet_time > 0.0 and grounded else 1.0)
+
+
+## How much grip the floor gives: 1 normally, less on ice (a level body with a "traction" meta).
+func floor_grip() -> float:
 	if grounded and is_instance_valid(ground_body) and ground_body.has_meta("traction"):
 		return float(ground_body.get_meta("traction"))
 	return 1.0
@@ -1319,6 +1370,8 @@ func _apply_pose(delta: float) -> void:
 		_apply_sting_pose(base)
 	if _strum_time > 0.0 and alive:
 		_apply_strum_pose(base)
+	if _frozen_time > 0.0 and alive:
+		_hold_frozen_pose()
 	if _flail_time > 0.0 and alive and not grounded:
 		_apply_flail_pose(base)
 	if _getup_time > 0.0 and alive:
@@ -1508,6 +1561,25 @@ func set_aim(vertical: float, move_name := "punch") -> void:
 		_aim_angle = -0.6
 	else:
 		_aim_angle = 0.05 if move_name == "punch" else 0.5   # kicks go up to belly height
+
+
+## Aim at this angle exactly (radians, up is positive): for a weapon that keeps aiming while it's in use.
+func aim_at(angle: float) -> void:
+	_aim_angle = angle
+
+
+## The up (-1) / down (1) stick, and whether an action's button is down, for a weapon that is held on.
+func stick_vertical() -> float:
+	return Input.get_axis(_act("up"), _act("down"))
+
+
+func holds(action: String) -> bool:
+	return Input.is_action_pressed(_act(action))
+
+
+## Every body part's RID, to leave this fighter out of a physics query.
+func body_rids() -> Array[RID]:
+	return _rids
 
 
 func is_attacking() -> bool:
@@ -1747,6 +1819,8 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	var from_front := signf(kb.x) != float(facing) if absf(kb.x) > 1.0 else true
 	var launched := heavy and kb.length() > LAUNCH_SPEED
 	if heavy:
+		if _frozen_time > 0.0:
+			_thaw()   # smashed out of the ice
 		drop_weapon()
 		stun_time = maxf(stun_time, 0.25 + kb.length() / 1400.0)
 		_stun_floor = 0.0
@@ -2049,6 +2123,185 @@ func paint_blind(time: float, colors: Array) -> void:
 	_set_face("hurt", 0.4)
 
 
+## A droplet from a water gun's stream, flying along `dir`: a push, a little wetter, next to no damage. It isn't a hit:
+## no flinch, no combo, and a guard facing it keeps you dry.
+func spray(dir: Vector2, by: Fighter) -> void:
+	if not alive or invulnerable:
+		return
+	if by and by != self:
+		_last_attacker = by
+		_last_hit_time = Time.get_ticks_msec() / 1000.0
+	_spray_since = 0.0
+	_spray_dir = signf(dir.x) if dir.x != 0.0 else _spray_dir
+	var guarded := blocking and _faces_hit(dir * 10.0, by)
+	var push := minf(SPRAY_PUSH / stats.weight, SPRAY_MAX_PUSH) * knockback_scale * (SPRAY_GUARD if guarded else 1.0)
+	if ride and is_instance_valid(ride):
+		ride.shove(dir.x * SPRAY_TUMBLE / stats.weight)
+	elif stun_time > 0.0:
+		for part: RigidBody2D in parts.values():
+			if part.linear_velocity.x * signf(dir.x) < FREEZE_MAX_SLIDE:
+				part.linear_velocity.x += dir.x * SPRAY_TUMBLE / stats.weight
+	else:
+		_spray_push = move_toward(_spray_push, dir.x * push, SPRAY_BUILD)
+	if guarded:
+		return
+	_spray_hurt += SPRAY_DROP_DAMAGE
+	if _spray_hurt >= 1.0:
+		_spray_hurt -= 1.0
+		hp = maxf(minf(hp, 1.0), hp - 1.0)
+		health_changed.emit(self)
+		if by and by != self:
+			by.add_meter(by.stats.ult_gain_dealt)
+	if _wet_time > 0.0:
+		_wet_time = WET_TIME
+		return
+	_soak += 1.0 / _drops_to_soak()
+	if _soak >= 1.0:
+		_get_soaked()
+
+
+func _drops_to_soak() -> float:
+	return SPRAY_DROPS
+
+
+func _get_soaked() -> void:
+	_soak = 1.0
+	_wet_since = 0.0
+	_wet_time = WET_TIME
+	_drip_timer = 0.0
+	_set_face("wince", 0.6)
+	Audio.play_at("splash", torso.global_position, -9.0, 1.35)
+	Vfx.sparks(get_parent(), face_point(), WaterStream.WATER_LIGHT, 10, 130.0)
+	Vfx.comic_word(get_parent(), face_point() + Vector2(0, -10), ["KLETSNAT!", "SOAKED!", "DRUIP!"].pick_random(),
+			WaterStream.WATER, true)
+
+
+func is_soaked() -> bool:
+	return _wet_time > 0.0
+
+
+## How wet the fighter looks, 0..1 (Puppet3D): it comes on with the spray and dries off over the last second.
+func wetness() -> float:
+	return clampf(_wet_time, 0.0, 1.0) if _wet_time > 0.0 else _soak * 0.6
+
+
+## Soaked on the ice: everything stops mid-movement in a block of ice.
+func freeze_solid() -> void:
+	if not alive or invulnerable or _frozen_time > 0.0:
+		return
+	if _move_name != "":
+		(_trails[_attack_limb] as SwingTrail).emitting = false
+		_move_name = ""
+		_attack_elapsed = -1.0
+	drop_weapon()
+	_frozen_time = FREEZE_TIME
+	stun_time = maxf(stun_time, FREEZE_TIME)
+	_stun_floor = FREEZE_STIFFNESS
+	stiffness = FREEZE_STIFFNESS
+	_recoil_time = 0.0
+	_frozen_pose.clear()
+	for part_name: String in parts:
+		_frozen_pose[part_name] = wrapf((parts[part_name] as RigidBody2D).global_rotation - torso.global_rotation, -PI, PI)
+	_set_face("twang", FREEZE_TIME)
+	_ice.visible = true
+	Audio.play_at("freeze", torso.global_position, -3.0)
+	Vfx.comic_word(get_parent(), face_point() + Vector2(0, -12), ["BEVROREN!", "BRRR!", "IJSKOUD!"].pick_random(),
+			Color("bfe9ff"), true)
+
+
+func is_frozen() -> bool:
+	return _frozen_time > 0.0
+
+
+func _hold_frozen_pose() -> void:
+	for part_name: String in _frozen_pose:
+		if part_name != "Torso":
+			_drive(parts[part_name], torso.global_rotation + float(_frozen_pose[part_name]), 40.0, 0.8)
+
+
+func _update_frozen(delta: float) -> void:
+	_frozen_time -= delta
+	for action in ["attack", "kick", "jump", "pickup", "block"]:
+		if alive and Input.is_action_just_pressed(_act(action)):
+			_frozen_time -= FREEZE_CHIP
+			Vfx.shards(get_parent(), torso.global_position, 2)
+	if _frozen_time <= 0.0 or not alive:
+		_thaw()
+		if alive:
+			stun_time = minf(stun_time, 0.05)
+			_getup_time = GETUP_TIME   # shake it off
+		return
+	_ice.global_position = torso.global_position
+	_ice.queue_redraw()
+
+
+## Out of the ice, one way or the other: the block bursts and the water goes with it.
+func _thaw() -> void:
+	_frozen_time = 0.0
+	_freeze_immune = FREEZE_IMMUNITY
+	_ice.visible = false
+	_wet_time = 0.0
+	_soak = 0.0
+	_set_face("wince", 0.3)
+	Vfx.shards(get_parent(), torso.global_position, 14)
+	Audio.play_at("ice_break", torso.global_position, -3.0)
+
+
+## The block: a chunky see-through slab round the whole body, shivering and cracking as it gives way.
+func _paint_ice() -> void:
+	var box := Rect2(Vector2.ZERO, Vector2.ZERO)
+	for part: RigidBody2D in parts.values():
+		box = box.expand(part.global_position - torso.global_position)
+	box = box.grow_individual(9.0 * _s, 11.0 * _hs, 9.0 * _s, 0.0)
+	box.end.y = _ride_now()   # standing on the floor
+	var left := _frozen_time / FREEZE_TIME
+	if left < 0.35:
+		box.position.x += sin(_anim_t * 90.0) * 0.8
+	var a := box.position
+	var b := box.end
+	var cut := 4.0 * _s
+	var block := PackedVector2Array([Vector2(a.x + cut, a.y), Vector2(b.x - cut * 1.6, a.y + 1), Vector2(b.x, a.y + cut),
+			Vector2(b.x + 1, b.y - cut), Vector2(b.x - 1, b.y), Vector2(a.x, b.y), Vector2(a.x - 1, b.y - cut * 2.0),
+			Vector2(a.x, a.y + cut * 1.4)])
+	_ice.draw_colored_polygon(block, Color(0.62, 0.87, 1.0, 0.5))
+	var w := box.size.x
+	_ice.draw_colored_polygon(PackedVector2Array([Vector2(a.x + w * 0.15, a.y + 3), Vector2(a.x + w * 0.34, a.y + 3),
+			Vector2(a.x + w * 0.2, b.y - 5), Vector2(a.x + w * 0.06, b.y - 5)]), Color(1, 1, 1, 0.38))   # shine
+	_ice.draw_line(Vector2(b.x - w * 0.16, a.y + cut * 1.5), Vector2(b.x - w * 0.22, a.y + box.size.y * 0.45), Color(1, 1, 1, 0.5), 1.5)
+	block.append(block[0])
+	_ice.draw_polyline(block, Color("2a5f8c"), 1.6)
+	# Cracks spread from the middle of the right side as the time runs out.
+	var from := Vector2(b.x, a.y + box.size.y * 0.55)
+	for i in int((1.0 - left) * 5.0):
+		var to := from + Vector2(-w * (0.35 + 0.1 * (i % 2)), box.size.y * [-0.3, 0.25, -0.12, 0.38, 0.06][i])
+		var mid := from.lerp(to, 0.5) + Vector2(2, -3 + i)
+		_ice.draw_polyline(PackedVector2Array([from, mid, to]), Color(0.95, 1.0, 1.0, 0.95), 1.0)
+
+
+func _update_wet(delta: float) -> void:
+	_freeze_immune -= delta
+	if _frozen_time > 0.0:
+		_update_frozen(delta)
+		return
+	if _wet_time <= 0.0:
+		return
+	_wet_since += delta
+	if grounded and floor_grip() < 1.0 and _wet_since > FREEZE_DELAY and _freeze_immune <= 0.0 and stun_time <= 0.0 \
+			and ride == null and not (ultimate and ultimate.is_running()):
+		freeze_solid()
+		return
+	_wet_time -= delta
+	if _wet_time <= 0.0:
+		_wet_time = 0.0
+		_soak = 0.0
+		return
+	_drip_timer -= delta
+	if _drip_timer <= 0.0:
+		_drip_timer = 0.14
+		var at := torso.global_position + Vector2(randf_range(-7, 7), randf_range(-14, 8)) * _s
+		Vfx.sparks(get_parent(), at, WaterStream.WATER, 1, 35.0, Vector2.DOWN)
+
+
 func is_blinded() -> bool:
 	return _paint_time > 0.0
 
@@ -2234,6 +2487,7 @@ func _update_visuals(delta: float) -> void:
 			_collar.queue_redraw()
 	_update_squash(delta)
 	_update_scorch(delta)
+	_update_wet(delta)
 	if _welt_time > 0.0:
 		_welt_time -= delta
 		(torso.get_node("Art") as Node2D).queue_redraw()

@@ -227,6 +227,16 @@ static func teeth(parent: Node, at: Vector2, knockback: Vector2) -> void:
 				"r": randf() * TAU, "s": randf_range(-16, 16), "w": 2.6, "c": Color("fffdf2"), "f": 0.0})
 
 
+## Chunks of a block of ice bursting off somebody.
+static func shards(parent: Node, at: Vector2, count: int) -> void:
+	var fx := _make(parent, Kind.SPLINTERS, at, Color("d8f4ff"), 0.9)
+	fx.z_index = 23
+	for i in count:
+		fx._particles.append({"p": Vector2(randf_range(-8, 8), randf_range(-16, 14)),
+				"v": Vector2(randf_range(-150, 150), randf_range(-240, -60)), "r": randf() * TAU, "s": randf_range(-14, 14),
+				"w": randf_range(2.0, 4.5), "c": [Color("d8f4ff"), Color("9fdcff"), Color("ffffff")].pick_random(), "f": 0.0})
+
+
 ## Wooden splinters and a snapped string or two flying off a smashed guitar.
 static func splinters(parent: Node, at: Vector2, col: Color, count: int) -> void:
 	var fx := _make(parent, Kind.SPLINTERS, at, col, 0.9)
