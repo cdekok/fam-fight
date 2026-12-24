@@ -6,7 +6,6 @@ extends Weapon
 ## The see-through tank shows what's left. Empty, attack only dribbles once, and the next press throws it.
 ## In a level's water (Level.ponds), held or lying, it fills up again. An empty one left on dry land poofs away.
 
-const TANK_TIME := 3.0          # seconds of spray in a full tank
 const REFILL_TIME := 1.5
 const HOVER_DRAIN := 2.0        # spraying yourself up in the air empties it this much faster
 const HOVER_FORCE := 1500.0     # px/s² up (gravity is 980)
@@ -25,13 +24,17 @@ const AIM_DOWN := -1.4          # in the air: straight at the floor
 const HISS_EVERY := 0.17
 const EMPTY_LIFETIME := 4.0
 const MUZZLE := Vector2(2.5, 20)
-const TANK := Rect2(5.5, -3, 5, 12)   # local, x is up
-
-const BODY := Color("ffd23f")
-const BODY_DARK := Color("d99a1e")
-const ACCENT := Color("e8413c")
 const GLASS := Color("e4f6ee")
 const INK := Color("1e1820")
+
+## Seconds of spray in a full tank.
+var tank_time := 3.0
+## How hard the stream pushes (1 = normal).
+var push := 1.0
+var tank := Rect2(5.5, -3, 5, 12)   # local, x is up
+var body_color := Color("ffd23f")
+var body_dark := Color("d99a1e")
+var accent := Color("e8413c")
 
 ## What's in the tank, 0..1.
 var water := 1.0
@@ -71,6 +74,7 @@ func _build() -> void:
 	_art.draw.connect(_paint)
 	add_child(_art)
 	_stream = WaterStream.new()
+	_stream.push = push
 	add_child(_stream)
 
 
@@ -138,7 +142,7 @@ func _attack_step() -> void:
 	var hovering := _aim < -1.0 and not holder.grounded
 	if hovering:
 		_hover(delta)
-	water = maxf(0.0, water - delta / TANK_TIME * (HOVER_DRAIN if hovering else 1.0))
+	water = maxf(0.0, water - delta / tank_time * (HOVER_DRAIN if hovering else 1.0))
 	_hiss_t -= delta
 	if _hiss_t <= 0.0:
 		_hiss_t = HISS_EVERY
@@ -232,22 +236,22 @@ func _on_released() -> void:
 
 func _paint() -> void:
 	# Grip, raked back, and the pump under the barrel.
-	_poly(PackedVector2Array([Vector2(0, -4), Vector2(0, 1), Vector2(-7, -1), Vector2(-7, -6)]), ACCENT)
+	_poly(PackedVector2Array([Vector2(0, -4), Vector2(0, 1), Vector2(-7, -1), Vector2(-7, -6)]), accent)
 	_art.draw_polyline(PackedVector2Array([Vector2(0, 2), Vector2(-3, 2.5), Vector2(-3, 5), Vector2(0, 6)]), INK, 1.0)
-	_poly(rect_points(Vector2(-2.5, 9), Vector2(0.5, 15)), ACCENT)
+	_poly(rect_points(Vector2(-2.5, 9), Vector2(0.5, 15)), accent)
 	# The tank on top, with the water in it.
-	_poly(rect_points(TANK.position, TANK.end), GLASS)
+	_poly(rect_points(tank.position, tank.end), GLASS)
 	if water > 0.0:
-		var height := TANK.size.x * water
-		_art.draw_rect(Rect2(TANK.position.x, TANK.position.y + 0.5, height, TANK.size.y - 1.0), WaterStream.WATER)
-		_art.draw_rect(Rect2(TANK.position.x + height - 0.8, TANK.position.y + 0.5, 0.8, TANK.size.y - 1.0),
+		var height := tank.size.x * water
+		_art.draw_rect(Rect2(tank.position.x, tank.position.y + 0.5, height, tank.size.y - 1.0), WaterStream.WATER)
+		_art.draw_rect(Rect2(tank.position.x + height - 0.8, tank.position.y + 0.5, 0.8, tank.size.y - 1.0),
 				WaterStream.WATER_LIGHT)
-	_poly(rect_points(Vector2(7, 9), Vector2(9.5, 11)), ACCENT)   # the filler cap
+	_poly(rect_points(Vector2(7, 9), Vector2(9.5, 11)), accent)   # the filler cap
 	# Body, barrel and nozzle.
-	_poly(rect_points(Vector2(0, -6), Vector2(5, 13)), BODY)
-	_art.draw_rect(Rect2(0.5, -5.5, 1.5, 18), BODY_DARK)
-	_poly(rect_points(Vector2(1, 13), Vector2(4, 18)), BODY)
-	_poly(rect_points(Vector2(0.5, 17.5), Vector2(4.5, 20)), ACCENT)
+	_poly(rect_points(Vector2(0, -6), Vector2(5, 13)), body_color)
+	_art.draw_rect(Rect2(0.5, -5.5, 1.5, 18), body_dark)
+	_poly(rect_points(Vector2(1, 13), Vector2(4, 18)), body_color)
+	_poly(rect_points(Vector2(0.5, 17.5), Vector2(4.5, 20)), accent)
 
 
 func _poly(points: PackedVector2Array, col: Color) -> void:

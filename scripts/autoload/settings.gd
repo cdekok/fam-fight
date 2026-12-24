@@ -59,6 +59,8 @@ var friendly_fire := false
 var wins_to_win := 5
 var weapon_drops := "normal"
 var ultimates := true
+## A golden weapon for whoever keeps losing (see ComebackGift).
+var comeback_gift := true
 var sudden_death := 60
 var cpu_level := "normal"
 ## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
@@ -116,6 +118,7 @@ func _load_rules(cfg: ConfigFile) -> void:
 	wins_to_win = pick.call("wins_to_win", WINS_CHOICES, wins_to_win)
 	weapon_drops = pick.call("weapon_drops", WEAPON_DROPS.keys(), weapon_drops)
 	ultimates = pick.call("ultimates", [true, false], ultimates)
+	comeback_gift = pick.call("comeback_gift", [true, false], comeback_gift)
 	sudden_death = pick.call("sudden_death", SUDDEN_DEATH_CHOICES, sudden_death)
 	cpu_level = pick.call("cpu_level", CPU_SKILL.keys(), cpu_level)
 
@@ -135,6 +138,7 @@ func save() -> void:
 	cfg.set_value("match", "wins_to_win", wins_to_win)
 	cfg.set_value("match", "weapon_drops", weapon_drops)
 	cfg.set_value("match", "ultimates", ultimates)
+	cfg.set_value("match", "comeback_gift", comeback_gift)
 	cfg.set_value("match", "sudden_death", sudden_death)
 	cfg.set_value("match", "cpu_level", cpu_level)
 	cfg.set_value("audio", "music_volume", music_volume)

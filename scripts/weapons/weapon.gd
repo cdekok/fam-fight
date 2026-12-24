@@ -10,6 +10,9 @@ signal hit_landed(strength: float, at: Vector2, color: Color)
 const WEAPON_LAYER := 4
 const HOLD_POSE := Vector3(0.6, 1.4, 25.0)   # upper arm, forearm, drive gain
 const OUTLINE_INK := Color("1e1820")
+const GOLD_DARK := Color("b8791a")
+const GOLD_MID := Color("ffcf3d")
+const GOLD_LIGHT := Color("fff6c8")
 const GLINT_PART := 0.18   # the twinkle takes the first 18% of each glint cycle
 
 @export var weapon_name := "Weapon"
@@ -20,6 +23,8 @@ const GLINT_PART := 0.18   # the twinkle takes the first 18% of each glint cycle
 @export var throw_spin := 14.0
 ## False for level ammo (the rink's snowballs): it doesn't count toward the arena's limit on sky drops.
 @export var counts_as_drop := true
+## From a ComebackGift: painted gold, with a glow around it.
+@export var golden := false
 @export_group("Sounds and effects")
 ## Sound names from the Audio autoload.
 @export var swing_sound := "whoosh"
@@ -45,6 +50,7 @@ var _land_cooldown := 0.0
 var _trail: SwingTrail
 var _glint: Node2D
 var _glint_t := 0.0
+var _halo: Node2D
 var _glint_at := Vector2.ZERO
 var _shadow: Node2D
 var _shape_layers := {}   # z -> {canvas, shapes}: see _add_poly
@@ -63,6 +69,12 @@ func _ready() -> void:
 	add_to_group("weapons")
 	body_entered.connect(_on_body_entered)
 	_build()
+	if golden:
+		_halo = Node2D.new()
+		_halo.z_index = -1
+		_halo.position = tip * 0.6
+		_halo.draw.connect(_paint_halo)
+		add_child(_halo)
 	_trail = SwingTrail.new()
 	_trail.target = trail_point
 	_trail.width = 5.0
@@ -152,6 +164,11 @@ func _unfreeze(velocity: Vector2, spin: float) -> void:
 
 
 func _on_picked_up() -> void:
+	pass
+
+
+## A swing hit a fighter (after the damage; not if it was blocked).
+func _on_swing_hit(_other: Fighter) -> void:
 	pass
 
 
@@ -252,6 +269,7 @@ func _try_hit(body: Node, damage: float, knockback: float, lift: float) -> void:
 	hit_landed.emit(damage / 5.0, at, holder.stats.vfx_color)
 	Audio.play_at(hit_sound, at)
 	Vfx.comic_word(get_parent(), at, hit_word, holder.stats.vfx_color, true)
+	_on_swing_hit(other)
 
 
 # --- Thrown -----------------------------------------------------------------
@@ -323,6 +341,8 @@ func _on_body_entered(body: Node) -> void:
 ## Weapons lying around twinkle now and then, so players notice them.
 func _process(delta: float) -> void:
 	_update_shadow()
+	if _halo:
+		_halo.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 160.0)
 	if _glint == null:
 		return
 	var lying := holder == null and _thrown_time <= 0.0
@@ -375,7 +395,36 @@ func _paint_glint() -> void:
 	_glint.draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE)
 
 
+func _paint_halo() -> void:
+	for i in 4:
+		_halo.draw_circle(Vector2.ZERO, 16.0 - i * 3.0, Color(GOLD_MID, 0.13))
+
+
 # --- Helpers for subclasses -------------------------------------------------
+
+## Used up: it falls to pieces, in the holder's hand or wherever it is. Call it deferred from an attack or a collision.
+func shatter() -> void:
+	if is_queued_for_deletion():
+		return
+	if is_instance_valid(holder) and holder.weapon == self:
+		holder.weapon = null
+	holder = null
+	remove_from_group("weapons")
+	var at := trail_point()
+	Vfx.sparks(get_parent(), at, GOLD_MID, 16, 200.0)
+	Vfx.smoke(get_parent(), at, 4)
+	Vfx.comic_word(get_parent(), at + Vector2(0, -14), "KRAK!", GOLD_MID)
+	Audio.play_at("clatter", at)
+	Audio.play_at("ting", at, -4.0)
+	queue_free()
+
+
+## `col` in shades of gold, as light or dark as it was.
+static func gilded(col: Color) -> Color:
+	var light := col.get_luminance()
+	return GOLD_DARK.lerp(GOLD_MID, light * 2.0) if light < 0.5 else GOLD_MID.lerp(GOLD_LIGHT, light * 2.0 - 1.0)
+
+
 
 func _add_shape(shape: Shape2D, at: Vector2) -> void:
 	var collision := CollisionShape2D.new()
@@ -395,7 +444,7 @@ func _add_poly(points: PackedVector2Array, col: Color, z := 0, outlined := true)
 		layer = {"canvas": canvas, "shapes": []}
 		_shape_layers[z] = layer
 		BakedArt.connect_painter(canvas, _paint_shapes, [layer.shapes])
-	layer.shapes.append([points, col, outlined])
+	layer.shapes.append([points, gilded(col) if golden else col, outlined])
 	(layer.canvas as Node2D).queue_redraw()
 
 

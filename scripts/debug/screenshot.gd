@@ -30,6 +30,8 @@ extends SceneTree
 ## the banner). mode "won": P2 is knocked out at match point, and the finale and its menu follow (shoot at 6 s for
 ## the awards, 11 s for the menu). `--four`: with four players; `--awards <n>`: they get the silly awards from the nth on.
 ## `--teams` (with "four", "won --four", an ultimate, or the select): a 2 vs 2, P1 and P3 against P2 and P4.
+## mode "comeback": P2 gets Grandma's present, opens it and uses what's in it (`--gift <golden_pan|golden_slipper|mega_soaker>`)
+## on P1; saves a burst of frames.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -168,6 +170,8 @@ func _process(delta: float) -> bool:
 			_next_frame = _t + (0.08 if "--still" in OS.get_cmdline_user_args() else 0.25)
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
+	if _mode == "comeback":
+		_comeback_shots()
 	if _mode.begins_with("kick"):
 		_scene.spawn_weapons = false
 		var start := 3.0
@@ -227,6 +231,35 @@ func _process(delta: float) -> bool:
 
 var _pressed := {}
 var _sled_placed := false
+var _gift_opened := 0.0
+
+
+func _comeback_shots() -> void:
+	_scene.spawn_weapons = false
+	var p1 = _scene.fighters[0]
+	var p2 = _scene.fighters[1]
+	var args := OS.get_cmdline_user_args()
+	if _frame == 0 and _t > 2.2:
+		_frame = 1
+		if "--gift" in args:
+			_scene.gift_type = load("res://scripts/weapons/%s.gd" % args[args.find("--gift") + 1])
+		_scene._send_gift(1)
+	if _frame == 0:
+		return
+	if p2.weapon and _gift_opened == 0.0:
+		_gift_opened = _t
+		var by: Vector2 = p2.torso.global_position + Vector2(p2.facing * (24 if p2.weapon.weapon_name == "Golden Frying Pan" else 80), -6) - p1.torso.global_position
+		for part in p1.parts.values():
+			part.global_position += by
+	var gift = _scene._gift if is_instance_valid(_scene._gift) else null
+	var dx: float = gift.global_position.x - p2.torso.global_position.x if gift else 0.0
+	_hold("p2_left", _t > 3.6 and dx < -8.0)
+	_hold("p2_right", _t > 3.6 and dx > 8.0)
+	_hold("p2_attack", _gift_opened > 0.0 and _t > _gift_opened + 0.6 and _t < _gift_opened + 1.8)
+	if _t >= _next_frame and _frame < 30:
+		_next_frame = _t + 0.15
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
 
 
 func _sled_shots() -> void:

@@ -15,6 +15,9 @@ const WATER := Color("5cc4f2")
 const WATER_LIGHT := Color("d8f4ff")
 const INK := Color("1f5f94")
 
+## How hard the droplets push (1 = normal).
+var push := 1.0
+
 ## The droplets, oldest first: {at, v, age, joined (to the one before it), by}.
 var _drops: Array[Dictionary] = []
 var _splashes: Array[Dictionary] = []   # {at, v, age}
@@ -61,7 +64,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		var body: Node = hit.collider
 		if body.has_meta("fighter"):
-			(body.get_meta("fighter") as Fighter).spray((drop.v as Vector2).normalized(), by)
+			(body.get_meta("fighter") as Fighter).spray((drop.v as Vector2).normalized(), by, push)
 		_splash(hit.position, hit.normal)
 	_drops = flying
 	var falling: Array[Dictionary] = []
@@ -89,7 +92,7 @@ func _draw() -> void:
 			var drop := _drops[i]
 			var at: Vector2 = drop.at
 			var spread := clampf(drop.age / 0.6, 0.0, 1.0)   # it thins out and breaks up on the way
-			var width := lerpf(3.0, 1.8, spread)
+			var width := lerpf(3.0, 1.8, spread) * sqrt(push)
 			var col := [INK, WATER, WATER_LIGHT][pass_index] as Color
 			var w: float = [width + 1.4, width, width * 0.35][pass_index]
 			var shift := Vector2(0, -width * 0.25) if pass_index == 2 else Vector2.ZERO

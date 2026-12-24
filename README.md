@@ -19,7 +19,11 @@ the one you are on, Punch goes back to your fighter. The mouse works too.
 Tab (or clicking a stick) shows the table of keys there.
 
 **Match rules:** press Taunt (E, L or RT) on the character select, or pick Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,
-sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.
+the comeback gift, sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.
+
+**Comeback gift:** lose 3 rounds in a row (2 in a first to 3) and Grandma drops a present next to you. Only you can open it, by
+walking into it. There is a golden weapon inside for this round: a frying pan that breaks after 3 hits, a slipper that flies back
+to you, or a Mega Soaker. But anybody can knock it out of your hands and take it.
 
 **2 vs 2:** set Mode to *2 vs 2* on the character select (or in the match rules). Press Up, then Left/Right, to switch teams (before locking in),
 and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and

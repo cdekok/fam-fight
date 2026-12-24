@@ -109,6 +109,10 @@ func _decide() -> void:
 		_press("block", randf_range(0.2, 0.45) * lerpf(1.0, 0.6, _mastery()))
 		_steer(0.0)
 		return
+	var gift := _my_gift()
+	if gift and dist > 40.0:
+		_travel(gift.global_position - me, me)
+		return
 	var goal := to
 	if fighter.weapon == null and fighter.grounded:
 		var w := _weapon_nearby(me, dist)
@@ -188,7 +192,7 @@ func _use_weapon(to: Vector2, side: float) -> bool:
 	if fighter.weapon is SuperSoaker:
 		return _use_soaker(fighter.weapon, to, side)
 	var throws := fighter.weapon is Slipper or fighter.weapon is SnowballWeapon
-	if level_with and absf(to.x) > 60.0 and absf(to.x) < 220.0 and randf() < (0.3 if throws else 0.02):
+	if level_with and absf(to.x) > 60.0 and absf(to.x) < 220.0 and randf() < (0.3 if throws else (0.0 if fighter.weapon.golden else 0.02)):
 		_face(side)
 		_press("pickup")
 		return true
@@ -271,6 +275,14 @@ func _pick_target(me: Vector2) -> Fighter:
 			best = f
 			best_score = score
 	return best
+
+
+func _my_gift() -> ComebackGift:
+	for node in get_tree().get_nodes_in_group("gifts"):
+		var gift := node as ComebackGift
+		if gift and gift.fighter == fighter and not gift.is_queued_for_deletion():
+			return gift
+	return null
 
 
 func _weapon_nearby(me: Vector2, enemy_distance: float) -> Weapon:

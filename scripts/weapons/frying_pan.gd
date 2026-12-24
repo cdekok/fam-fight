@@ -4,10 +4,11 @@ extends Weapon
 
 const WINDUP := 0.12
 const STRIKE_END := 0.26
-const DAMAGE := 18.0
-const KNOCKBACK := 520.0
-const LIFT := 160.0
 const HEAD_CENTER := Vector2(0, 15)
+
+var damage := 18.0
+var knockback := 520.0
+var lift := 160.0
 
 
 func _init() -> void:
@@ -51,8 +52,8 @@ func arm_pose() -> Vector3:
 
 func _attack_step() -> void:
 	if _attack_t >= WINDUP and _attack_t <= STRIKE_END:
-		_hit_circle(to_global(HEAD_CENTER), 7.0, DAMAGE, KNOCKBACK, LIFT)
-		_hit_circle(to_global(Vector2(0, 6)), 5.0, DAMAGE, KNOCKBACK, LIFT)   # the handle end counts too
+		_hit_circle(to_global(HEAD_CENTER), 7.0, damage, knockback, lift)
+		_hit_circle(to_global(Vector2(0, 6)), 5.0, damage, knockback, lift)   # the handle end counts too
 
 
 func grab_point() -> Vector2:

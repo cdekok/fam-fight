@@ -27,6 +27,13 @@ const FIRST_WEAPON_DELAY := 1.5
 const SUSHI := preload("res://scripts/weapons/sushi.gd")
 const SUSHI_INTERVAL := Vector2(25.0, 40.0)
 
+# Keep losing and Grandma drops a present with one of these in it (Settings.comeback_gift).
+const GIFT_TYPES := [
+	preload("res://scripts/weapons/golden_pan.gd"),
+	preload("res://scripts/weapons/golden_slipper.gd"),
+	preload("res://scripts/weapons/mega_soaker.gd"),
+]
+
 # Sudden death: a round that lasts longer than Settings.sudden_death gets a rain of weapons, and everyone flies
 # further with every second. If that doesn't settle it either, everybody gets hungry and loses HP.
 const SUDDEN_WEAPON_INTERVAL := Vector2(0.5, 1.1)
@@ -84,6 +91,11 @@ var _round_time := 0.0
 var _sudden := false
 var _clock: Label
 var _silly := SillyAwards.new()
+var _lost := {}                   # side (Game.side_of) -> rounds lost in a row
+var _first_out := {}              # side -> the player on it who was knocked out first in the last round
+var _gift: ComebackGift = null
+## The debug runs can choose what is in the present (null = a random one of GIFT_TYPES).
+var gift_type: GDScript = null
 var _stage_pick := ""             # Game.level_id when this match started
 
 const WIN_LINES := ["Dinner is on the loser", "Mum saw everything", "Not in the good living room!", "Somebody call Grandma",
@@ -218,6 +230,11 @@ func _start_round() -> void:
 	fighters.clear()
 	for w in get_tree().get_nodes_in_group("weapons"):
 		w.queue_free()
+	if is_instance_valid(_gift):
+		_gift.queue_free()
+	_gift = null
+	var helped := _player_to_help()
+	_first_out.clear()
 	_weapon_timer = FIRST_WEAPON_DELAY
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	level.reset_round()
@@ -269,7 +286,7 @@ func _start_round() -> void:
 		_cards[i].visible = true
 	for f in fighters:
 		f.pass_through_teammates()
-	_announce_round()
+	_announce_round(helped)
 
 
 ## Where each player starts: the level's spots in player order, or in a team match one team left and the other right.
@@ -299,7 +316,7 @@ func _side(side: int) -> Array[Fighter]:
 	return fighters.filter(func(f: Fighter) -> bool: return Game.side_of(f.player_index) == side)
 
 
-func _announce_round() -> void:
+func _announce_round(helped: int) -> void:
 	var round_number := _round
 	_show_banner("ROUND %d" % round_number, LOGO_BLUE, 0.0, _round_line())
 	Audio.play("round")
@@ -309,6 +326,62 @@ func _announce_round() -> void:
 		Audio.play("fight")
 		Audio.play("bell", -6.0)
 		flash(Color(1, 0.95, 0.8), 0.25)
+	if helped < 0:
+		return
+	await get_tree().create_timer(1.0, true, false, true).timeout
+	if _round == round_number and not round_over:
+		_send_gift(helped)
+
+
+# --- Comeback gift ----------------------------------------------------------
+
+## How many rounds in a row you have to lose for a present: soon enough to still turn the match around.
+## 0 = never (one round decides the match).
+func _losses_for_gift() -> int:
+	if not Settings.comeback_gift or Settings.wins_to_win <= 1:
+		return 0
+	return 2 if Settings.wins_to_win <= 3 else 3
+
+
+## The player who gets a present this round, or -1. Only one a round: for the side that has been losing the longest, then
+## the one with the fewest wins. In a team it goes to whoever was knocked out first.
+func _player_to_help() -> int:
+	var needed := _losses_for_gift()
+	if needed == 0:
+		return -1
+	var best := -1
+	var best_score := -INF
+	for side: int in _lost:
+		if _lost[side] < needed or not _first_out.has(side):
+			continue
+		var player: int = _first_out[side]
+		var score: float = _lost[side] * 100.0 - wins[player] + randf() * 0.5
+		if score > best_score:
+			best = player
+			best_score = score
+	return best
+
+
+func _send_gift(player: int) -> void:
+	for f in fighters:
+		if f.player_index == player and f.alive:
+			_gift = ComebackGift.new()
+			_gift.fighter = f
+			_gift.type = gift_type if gift_type else GIFT_TYPES.pick_random()
+			_gift.arena = self
+			add_child(_gift)
+			_show_banner("GRANDMA'S HELP!", f.color.darkened(0.1), 0.9, "A present for %s" % f.stats.display_name)
+			Audio.play("sparkle")
+
+
+## Count the rounds everybody lost in a row. A draw changes nothing.
+func _count_losses(winner: int) -> void:
+	if winner < 0:
+		return
+	for f in fighters:
+		_lost[Game.side_of(f.player_index)] = _lost.get(Game.side_of(f.player_index), 0)
+	for side: int in _lost:
+		_lost[side] = 0 if side == winner else _lost[side] + 1
 
 
 ## A line under the round number: match point if somebody is one win away, or else a house rule.
@@ -409,6 +482,7 @@ func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:
 func _end_round(side: int) -> void:
 	round_over = true
 	_end_freeze()
+	_count_losses(side)
 	var winners := _side(side)
 	if not winners.is_empty():
 		for f in winners:
@@ -683,6 +757,8 @@ func _ko_blast(f: Fighter) -> void:
 
 ## A fighter knocked out by damage (not by flying off the screen): a K.O.! bubble and a puff of smoke.
 func _on_fighter_died(f: Fighter) -> void:
+	if not round_over and not _first_out.has(Game.side_of(f.player_index)):
+		_first_out[Game.side_of(f.player_index)] = f.player_index
 	if not level.kill_rect.has_point(f.torso.global_position):
 		return
 	var at := f.torso.global_position

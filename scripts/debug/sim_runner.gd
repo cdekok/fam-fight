@@ -32,6 +32,9 @@ extends SceneTree
 ## shows who won and how long the rounds took. `gift=super_soaker`: everyone starts each round holding one.
 ## `teams=0,0,1,1` (four fighters): a 2 vs 2 with these teams; `ff`: with friendly fire. It checks that teammates never
 ## hurt each other without it. Also works with the specials (`-- ult_kai teams=0,0,1,1`).
+## Comeback gifts are off here, unless you add `comeback`.
+## Comeback gift: `-- comeback [what=golden_pan|golden_slipper|mega_soaker]`: P2 loses until Grandma sends a present, fetches it and
+## uses it on P1 (who gets all their HP back every time). `soon`: one lost round is enough. Works with `teams=` too.
 ## Run it with `--fixed-fps 60` to go as fast as the machine can.
 ## Sudden death: `-- sudden`: nobody presses anything, so only sudden death (after 3 s here) can end the round.
 
@@ -105,6 +108,8 @@ func _physics_process(delta: float) -> bool:
 			return _t > float({"ult_snowball": 16.0, "ult_jan": 10.0, "ult_janna": 12.0}.get(arg, 6.0))
 	if "bots" in args:
 		return _bots_scenario()
+	if "comeback" in args:
+		return _comeback_scenario()
 	if "sudden" in args:
 		return _sudden_scenario()
 	if "soaker" in args:
@@ -204,6 +209,71 @@ func _setup_bots() -> void:
 		seats.append(i)
 	root.get_node("Game").picks = picks
 	root.get_node("Game").bots = seats
+	root.get_node("Settings").comeback_gift = "comeback" in OS.get_cmdline_user_args()
+
+
+var _cb_round := 0
+var _cb_start := 0.0
+var _cb_got := 0.0
+var _cb_line := ""
+
+
+func _comeback_scenario() -> bool:
+	_arena.spawn_weapons = false
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	if _arena._round != _cb_round:
+		_cb_round = _arena._round
+		_cb_start = _t
+		if "soon" in OS.get_cmdline_user_args() and _cb_round == 1:
+			_arena._lost = {root.get_node("Game").side_of(1): 2}
+		_arena.gift_type = load("res://scripts/weapons/%s.gd" % _option("what", "golden_pan"))
+	var since := _t - _cb_start
+	var gift = _arena._gift if is_instance_valid(_arena._gift) else null
+	if _cb_got == 0.0 and not _arena.round_over:
+		if gift == null and p2.weapon == null and since > 3.0:
+			print("t=%.1f round %d: no present, lost in a row %s" % [_t, _cb_round, _arena._lost])
+			for f in _arena.fighters:
+				if f != p1 and not p1.is_ally(f):
+					f.kill()
+		elif gift:
+			if gift.fighter != p2:
+				print("the present is for P%d" % (gift.fighter.player_index + 1))
+				return true
+			if _t >= _next_print:
+				_next_print = _t + 1.0
+				print("t=%.1f present at %s, P2 at %s grounded=%s can_take=%s" % [_t, gift.global_position.round(),
+						p2.torso.global_position.round(), p2.grounded, p2.can_take()])
+			var dx: float = gift.global_position.x - p2.torso.global_position.x
+			_hold("p2_right", dx > 8.0 and since > 3.5)
+			_hold("p2_left", dx < -8.0 and since > 3.5)
+		if p2.weapon:
+			print("t=%.1f round %d: P2 got the %s" % [_t, _cb_round, p2.weapon.weapon_name])
+			_cb_got = _t
+			_hold("p2_right", false)
+			_hold("p2_left", false)
+	if _cb_got > 0.0:
+		var at := _t - _cb_got
+		if p1.hp < p1.stats.max_hp:
+			print("t=%.1f P1 took %.0f" % [_t, p1.stats.max_hp - p1.hp])
+		p1.hp = p1.stats.max_hp
+		if fmod(at, 2.0) < 0.02 and at > 0.5:   # P1 back in front of P2
+			_shift(p1, p2.torso.global_position + Vector2(p2.facing * (18 if _option("what", "golden_pan") == "golden_pan" else 80), -6))
+		_hold("p2_attack", at > 1.0 and fmod(at, 2.0) > 0.4 and fmod(at, 2.0) < (1.6 if _option("what", "") == "mega_soaker" else 0.5))
+		var line := "P2 holds %s" % (p2.weapon.weapon_name if p2.weapon else "nothing")
+		for w in _arena.get_tree().get_nodes_in_group("weapons"):
+			for left in ["_hits_left", "_throws_left"]:
+				if w.get(left) != null:
+					line += " %s=%d" % [left, w.get(left)]
+			if w.get("water") != null:
+				line += " water=%.1f" % w.water
+		if _arena.round_over:
+			line += " (round over)"
+		if line != _cb_line:
+			_cb_line = line
+			print("t=%.1f %s, P1 v=%s" % [_t, line, p1.torso.linear_velocity.round()])
+		return at > 14.0
+	return _t > 40.0
 
 
 var _soakings := 0

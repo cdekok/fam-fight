@@ -1795,6 +1795,20 @@ func _pickup_or_throw(vertical: float) -> void:
 			return
 
 
+## Whether its hands are free to take something right now (a held weapon it can let go of).
+func can_take() -> bool:
+	return alive and stun_time <= 0.0 and not is_attacking() and not (ride and is_instance_valid(ride)) \
+			and not (ultimate and ultimate.is_running())
+
+
+## Take `w` in hand, dropping whatever was in it.
+func take(w: Weapon) -> void:
+	drop_weapon()
+	weapon = w
+	w.pick_up(self)
+	Audio.play_at("pickup", w.global_position, -4.0)
+
+
 ## Throw the held weapon along the aim direction (slightly upward so it arcs).
 func throw_weapon() -> void:
 	if weapon == null:
@@ -2163,8 +2177,8 @@ func paint_blind(time: float, colors: Array) -> void:
 
 
 ## A droplet from a water gun's stream, flying along `dir`: a push, a little wetter, next to no damage. It isn't a hit:
-## no flinch, no combo, and a guard facing it keeps you dry.
-func spray(dir: Vector2, by: Fighter) -> void:
+## no flinch, no combo, and a guard facing it keeps you dry. `strength` scales the push.
+func spray(dir: Vector2, by: Fighter, strength := 1.0) -> void:
 	if not alive or invulnerable or (by and by.spares(self)):
 		return
 	if by and by != self:
@@ -2173,15 +2187,15 @@ func spray(dir: Vector2, by: Fighter) -> void:
 	_spray_since = 0.0
 	_spray_dir = signf(dir.x) if dir.x != 0.0 else _spray_dir
 	var guarded := blocking and _faces_hit(dir * 10.0, by)
-	var push := minf(SPRAY_PUSH / stats.weight, SPRAY_MAX_PUSH) * knockback_scale * (SPRAY_GUARD if guarded else 1.0)
+	var push := minf(SPRAY_PUSH / stats.weight, SPRAY_MAX_PUSH) * strength * knockback_scale * (SPRAY_GUARD if guarded else 1.0)
 	if ride and is_instance_valid(ride):
-		ride.shove(dir.x * SPRAY_TUMBLE / stats.weight)
+		ride.shove(dir.x * SPRAY_TUMBLE * strength / stats.weight)
 	elif stun_time > 0.0:
 		for part: RigidBody2D in parts.values():
 			if part.linear_velocity.x * signf(dir.x) < FREEZE_MAX_SLIDE:
-				part.linear_velocity.x += dir.x * SPRAY_TUMBLE / stats.weight
+				part.linear_velocity.x += dir.x * SPRAY_TUMBLE * strength / stats.weight
 	else:
-		_spray_push = move_toward(_spray_push, dir.x * push, SPRAY_BUILD)
+		_spray_push = move_toward(_spray_push, dir.x * push, SPRAY_BUILD * strength)
 	if guarded:
 		return
 	_spray_hurt += SPRAY_DROP_DAMAGE
