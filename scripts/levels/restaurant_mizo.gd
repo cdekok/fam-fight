@@ -198,7 +198,7 @@ func _update_lamps(delta: float) -> void:
 					if part.global_position.distance_to(center) < LAMP_R + 5.0 and absf(part.linear_velocity.x) > 40.0:
 						_lamp_vel[i] += clampf(part.linear_velocity.x * 0.006, -3.0, 3.0)
 						_lamp_cooldown[i] = 0.35
-						Audio.play_at("clunk_1", center, -14.0, 1.6)
+						Audio.play_at("clunk", center, -14.0, 1.6)
 						break
 		# A damped pendulum.
 		_lamp_vel[i] += (-_lamp_angle[i] * 9.8 / (LAMP_LEN / 60.0) - _lamp_vel[i] * 0.6) * delta
