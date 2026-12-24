@@ -831,8 +831,8 @@ func ignore_collisions_with(other: Fighter, time: float) -> void:
 	await get_tree().create_timer(time, false).timeout
 	if not is_instance_valid(other) or not is_inside_tree():
 		return
-	for a: RigidBody2D in mine:
-		for b: RigidBody2D in theirs:
+	for a in mine:   # (untyped: a part may be freed by now, and a typed loop variable can't hold that)
+		for b in theirs:
 			if is_instance_valid(a) and is_instance_valid(b):
 				a.remove_collision_exception_with(b)
 
