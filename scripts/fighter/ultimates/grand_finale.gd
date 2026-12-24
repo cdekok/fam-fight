@@ -371,7 +371,7 @@ class Piano extends Node2D:
 		var arena := get_parent()
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == caster or not f.alive or f.torso == null or f.invulnerable:
+			if f == null or f == caster or not f.alive or f.torso == null or f.invulnerable or (by and by.spares(f)):
 				continue
 			var d := f.torso.global_position - at
 			var dist := d.length()
@@ -408,9 +408,11 @@ class Piano extends Node2D:
 	## Anyone in the piano's path between `top` and `bottom` this step is crushed.
 	func _crush_column(top: float, bottom: float) -> void:
 		var x := global_position.x
+		var by := _by()
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f):
+			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f) \
+					or (by and by.spares(f)):
 				continue
 			for part: RigidBody2D in f.parts.values():
 				var p := part.global_position
@@ -466,7 +468,8 @@ class Piano extends Node2D:
 		var by := _by()
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f):
+			if f == null or f == caster or not f.alive or f.torso == null or f in _hit or _airborne(f) \
+					or (by and by.spares(f)):
 				continue
 			var d := f.torso.global_position - (at + Vector2(0, -12))
 			if d.length() > WAVE_RADIUS + HALF_WIDTH:

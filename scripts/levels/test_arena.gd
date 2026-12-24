@@ -1,8 +1,7 @@
 extends Node2D
 ## The fight: a stage (a Level, picked by Game.level_id) with fighters, a round loop, a camera and a HUD.
-## The last fighter standing wins the round, and the next round starts automatically.
+## The last fighter (or in a 2 vs 2, team: Game.team_match) standing wins the round, and the next round starts automatically.
 
-const PLAYER_COLORS := Game.PLAYER_COLORS
 ## Used when the arena is run directly (F6 / the sim runner) without the character select.
 const DEFAULT_ROSTER := [
 	preload("res://data/fighters/kai.tres"),
@@ -41,7 +40,7 @@ const SUDDEN_LINES := ["Dinner's ready! Last one standing eats", "The food is ge
 		"Bedtime! Finish it"]
 
 var fighters: Array[Fighter] = []
-var wins := [0, 0, 0, 0]
+var wins := [0, 0, 0, 0]          # per player; teammates win together
 ## Each player's FAM meter. It carries over between rounds and resets with a new match (a new arena).
 var meters := [0.0, 0.0, 0.0, 0.0]
 var round_over := false
@@ -151,10 +150,11 @@ func _build_hud() -> void:
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_flash_rect)
+	var seats := Game.seat_order()
 	for i in 4:
 		var card := PlayerCard.new()
 		card.player_index = i
-		card.position = Vector2(4 + i * (PlayerCard.SIZE.x + 6), 3)
+		card.position = Vector2(4 + seats.find(i) * (PlayerCard.SIZE.x + 6), 3)
 		card.visible = false
 		layer.add_child(card)
 		_cards.append(card)
@@ -238,13 +238,17 @@ func _start_round() -> void:
 			picks[i] = DEFAULT_ROSTER[i]
 	var players: Array = picks.keys()
 	players.sort()
+	var spots := _start_spots()
 	for i: int in players:
 		var f: Fighter = CatFighter.new() if picks[i].rig == "cat" else Fighter.new()
 		f.player_index = i
 		f.stats = picks[i]
-		f.color = PLAYER_COLORS[i]
-		f.position = level.spawns[i]
-		f.facing = 1 if level.spawns[i].x < 0.0 else -1
+		f.color = Game.player_color(i)
+		f.position = spots[i]
+		f.facing = 1 if spots[i].x < 0.0 else -1
+		if Game.team_match:
+			f.team = Game.side_of(i)
+			f.facing = 1 if f.team == 0 else -1   # at the other team
 		f.name = "Player%d" % (i + 1)
 		f.meter = meters[i]
 		if i in Game.bots:
@@ -263,7 +267,36 @@ func _start_round() -> void:
 		fighters.append(f)
 		_cards[i].set_fighter(f, f.fighter_id())
 		_cards[i].visible = true
+	for f in fighters:
+		f.pass_through_teammates()
 	_announce_round()
+
+
+## Where each player starts: the level's spots in player order, or in a team match one team left and the other right.
+func _start_spots() -> Array[Vector2]:
+	var spots := level.spawns.duplicate()
+	if Game.team_match:
+		var left_to_right := level.spawns.duplicate()
+		left_to_right.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+		var seats := Game.seat_order()
+		for i in seats.size():
+			spots[seats[i]] = left_to_right[i]
+	return spots
+
+
+## The sides (Game.side_of) that still have somebody standing, not counting `except`.
+func _sides_left(except: Fighter = null) -> Array[int]:
+	var sides: Array[int] = []
+	for f in fighters:
+		var side := Game.side_of(f.player_index)
+		if f.alive and f != except and side not in sides:
+			sides.append(side)
+	return sides
+
+
+## Everybody on a side, knocked out or not.
+func _side(side: int) -> Array[Fighter]:
+	return fighters.filter(func(f: Fighter) -> bool: return Game.side_of(f.player_index) == side)
 
 
 func _announce_round() -> void:
@@ -298,9 +331,9 @@ func _physics_process(delta: float) -> void:
 	_update_sudden_death(delta)
 	_update_weapons(delta)
 	if not round_over and not fighters.is_empty():
-		var alive := fighters.filter(func(f: Fighter) -> bool: return f.alive)
-		if alive.size() <= 1:
-			_end_round(alive[0] if alive.size() == 1 else null)
+		var left := _sides_left()
+		if left.size() <= 1:
+			_end_round(left[0] if left.size() == 1 else -1)
 
 
 # --- Sudden death -----------------------------------------------------------
@@ -372,17 +405,20 @@ func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:
 	return w
 
 
-func _end_round(winner: Fighter) -> void:
+## `side` won (see Game.side_of), or nobody did (-1).
+func _end_round(side: int) -> void:
 	round_over = true
 	_end_freeze()
-	if winner:
-		wins[winner.player_index] += 1
+	var winners := _side(side)
+	if not winners.is_empty():
+		for f in winners:
+			wins[f.player_index] += 1
 		# Won with an ultimate: extra confetti.
 		if Time.get_ticks_msec() - _last_ult_ms < 4000:
 			var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
-			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winner.stats.vfx_color)
+			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winners[0].stats.vfx_color)
 		Audio.play("win", -2.0)
-		_confetti(PLAYER_COLORS[winner.player_index])
+		_confetti(Game.side_color(side))
 	else:
 		Audio.play("draw")
 	# Slow-mo on the final KO, with the music muffled: nearly stopped for the impact frame, then easing out of it.
@@ -392,49 +428,55 @@ func _end_round(winner: Fighter) -> void:
 	Engine.time_scale = 0.28
 	await get_tree().create_timer(0.4, true, false, true).timeout
 	# The banner waits until the knockout has been seen.
-	if winner:
-		_show_banner("%s WINS!" % winner.stats.display_name.to_upper(), PLAYER_COLORS[winner.player_index].darkened(0.1), 0.0, WIN_LINES.pick_random())
+	if not winners.is_empty():
+		var who: String = Game.TEAM_NAMES[side] if Game.team_match else winners[0].stats.display_name
+		_show_banner("%s WINS!" % who.to_upper(), Game.side_color(side).darkened(0.1), 0.0, WIN_LINES.pick_random())
 	else:
 		_show_banner("DRAW!")
 	await get_tree().create_timer(0.35, true, false, true).timeout
 	Engine.time_scale = 1.0
 	Audio.muffle_music(false, 0.6)
-	if winner and wins[winner.player_index] >= Settings.wins_to_win:
-		await _match_won(winner)
+	if not winners.is_empty() and wins[winners[0].player_index] >= Settings.wins_to_win:
+		await _match_won(winners)
 		return
 	await get_tree().create_timer(2.0).timeout
 	_start_round()
 
 
-## First to Settings.wins_to_win rounds: a big finale with the winner's portrait, then the MatchMenu (rematch, next
+## First to Settings.wins_to_win rounds: a big finale with the winner's portrait (or both of the team's), then the MatchMenu (rematch, next
 ## stage or other fighters).
-func _match_won(winner: Fighter) -> void:
+func _match_won(winners: Array[Fighter]) -> void:
 	await get_tree().create_timer(0.6).timeout
-	var col: Color = PLAYER_COLORS[winner.player_index]
+	var col := Game.side_color(Game.side_of(winners[0].player_index))
+	var ids := winners.map(func(f: Fighter) -> String: return f.fighter_id())
+	var names := " & ".join(winners.map(func(f: Fighter) -> String: return f.stats.display_name.to_upper()))
+	var verb := "WINS" if winners.size() == 1 else "WIN"
 	var finale := Control.new()
 	finale.size = VIEW_SIZE
 	finale.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := [0.0]
+	var shown := [1.0]   # the award cards make way for the menu
 	var awards := _finale_awards()
 	finale.draw.connect(func() -> void:
 		finale.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.04, 0.05, 0.12, 0.6))
 		MenuArt.sunburst(finale, Vector2(VIEW_SIZE.x / 2.0, 150), 420.0, 24, t[0] * 0.3, Color(0, 0, 0, 0),
 				Color(col.lightened(0.4), 0.18))
-		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), winner.stats.display_name.to_upper(), 40, t[0], 2.5)
-		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 228), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), names, 40 if winners.size() == 1 else 32, t[0], 2.5)
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 228), verb + " THE MATCH!", 26, t[0] + 1.0, 1.5,
 				-1.0, MenuArt.GOLD, col.darkened(0.3))
-		_draw_awards(finale, awards, t[0]))
+		_draw_awards(finale, awards, t[0], shown[0]))
 	finale.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hud_layer.add_child(finale)
-	var portrait := FighterPortrait.new()
-	portrait.fighter_id = winner.fighter_id()
-	portrait.size = Vector2(120, 100)
-	portrait.position = Vector2((VIEW_SIZE.x - 120) / 2.0, 98)
-	portrait.pivot_offset = portrait.size / 2.0
-	portrait.clip_contents = true
-	finale.add_child(portrait)
-	portrait.create_tween().tween_property(portrait, "scale", Vector2.ONE, 0.5).from(Vector2(0.2, 0.2)) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in ids.size():
+		var portrait := FighterPortrait.new()
+		portrait.fighter_id = ids[i]
+		portrait.size = Vector2(120, 100)
+		portrait.position = Vector2(VIEW_SIZE.x / 2.0 - 60.0 + (i - (ids.size() - 1) / 2.0) * 132.0, 98)
+		portrait.pivot_offset = portrait.size / 2.0
+		portrait.clip_contents = true
+		finale.add_child(portrait)
+		portrait.create_tween().tween_property(portrait, "scale", Vector2.ONE, 0.5).from(Vector2(0.2, 0.2)) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_announcer.clear()
 	Audio.play("win")
 	_confetti(col)
@@ -454,6 +496,9 @@ func _match_won(winner: Fighter) -> void:
 	menu.stage = Game.id_of_script(level.get_script())
 	menu.stage_repicked = Game.level_id != _stage_pick
 	_hud_layer.add_child(menu)
+	finale.create_tween().tween_method(func(v: float) -> void:
+		shown[0] = v
+		finale.queue_redraw(), 1.0, 0.0, 0.2)
 
 
 func _go_on_pressed() -> bool:
@@ -481,7 +526,7 @@ func _finale_awards() -> Array[Dictionary]:
 
 
 ## The awards as cards under the winner (up to three rows, filled left to right), sliding in one after another.
-func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float) -> void:
+func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float, alpha := 1.0) -> void:
 	var font := SuburbArt.heading_font()
 	var cols := 1 if list.size() <= 3 else 2
 	var gap := 10.0
@@ -489,11 +534,11 @@ func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float) -> void:
 	var left := (VIEW_SIZE.x - card.x * cols - gap * (cols - 1)) / 2.0
 	var stagger := 0.35 if cols == 1 else 0.22
 	for i in list.size():
-		var k := clampf((t - 1.2 - i * stagger) / 0.25, 0.0, 1.0)   # each card slides up and fades in
+		var k := clampf((t - 1.2 - i * stagger) / 0.25, 0.0, 1.0) * alpha   # each card slides up and fades in
 		if k <= 0.0:
 			break
 		var entry: Dictionary = list[i]
-		var pcol: Color = PLAYER_COLORS[entry.player]
+		var pcol := Game.player_color(entry.player)
 		var r := Rect2(Vector2(left + (i % cols) * (card.x + gap), 273 + (i / cols) * 28 + (1.0 - k) * 10.0), card)
 		ci.draw_rect(r.grow(2), Color(MenuArt.INK, k))
 		ci.draw_rect(r.grow(1), Color(GOLD, k))
@@ -593,7 +638,7 @@ func _on_ultimate_started(f: Fighter, title: String) -> void:
 	cut.fighter_id = f.fighter_id()
 	cut.title = title
 	cut.color = f.stats.vfx_color
-	cut.player_color = PLAYER_COLORS[f.player_index]
+	cut.player_color = Game.player_color(f.player_index)
 	_hud_layer.add_child(cut)
 	await get_tree().create_timer(Ultimate.FREEZE_TIME, true, false, true).timeout
 	if id == _freeze_id:
@@ -655,7 +700,7 @@ func _on_fighter_died(f: Fighter) -> void:
 ## The knockout that decides the round gets the full treatment: an impact frame in the hitter's colour, focus lines
 ## and a camera that closes in on the victim.
 func _finish_shot(f: Fighter, at: Vector2) -> void:
-	if round_over or fighters.filter(func(o: Fighter) -> bool: return o.alive and o != f).size() > 1:
+	if round_over or _sides_left(f).size() > 1:
 		return
 	var by := f.last_attacker()
 	var col: Color = by.stats.vfx_color if by else f.stats.vfx_color

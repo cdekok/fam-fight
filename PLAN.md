@@ -195,7 +195,7 @@ Balance notes:
 setting, a tiger roar for the tiger's hit voices (she still meows), and weapons swinging at Kai's crate (only fists and kicks shove it).
 
 **Open questions:** should the meter carry over between rounds (current plan) or reset each round with faster gain?
-In a 2v2 Kids vs. Parents mode, should ultimates hit teammates? Should a full meter be visible to the other players
+Should a full meter be visible to the other players
 (current plan: yes, so they can play around it)?
 
 ---
@@ -473,7 +473,7 @@ Development happens on the Mac, but the Mac is not a release target.
 ## 9. Open questions
 1. Active ragdoll vs. hybrid, to be decided after the M0 prototype.
 2. Win condition: last-one-standing only, or also stock/lives modes?
-3. Friendly fire / team mode (Kids vs. Parents 2v2 would be a fun mode)?
+3. ~~Friendly fire / team mode~~ ✅ 2 vs 2 is a match rule. Friendly fire (ultimates included) is a rule of its own, off by default.
 4. Art style + pipeline: pixel art (hand-pixel the cut-out limbs in Aseprite) or the cartoon fallback (vector cut-outs)? Decide at M4.
 
 ---

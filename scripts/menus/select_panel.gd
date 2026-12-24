@@ -16,7 +16,9 @@ var player_index := 0
 var keys := {}                # what this player presses (CharacterSelect.KEY_HINTS)
 var back: Control
 var is_cpu := false
-var offer_cpu := false        # somebody is locked in and could add a computer player here
+var team := -1                # 0 or 1 in a 2 vs 2
+var team_focus := false       # this player is on the team row: Left/Right switches it
+var offer_cpu := false        # somebody could add a computer player here
 var available := true
 var joined := false:
 	set(value):
@@ -86,7 +88,7 @@ func _lean(y0: float, y1: float, grow := 0.0) -> PackedVector2Array:
 
 
 func _draw_back() -> void:
-	var player: Color = Game.PLAYER_COLORS[player_index]
+	var player: Color = Game.player_color(player_index)
 	var active := joined and (available or is_cpu)
 	back.draw_colored_polygon(_shifted(_lean(0, size.y, 3.0), Vector2(3, 5)), Color(0.02, 0.02, 0.08, 0.45))
 	back.draw_colored_polygon(_lean(0, size.y, 3.0), MenuArt.INK)
@@ -128,11 +130,21 @@ func _draw_back() -> void:
 
 
 func _draw() -> void:
-	var player: Color = Game.PLAYER_COLORS[player_index]
+	var player: Color = Game.player_color(player_index)
 	var heading := SuburbArt.heading_font()
+	if team >= 0:
+		var team_name: String = Game.TEAM_NAMES[team].to_upper()
+		if team_focus:
+			var bar := Rect2(LEAN + 44.0, 1.0, size.x - LEAN - 50.0, 16.0)
+			MenuArt.panel(self, bar, Color.WHITE.lerp(MenuArt.GOLD, 0.5 + 0.5 * sin(_t * 6.0)), player.darkened(0.55), 1.0)
+			team_name = "<  %s  >" % team_name
+		_text(heading, Vector2(LEAN + 42.0, 13), team_name, size.x - LEAN - 46.0, 11,
+				Game.side_color(team).lightened(0.4), 4)
 	if not joined or not (available or is_cpu):
 		_draw_empty(player, heading)
 		return
+	if team >= 0 and not is_ready:
+		_text(heading, Vector2(LEAN + 42.0, 24), "LEFT / RIGHT: SWITCH" if team_focus else "UP: SWITCH TEAM", size.x - LEAN - 46.0, 7, Color(1, 1, 1, 0.85), 3)
 	# The name plate over the fighter's feet.
 	var plate := _lean(PLATE, size.y)
 	var night := Color(0.05, 0.06, 0.14, 0.97)
@@ -208,22 +220,34 @@ func _draw_empty(player: Color, font: Font) -> void:
 			_text(font, Vector2(0, 174), "or X on a gamepad", size.x, 8, Color(1, 1, 1, 0.65), 3)
 	if offer_cpu:
 		var y := 190.0 if available else 122.0
-		_text(font, Vector2(0, y), "DOWN: ADD A CPU", size.x, 9 if available else 11, player.lightened(0.35 + 0.35 * pulse), 4)
+		_text(font, Vector2(0, y), "OR ADD A CPU BELOW" if available else "ADD A CPU BELOW", size.x, 9 if available else 11, player.lightened(0.35 + 0.35 * pulse), 4)
 	elif not available:
 		_draw_pad(Vector2(size.x * 0.5, 120))
 		_text(font, Vector2(0, 150), "PLUG IN A GAMEPAD", size.x, 9, Color(1, 1, 1, 0.6), 3)
 
 
+## A gamepad: one solid silhouette (an ink outline first, then the body), a D-pad, four buttons and two sticks.
 func _draw_pad(c: Vector2) -> void:
-	var grey := Color(1, 1, 1, 0.45)
+	var body := Color("8d93a6")
+	var ink := Color("0b0d18")
+	for layer: Array in [[1.6, ink], [0.0, body]]:
+		var grow: float = layer[0]
+		var col: Color = layer[1]
+		for side: float in [-1.0, 1.0]:
+			draw_circle(c + Vector2(side * 13.0, -1.0), 8.5 + grow, col)
+			# The grip, tapering down and out.
+			draw_colored_polygon(PackedVector2Array([c + Vector2(side * (21.5 + grow), -1.0), c + Vector2(side * (23.5 + grow), 10.0),
+					c + Vector2(side * (15.0 - grow), 10.0), c + Vector2(side * (7.0 - grow), 5.0), c + Vector2(side * 7.0, -1.0)]), col)
+			draw_circle(c + Vector2(side * 19.2, 10.0), 4.3 + grow, col)
+		draw_rect(Rect2(c + Vector2(-13.0, -9.5 - grow), Vector2(26.0, 15.5 + grow * 2.0)), col)
+	draw_rect(Rect2(c + Vector2(-13.0, -9.5), Vector2(26.0, 1.0)), body.lightened(0.35))
+	draw_rect(Rect2(c + Vector2(-17.0, -3.0), Vector2(8.0, 2.6)), ink)
+	draw_rect(Rect2(c + Vector2(-14.3, -5.7), Vector2(2.6, 8.0)), ink)
+	for at: Vector2 in [Vector2(0, -3.2), Vector2(3.2, 0), Vector2(0, 3.2), Vector2(-3.2, 0)]:
+		draw_circle(c + Vector2(13.0, -1.7) + at, 1.4, ink)
 	for side: float in [-1.0, 1.0]:
-		draw_circle(c + Vector2(side * 13, 3), 9.0, grey)
-	draw_rect(Rect2(c - Vector2(13, 6), Vector2(26, 13)), grey)
-	var ink := Color(0.06, 0.07, 0.14)
-	draw_rect(Rect2(c + Vector2(-16, 1), Vector2(8, 2)), ink)
-	draw_rect(Rect2(c + Vector2(-13, -2), Vector2(2, 8)), ink)
-	draw_circle(c + Vector2(11, 4), 1.6, ink)
-	draw_circle(c + Vector2(15, 0), 1.6, ink)
+		draw_circle(c + Vector2(side * 5.5, 2.5), 2.8, ink)
+		draw_circle(c + Vector2(side * 5.5, 2.2), 1.6, body.darkened(0.3))
 
 
 ## A big keyboard key / gamepad button centred on `at`.

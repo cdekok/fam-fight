@@ -318,8 +318,7 @@ class PaintBlob extends Node2D:
 	func _ready() -> void:
 		z_index = 16
 		if caster:
-			for part: RigidBody2D in caster.parts.values():
-				_exclude.append(part.get_rid())
+			_exclude = caster.spared_rids()
 
 	func _physics_process(delta: float) -> void:
 		_t += delta

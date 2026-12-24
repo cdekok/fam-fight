@@ -38,7 +38,8 @@ var shake := 1.0
 var rumble := true
 ## Fighters drawn as toon-shaded 3D puppets (Puppet3D) instead of 2D pixel-art cut-outs.
 var fighters_3d := true
-## The match rules, set in the RulesMenu on the character select. They count from the next match on.
+## The match rules, set in the RulesMenu on the character select or in the pause menu. The mode counts from the next match on, the
+## others at once.
 const WINS_CHOICES: Array[int] = [1, 3, 5, 7]
 ## How the sky drops behave: `every` stretches the time between them, `most` is how many can lie around.
 const WEAPON_DROPS := {
@@ -51,6 +52,10 @@ const WEAPON_DROPS := {
 const SUDDEN_DEATH_CHOICES: Array[int] = [0, 45, 60, 90, 120]
 ## How good the computer players are (Bot.skill).
 const CPU_SKILL := {"easy": 0.1, "normal": 0.6, "hard": 1.0}
+## Two against two (with four players, see Game.teams) instead of everybody for themselves.
+var teams := false
+## In a team match: whether you can hurt your own teammate. Off: hits go straight through them.
+var friendly_fire := false
 var wins_to_win := 5
 var weapon_drops := "normal"
 var ultimates := true
@@ -106,6 +111,8 @@ func _load_rules(cfg: ConfigFile) -> void:
 	var pick := func(key: String, choices: Array, standard: Variant) -> Variant:
 		var value: Variant = cfg.get_value("match", key, standard)
 		return value if value in choices else standard
+	teams = pick.call("teams", [true, false], teams)
+	friendly_fire = pick.call("friendly_fire", [true, false], friendly_fire)
 	wins_to_win = pick.call("wins_to_win", WINS_CHOICES, wins_to_win)
 	weapon_drops = pick.call("weapon_drops", WEAPON_DROPS.keys(), weapon_drops)
 	ultimates = pick.call("ultimates", [true, false], ultimates)
@@ -123,6 +130,8 @@ func save() -> void:
 	cfg.set_value("graphics", "flashes", flashes)
 	cfg.set_value("graphics", "shake", shake)
 	cfg.set_value("input", "rumble", rumble)
+	cfg.set_value("match", "teams", teams)
+	cfg.set_value("match", "friendly_fire", friendly_fire)
 	cfg.set_value("match", "wins_to_win", wins_to_win)
 	cfg.set_value("match", "weapon_drops", weapon_drops)
 	cfg.set_value("match", "ultimates", ultimates)

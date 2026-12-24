@@ -155,12 +155,12 @@ func _on_end() -> void:
 
 # --- Helpers ----------------------------------------------------------------------
 
-## Living opponents.
+## Everybody alive that this fighter can hurt (with friendly fire on that includes a teammate).
 func enemies() -> Array[Fighter]:
 	var out: Array[Fighter] = []
 	for node in fighter.get_tree().get_nodes_in_group("fighters"):
 		var f := node as Fighter
-		if f and f != fighter and f.alive and f.torso:
+		if f and f != fighter and f.alive and f.torso and not fighter.spares(f):
 			out.append(f)
 	return out
 

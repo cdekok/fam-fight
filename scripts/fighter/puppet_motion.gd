@@ -14,7 +14,7 @@ extends RefCounted
 ## - hits, the cartoon way: a snap into the pain during the hit-stop, a different reaction for each place that got hit
 ##   with a gag picked on top (the head spinning round, shooting up on its neck, squashed into the shoulders...), a body
 ##   wobbling like jelly on noodle knees, rubber limbs stretching out in flight and going flat against whatever stops it
-## - breathing, each fighter's own stance and bounce, eyes on the nearest rival, a cheer for the last one standing
+## - breathing, each fighter's own stance and bounce, eyes on the nearest rival, a cheer for the last one (or team) standing
 ##
 ## It works in a frame that faces the way the fighter faces: x forward, y up, z toward the camera, in game units from
 ## the torso. Angles are radians about z: a limb's 0 hangs straight down and PI/2 points straight ahead, and a body
@@ -640,7 +640,7 @@ func _update_awareness(delta: float) -> void:
 		var best := 420.0
 		for node in _f.get_tree().get_nodes_in_group("fighters"):
 			var other := node as Fighter
-			if other == null or other == _f or not is_instance_valid(other.torso):
+			if other == null or other == _f or not is_instance_valid(other.torso) or _f.is_ally(other):
 				continue
 			others += 1
 			var d := other.torso.global_position.distance_to(_f.torso.global_position)
@@ -650,7 +650,7 @@ func _update_awareness(delta: float) -> void:
 		var won := others > 0 and _f.alive
 		if won:
 			for node in _f.get_tree().get_nodes_in_group("fighters"):
-				if node != _f and (node as Fighter).alive:
+				if node != _f and (node as Fighter).alive and not _f.is_ally(node as Fighter):
 					won = false
 		_alone = _alone + 0.25 if won else 0.0
 	var still := _f.grounded and body_velocity.length() < 20.0 and not _busy() and not _f.blocking \
@@ -1345,7 +1345,7 @@ func _aim_bum(delta: float) -> void:
 	var gap := INF
 	for node in _f.get_tree().get_nodes_in_group("fighters"):
 		var other := node as Fighter
-		if other == null or other == _f or not other.alive or not is_instance_valid(other.torso):
+		if other == null or other == _f or not other.alive or not is_instance_valid(other.torso) or _f.is_ally(other):
 			continue
 		var x := (other.torso.global_position.x - _f.torso.global_position.x) * _f.facing
 		if absf(x) < absf(gap):

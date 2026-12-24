@@ -2,6 +2,10 @@ extends Node
 ## Match-wide state shared between scenes: the roster and who picked which fighter.
 
 const PLAYER_COLORS := [Color("e04040"), Color("3f7fe0"), Color("3fbf5f"), Color("e8c23a")]
+## In a team match the players wear their team's colour instead: a shade of it for each of the two.
+const TEAM_COLORS := [[Color("e04040"), Color("ff9440")], [Color("3f6fe0"), Color("3fc4e0")]]
+const TEAM_NAMES := ["Red Team", "Blue Team"]
+const TEAM_PLAYERS := 4
 
 ## Every fighter on the select screen, in display order. A locked fighter is shown but can't be picked yet.
 const ROSTER := [
@@ -51,6 +55,10 @@ const ARENA_SCENE := "res://scenes/levels/test_arena.tscn"
 var picks: Dictionary = {}
 ## The player indexes the computer plays (see Bot).
 var bots: Array[int] = []
+## Two against two (the character select takes it from Settings.teams).
+var team_match := false
+## player_index -> team (0 or 1) in a team match. There are always two on each side.
+var teams: Array[int] = [0, 0, 1, 1]
 ## Play the match intro (the select screen turns this on; debug runs go straight to the fight).
 var show_intro := false
 ## The stage for the next match: an id from LEVELS, or "random".
@@ -65,6 +73,30 @@ func _ready() -> void:
 	var at := args.find("--level")
 	if at >= 0 and at + 1 < args.size():
 		level_id = args[at + 1]
+
+
+## The side a player fights on: their team, or without teams a side of their own.
+func side_of(p: int) -> int:
+	return teams[p] if team_match else p
+
+
+func player_color(p: int) -> Color:
+	if not team_match:
+		return PLAYER_COLORS[p]
+	return TEAM_COLORS[teams[p]][mini(teams.slice(0, p).count(teams[p]), 1)]
+
+
+## The colour of a whole side (see side_of).
+func side_color(side: int) -> Color:
+	return TEAM_COLORS[side][0] if team_match else PLAYER_COLORS[side]
+
+
+## The players from left to right on the screen: in their own order, or team by team.
+func seat_order() -> Array:
+	var seats := range(TEAM_PLAYERS)
+	if team_match:
+		seats.sort_custom(func(a: int, b: int) -> bool: return teams[a] * 10 + a < teams[b] * 10 + b)
+	return seats
 
 
 ## The Level script for the match that starts now (a random one for "random").
@@ -129,10 +161,27 @@ func start_match(new_picks: Dictionary, computer: Array[int] = []) -> void:
 	get_tree().change_scene_to_file(ARENA_SCENE)
 
 
+## Before a rematch: take over the mode if it was changed in the pause menu. A 2 vs 2 gets computer players in the empty
+## seats. Returns whether it changed.
+func _update_mode() -> bool:
+	if team_match == Settings.teams:
+		return false
+	team_match = Settings.teams
+	if team_match:
+		var free := ROSTER.map(func(e: Dictionary) -> FighterStats: return e.stats).filter(
+				func(stats: FighterStats) -> bool: return stats not in picks.values())
+		free.shuffle()
+		for p in TEAM_PLAYERS:
+			if not picks.has(p):
+				picks[p] = free.pop_back()
+				bots.append(p)
+	return true
+
+
 ## Fight again with the same fighters on stage `id` ("" = whatever stage is picked). The intro only plays when the
 ## stage is new.
 func rematch(id: String, new_stage: bool) -> void:
 	_next_stage = id
-	show_intro = new_stage
+	show_intro = _update_mode() or new_stage
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(ARENA_SCENE)

@@ -166,6 +166,8 @@ func _get_off(push: Vector2) -> void:
 			part.collision_mask = _masks[part]
 	_masks.clear()
 	for other in _others(f):
+		if f.spares(other):
+			continue   # they pass through each other anyway
 		for a: RigidBody2D in f.parts.values():
 			for b: RigidBody2D in other.parts.values():
 				if is_instance_valid(b):

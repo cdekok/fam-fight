@@ -119,7 +119,7 @@ func _try_hit(body: Node, damage: float, knockback: float, lift: float) -> void:
 	if holder == null or not body.has_meta("fighter") or hits_left <= 0:
 		return
 	var other: Fighter = body.get_meta("fighter")
-	if other == holder or not other.alive or other in _hit_this_attack or other.dodges(holder):
+	if other == holder or not other.alive or other in _hit_this_attack or holder.spares(other) or other.dodges(holder):
 		return
 	_hit_this_attack.append(other)
 	var dir := Vector2(holder.aim_dir().x, minf(holder.aim_dir().y, 0.0)).normalized()

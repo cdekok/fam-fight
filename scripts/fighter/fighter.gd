@@ -149,6 +149,8 @@ enum Guard { NORMAL, HALF, NONE }
 @export var stats: FighterStats
 @export var color := Color(0.85, 0.3, 0.3)
 @export var facing := 1
+## The team this fighter is on, or -1: everybody for themselves.
+var team := -1
 
 var hp := 100.0
 var alive := true
@@ -360,6 +362,7 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 	for part: RigidBody2D in parts.values():
 		part.linear_velocity = velocity
 	_tint_to_level()
+	pass_through_teammates()
 	_redraw_all()
 
 
@@ -866,9 +869,31 @@ func meter_full() -> bool:
 	return meter >= METER_MAX and ultimate != null
 
 
+func is_ally(other: Fighter) -> bool:
+	return team >= 0 and other != self and other.team == team
+
+
+## True for a teammate this fighter can't hurt (friendly fire is off): attacks and bodies go straight through them.
+func spares(other: Fighter) -> bool:
+	return is_ally(other) and not Settings.friendly_fire
+
+
+## Teammates who can't hurt each other don't get in each other's way either. Call it once both have a body.
+func pass_through_teammates() -> void:
+	for node in get_tree().get_nodes_in_group("fighters"):
+		var other := node as Fighter
+		if other.is_queued_for_deletion() or not spares(other):
+			continue
+		for a: RigidBody2D in parts.values():
+			for b: RigidBody2D in other.parts.values():
+				a.add_collision_exception_with(b)
+
+
 ## Pass through another fighter's body for a moment (an ultimate's launch would otherwise be absorbed by
 ## the caster's own body still pressing on the target).
 func ignore_collisions_with(other: Fighter, time: float) -> void:
+	if spares(other):
+		return   # they always do
 	var mine: Array = parts.values()
 	var theirs: Array = other.parts.values()
 	for a: RigidBody2D in mine:
@@ -1099,7 +1124,7 @@ func slip(dir: float) -> void:
 func _someone_within_reach(direction: float, distance: float) -> bool:
 	for node in get_tree().get_nodes_in_group("fighters"):
 		var other := node as Fighter
-		if other == self or not other.alive or other.torso == null:
+		if other == self or not other.alive or other.torso == null or spares(other):
 			continue
 		var offset := other.torso.global_position - torso.global_position
 		if absf(offset.y) < 24.0 and offset.x * direction > 0.0 and absf(offset.x) < distance:
@@ -1582,6 +1607,16 @@ func body_rids() -> Array[RID]:
 	return _rids
 
 
+## The bodies this fighter's shots fly through: their own, and those of a teammate they can't hurt.
+func spared_rids() -> Array[RID]:
+	var rids := _rids.duplicate()
+	if team >= 0:
+		for node in get_tree().get_nodes_in_group("fighters"):
+			if spares(node as Fighter):
+				rids.append_array((node as Fighter)._rids)
+	return rids
+
+
 func is_attacking() -> bool:
 	return _move_name != "" or (weapon != null and weapon.is_attacking())
 
@@ -1660,7 +1695,7 @@ func _update_attack(delta: float) -> void:
 			if not body.has_meta("fighter"):
 				continue
 			var other: Fighter = body.get_meta("fighter")
-			if other == self or not other.alive or other in _hit_this_attack or other.dodges(self):
+			if other == self or not other.alive or other in _hit_this_attack or spares(other) or other.dodges(self):
 				continue
 			_hit_this_attack.append(other)
 			_land_hit(other, body, move)
@@ -1784,11 +1819,13 @@ func drop_weapon() -> void:
 ## and loses control for a moment, but stays on its feet.
 ## `attacker` (if any) charges their FAM meter and gets the KO bonus if this hit leads to a knockout.
 ## `guard` says what a raised guard does against this hit. Returns true if the guard stopped it
-## (the caller then skips its own follow-ups: daze, sting, lightning...).
+## (the caller then skips its own follow-ups: daze, sting, lightning...), or if it came from a teammate who can't hurt us.
 func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := true, attacker: Fighter = null,
 		guard := Guard.NORMAL) -> bool:
 	if not alive or invulnerable:
 		return false
+	if attacker and attacker.spares(self):
+		return true
 	knockback *= knockback_scale
 	if blocking and guard != Guard.NONE and _faces_hit(knockback, attacker):
 		if guard == Guard.NORMAL:
@@ -1807,7 +1844,8 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 			knockback = Vector2.ZERO
 	add_meter(damage * stats.ult_gain_taken)
 	if attacker and attacker != self:
-		attacker.add_meter(damage * attacker.stats.ult_gain_dealt)
+		if not is_ally(attacker):   # no reward for hitting your own side
+			attacker.add_meter(damage * attacker.stats.ult_gain_dealt)
 		_last_attacker = attacker
 		_last_hit_time = Time.get_ticks_msec() / 1000.0
 	hp = maxf(0.0, hp - damage)
@@ -1897,7 +1935,8 @@ func _block_hit(damage: float, knockback: Vector2, attacker: Fighter) -> void:
 	var chip := 0.0 if parry else damage * BLOCK_CHIP
 	add_meter(damage * stats.ult_gain_taken * (1.0 if parry else 0.5))
 	if attacker and attacker != self:
-		attacker.add_meter(chip * attacker.stats.ult_gain_dealt)
+		if not is_ally(attacker):
+			attacker.add_meter(chip * attacker.stats.ult_gain_dealt)
 		_last_attacker = attacker
 		_last_hit_time = Time.get_ticks_msec() / 1000.0
 	if chip > 0.0:
@@ -2126,7 +2165,7 @@ func paint_blind(time: float, colors: Array) -> void:
 ## A droplet from a water gun's stream, flying along `dir`: a push, a little wetter, next to no damage. It isn't a hit:
 ## no flinch, no combo, and a guard facing it keeps you dry.
 func spray(dir: Vector2, by: Fighter) -> void:
-	if not alive or invulnerable:
+	if not alive or invulnerable or (by and by.spares(self)):
 		return
 	if by and by != self:
 		_last_attacker = by
@@ -2150,7 +2189,7 @@ func spray(dir: Vector2, by: Fighter) -> void:
 		_spray_hurt -= 1.0
 		hp = maxf(minf(hp, 1.0), hp - 1.0)
 		health_changed.emit(self)
-		if by and by != self:
+		if by and by != self and not is_ally(by):
 			by.add_meter(by.stats.ult_gain_dealt)
 	if _wet_time > 0.0:
 		_wet_time = WET_TIME
@@ -2441,7 +2480,7 @@ func kill() -> void:
 	if ride and is_instance_valid(ride):
 		ride.unseat(self)
 	invulnerable = false
-	if _last_attacker and is_instance_valid(_last_attacker) and _last_attacker.alive \
+	if _last_attacker and is_instance_valid(_last_attacker) and _last_attacker.alive and not is_ally(_last_attacker) \
 			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:
 		_last_attacker.add_meter(KO_METER)
 	alive = false

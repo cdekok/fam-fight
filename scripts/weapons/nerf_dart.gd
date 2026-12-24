@@ -40,8 +40,7 @@ func _ready() -> void:
 	z_index = 6
 	rotation = velocity.angle()
 	if shooter:
-		for part: RigidBody2D in shooter.parts.values():
-			_exclude.append(part.get_rid())
+		_exclude = shooter.spared_rids()
 
 
 func _physics_process(delta: float) -> void:

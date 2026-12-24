@@ -14,11 +14,16 @@ fighters brawl across a pixel-art suburb and grab weapons that drop from the sky
 
 On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taunt (E and L on the keyboard).
 
-**Computer players:** on the character select, lock in and press Down to add a CPU fighter (Up removes one).
+**Character select:** Up/Down moves between your fighter, the computer players, the stage and the mode; Left/Right changes
+the one you are on, Punch goes back to your fighter. The mouse works too.
 Tab (or clicking a stick) shows the table of keys there.
 
-**Match rules:** press Taunt (E, L or RT) on the character select to set the rounds to win, weapon drops, ultimates,
+**Match rules:** press Taunt (E, L or RT) on the character select, or pick Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,
 sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.
+
+**2 vs 2:** set Mode to *2 vs 2* on the character select (or in the match rules). Press Up, then Left/Right, to switch teams (before locking in),
+and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and
+ultimates go straight through your teammate, unless you turn Friendly Fire on.
 
 **Silly awards:** at the end of a match every player gets one, for whatever they did more than anybody else: falling off,
 dancing, eating sushi, losing to the furniture... They are a line each in `scripts/ui/silly_awards.gd`.

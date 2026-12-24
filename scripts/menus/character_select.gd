@@ -1,6 +1,9 @@
 extends Control
 ## Character select: each player joins with Punch, picks with Left/Right, locks in with Punch
-## and backs out with Kick. The match starts once 2+ players have joined and everyone is ready.
+## and backs out with Kick. The match starts once 2+ players have joined and everyone is ready. A 2 vs 2 (Settings.teams)
+## takes four.
+## Up/Down moves a player between the rows (their team, their fighter, the computer players, the stage and the mode),
+## Left/Right changes the one they are on. Punch or Kick goes back to their fighter.
 ## Top to bottom: a tall panel per player with their fighter standing in it, live (SelectPanel, FighterPodium), the
 ## roster, the stage picker and the keys. The chosen stage's picture fills the background.
 
@@ -28,7 +31,8 @@ const KEY_HINTS := [
 var _cursor: Array[int] = []
 var _joined: Array[bool] = []
 var _locked_in: Array[bool] = []
-var _cpu: Array[bool] = []        # slots the computer plays: a locked-in player adds them with Down, removes with Up
+var _cpu: Array[bool] = []        # slots the computer plays
+var _focus: Array[String] = []    # which row each player is on
 var _tiles: Array[RosterTile] = []
 var _slots: Array[SelectPanel] = []
 var _podium: FighterPodium
@@ -36,7 +40,10 @@ var _title := TITLE
 var _countdown := -1.0
 var _settings: Control           # the open overlay: the SettingsMenu or the RulesMenu
 var _settings_closed_frame := -1
+var _over: CanvasLayer           # on top of everything: the open overlay and the table of keys
 var _stage_panel: StagePanel
+var _cpu_button: SettingBar
+var _mode_button: SettingBar
 var _backdrop: Backdrop
 var _header: Control
 var _controls: Control           # the table of keys, shown with Tab or a click of a stick
@@ -50,6 +57,7 @@ func _ready() -> void:
 		_joined.append(false)
 		_locked_in.append(false)
 		_cpu.append(false)
+		_focus.append("fighter")
 	_restore_picks()
 	_build()
 	_refresh()
@@ -114,12 +122,27 @@ func _build() -> void:
 
 	_stage_panel = StagePanel.new()
 	_stage_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_stage_panel.position = Vector2(56, 299)
-	_stage_panel.size = Vector2(VIEW_SIZE.x - 112, 38)
+	_stage_panel.position = Vector2(112, 299)
+	_stage_panel.size = Vector2(376, 38)
 	_stage_panel.stage = _stage_ids().find(Game.level_id)
 	if _stage_panel.stage < 0:
 		_stage_panel.stage = _stage_ids().size() - 1
 	add_child(_stage_panel)
+	_cpu_button = SettingBar.new()
+	_cpu_button.title = "COMPUTER PLAYERS"
+	_cpu_button.color = Color(0.16, 0.4, 0.3)
+	_cpu_button.position = Vector2(12, 299)
+	_cpu_button.size = Vector2(104, 38)
+	add_child(_cpu_button)
+	_mode_button = SettingBar.new()
+	_mode_button.title = "MODE"
+	_mode_button.note = "E / L / RT: all rules"
+	_mode_button.color = Color(0.62, 0.16, 0.16)
+	_mode_button.position = Vector2(484, 299)
+	_mode_button.size = Vector2(144, 38)
+	add_child(_mode_button)
+	for bar: Control in [_cpu_button, _stage_panel, _mode_button]:
+		bar.z_index = 2   # its flags go over the lifted roster tiles
 	_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
 
 	var cinema := Cinema.new()
@@ -129,6 +152,7 @@ func _build() -> void:
 	var over := CanvasLayer.new()
 	over.layer = 3
 	add_child(over)
+	_over = over
 	_controls = Control.new()
 	_controls.size = VIEW_SIZE
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -170,7 +194,7 @@ func _draw_header() -> void:
 
 func _draw_hints(ci: Control) -> void:
 	var font := SuburbArt.heading_font()
-	var hints := [["Left / Right", "Choose"], ["Punch", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
+	var hints := [["Directions", "Choose"], ["Punch", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
 			["E / L / RT", "Rules"], ["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
 	var fs := 8
 	var total := -14.0
@@ -215,7 +239,8 @@ func _cycle_stage(step: int) -> void:
 # --- Input ------------------------------------------------------------------
 
 ## Enter / Space / Start skips the lock-in: everyone who joined fights with their current pick.
-## With fewer than 2 joined, P1 and P2 are added so two keyboard players can start right away.
+## With fewer than 2 joined, P1 and P2 are added so two keyboard players can start right away. In a 2 vs 2 the computer
+## takes the empty seats.
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings:
 		return
@@ -240,7 +265,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	var start_button := button and button.pressed and button.button_index == JOY_BUTTON_START
 	if not (start_key or start_button):
 		return
-	if _joined.count(true) < MIN_PLAYERS:
+	if Settings.teams:
+		if _joined.count(true) == 0:
+			_joined[0] = true
+		while _joined.has(false):
+			_add_cpu()
+	elif _joined.count(true) < MIN_PLAYERS:
 		_joined[0] = true
 		_joined[1] = true
 	for p in MAX_PLAYERS:
@@ -252,11 +282,25 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Clicking the stage panel changes the stage: the left half goes back, the right half forward
-## (right-click always goes back). In _input, as the screen's Controls would swallow the click.
+## (right-click always goes back). The buttons beside it work the same way. In _input, as the screen's Controls would swallow the click.
 func _input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if _settings or not click or not click.pressed \
 			or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		return
+	if Rect2(_mode_button.position, _mode_button.size).has_point(click.position):
+		_switch_mode()
+		_refresh()
+		get_viewport().set_input_as_handled()
+		return
+	var cpu_rect := Rect2(_cpu_button.position, _cpu_button.size)
+	if cpu_rect.has_point(click.position):
+		if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < cpu_rect.get_center().x:
+			_drop_cpu()
+		elif _people() > 0:
+			_add_cpu()
+		_refresh()
+		get_viewport().set_input_as_handled()
 		return
 	var rect := Rect2(_stage_panel.position, _stage_panel.size)
 	if not rect.has_point(click.position):
@@ -277,7 +321,7 @@ func _open_settings(menu: Control = SettingsMenu.new()) -> void:
 		_stage_panel.stage = maxi(_stage_ids().find(Game.level_id), 0)
 		_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
 		_refresh())
-	add_child(_settings)
+	_over.add_child(_settings)   # above the lifted roster tiles, whatever their z_index
 
 
 func _process(delta: float) -> void:
@@ -318,6 +362,7 @@ func _process(delta: float) -> void:
 		elif _joined[p]:
 			_joined[p] = false   # their gamepad was unplugged
 			_locked_in[p] = false
+			_focus[p] = "fighter"
 			changed = true
 	if changed:
 		_refresh()
@@ -336,16 +381,22 @@ func _handle_player(p: int) -> bool:
 			Audio.play("ui_join")
 			return true
 		return false
+	# (Before the jump check: on the keyboard Up is also Jump.)
+	if pressed.call("up"):
+		return _move_focus(p, -1)
+	if pressed.call("down"):
+		return _move_focus(p, 1)
+	if _focus[p] != "fighter":
+		if pressed.call("left"):
+			return _change_row(p, -1)
+		if pressed.call("right"):
+			return _change_row(p, 1)
+		if pressed.call("attack") or pressed.call("jump") or pressed.call("kick"):
+			_focus[p] = "fighter"   # done here
+			Audio.play("ui_confirm")
+			return true
+		return false
 	if _locked_in[p]:
-		if pressed.call("down"):
-			return _add_cpu()
-		if pressed.call("up"):
-			for q in range(MAX_PLAYERS - 1, -1, -1):
-				if _cpu[q]:
-					_remove_cpu(q)
-					Audio.play("ui_back")
-					return true
-			return false
 		if pressed.call("kick"):
 			_locked_in[p] = false
 			Audio.play("ui_back")
@@ -378,6 +429,64 @@ func _handle_player(p: int) -> bool:
 	return false
 
 
+## Up or down a row. Only somebody who is still choosing can go to their team.
+func _move_focus(p: int, dir: int) -> bool:
+	var rows := ["fighter", "cpu", "stage", "mode"]
+	if Settings.teams and not _locked_in[p]:
+		rows.push_front("team")
+	var to: String = rows[clampi(rows.find(_focus[p]) + dir, 0, rows.size() - 1)]
+	if to == _focus[p]:
+		return false
+	_focus[p] = to
+	Audio.play("ui_move", 0.0, 0.9)
+	return true
+
+
+## Left or right on any row but the fighter's.
+func _change_row(p: int, step: int) -> bool:
+	match _focus[p]:
+		"team":
+			return _switch_team(p)
+		"cpu":
+			return _add_cpu() if step > 0 else _drop_cpu()
+		"stage":
+			_cycle_stage(step)
+		"mode":
+			_switch_mode()
+	return true
+
+
+func _switch_mode() -> void:
+	Settings.teams = not Settings.teams
+	Settings.save()
+	Audio.play("ui_confirm")
+
+
+## To the other team, trading places with somebody there: an empty seat if there is one, else a computer player, else
+## somebody who is still choosing. Not with somebody who has locked in.
+func _switch_team(p: int) -> bool:
+	var best := -1
+	var best_rank := 3
+	for q in MAX_PLAYERS:
+		if Game.teams[q] == Game.teams[p]:
+			continue
+		var rank := 0
+		if _joined[q]:
+			rank = 1 if _cpu[q] else (3 if _locked_in[q] else 2)
+		if rank < best_rank:
+			best = q
+			best_rank = rank
+	if best < 0:
+		_slots[p].shake()
+		Audio.play("ui_back", 0.0, 0.7)
+		return false
+	var mine := Game.teams[p]
+	Game.teams[p] = Game.teams[best]
+	Game.teams[best] = mine
+	Audio.play("ui_move", 0.0, 1.3)
+	return true
+
+
 ## Seat a computer player in the first empty slot, with a fighter nobody has picked yet.
 func _add_cpu() -> bool:
 	var slot := _joined.find(false)
@@ -396,6 +505,16 @@ func _add_cpu() -> bool:
 	return true
 
 
+## The last computer player leaves.
+func _drop_cpu() -> bool:
+	var p := _cpu.rfind(true)
+	if p < 0:
+		return false
+	_remove_cpu(p)
+	Audio.play("ui_back")
+	return true
+
+
 func _remove_cpu(p: int) -> void:
 	_cpu[p] = false
 	_joined[p] = false
@@ -410,6 +529,16 @@ func _available(p: int) -> bool:
 # --- State ------------------------------------------------------------------
 
 func _refresh() -> void:
+	Game.team_match = Settings.teams
+	if not Settings.teams:
+		for p in MAX_PLAYERS:
+			if _focus[p] == "team":
+				_focus[p] = "fighter"
+	_cpu_button.value = str(_cpu.count(true))
+	_cpu_button.focus = _players_on("cpu")
+	_stage_panel.focus = _players_on("stage")
+	_mode_button.value = "2 VS 2" if Settings.teams else "FREE FOR ALL"
+	_mode_button.focus = _players_on("mode")
 	for i in _tiles.size():
 		var tags: Array[Vector2i] = []   # (player, locked in)
 		for p in MAX_PLAYERS:
@@ -420,17 +549,24 @@ func _refresh() -> void:
 		var slot := _slots[p]
 		slot.available = _available(p) or _cpu[p]
 		slot.is_cpu = _cpu[p]
-		slot.offer_cpu = _person_locked_in()
+		slot.team = Game.teams[p] if Settings.teams else -1
+		slot.team_focus = _focus[p] == "team"
+		slot.offer_cpu = _people() > 0
 		slot.joined = _joined[p]
 		slot.is_ready = _locked_in[p]
 		slot.entry = Game.ROSTER[_cursor[p]]
 		_podium.present(p, Game.ROSTER[_cursor[p]].stats if _joined[p] else null)
 
 	var joined := _joined.count(true)
-	var all_ready := joined >= MIN_PLAYERS
+	var needed := Game.TEAM_PLAYERS if Settings.teams else MIN_PLAYERS
+	var all_ready := joined >= needed and _people() > 0
 	for p in MAX_PLAYERS:
 		if _joined[p] and not _locked_in[p]:
 			all_ready = false
+	if all_ready and _focus.any(func(row: String) -> bool: return row != "fighter"):
+		_countdown = -1.0   # somebody is still setting things up
+		_set_title("[PUNCH] WHEN YOU'RE DONE")
+		return
 	if all_ready:
 		if _countdown < 0.0:
 			_countdown = START_DELAY
@@ -442,19 +578,34 @@ func _refresh() -> void:
 	for p in MAX_PLAYERS:
 		if _joined[p] and not _locked_in[p]:
 			waiting.append("P%d [%s]" % [p + 1, KEY_HINTS[p].punch])
-	if joined == 0:
-		_set_title(TITLE)
+	if _people() == 0:
+		_set_title("2 VS 2:  " + TITLE if Settings.teams else TITLE)
+	elif joined < needed and Settings.teams:
+		var to_go := "2 VS 2:  %d MORE TO JOIN" % (needed - joined)
+		_set_title(to_go + ",  OR ADD A CPU BELOW" if _person_locked_in() else to_go)
 	elif joined < MIN_PLAYERS:
 		var other := 1 if _joined[0] else 0
 		if _person_locked_in():
-			_set_title("P%d: [%s] JOINS,  OR DOWN ADDS A CPU" % [other + 1, KEY_HINTS[other].punch])
+			_set_title("P%d: [%s] JOINS,  OR ADD A CPU BELOW" % [other + 1, KEY_HINTS[other].punch])
 		else:
 			_set_title("P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch])
 	else:
 		_set_title("LOCK IN: " + "  ".join(waiting))
 
 
-## Only a person who has locked in can add computer players.
+func _players_on(row: String) -> Array[int]:
+	var on: Array[int] = []
+	for p in MAX_PLAYERS:
+		if _joined[p] and _focus[p] == row:
+			on.append(p)
+	return on
+
+
+## How many people have joined.
+func _people() -> int:
+	return _joined.count(true) - _cpu.count(true)
+
+
 func _person_locked_in() -> bool:
 	return range(MAX_PLAYERS).any(func(p: int) -> bool: return _locked_in[p] and not _cpu[p])
 
@@ -566,12 +717,12 @@ class RosterTile extends Control:
 		var picked := not tags.is_empty()
 		var edge := Color(0.75, 0.82, 1.0, 0.7)
 		if picked:
-			edge = Game.PLAYER_COLORS[tags[0].x]
+			edge = Game.player_color(tags[0].x)
 			SuburbArt.soft(self, size / 2.0, size * 0.85, Color(edge, 0.55 + 0.2 * sin(_t * 5.0)))
 		draw_colored_polygon(_quad(0, size.y, 3.0 if picked else 2.0), MenuArt.INK)
 		# With more than one player on it, the edge is shared between their colours.
 		for i in maxi(tags.size(), 1):
-			var c: Color = Game.PLAYER_COLORS[tags[i].x] if picked else edge
+			var c: Color = Game.player_color(tags[i].x) if picked else edge
 			var n := maxi(tags.size(), 1)
 			var y0 := size.y * i / n
 			var y1 := size.y * (i + 1) / n
@@ -604,7 +755,7 @@ class RosterTile extends Control:
 		var x := (size.x - tags.size() * PILL.x - (tags.size() - 1) * gap) / 2.0
 		for i in tags.size():
 			var ready := tags[i].y == 1
-			var col: Color = Game.PLAYER_COLORS[tags[i].x]
+			var col: Color = Game.player_color(tags[i].x)
 			var bob := 0.0 if ready else sin(_t * 7.0 + i * 1.7) * 1.2
 			var r := Rect2(x, -9.0 + bob, PILL.x, PILL.y)
 			var rim := MenuArt.GOLD if ready else MenuArt.INK
@@ -618,6 +769,73 @@ class RosterTile extends Control:
 			x += PILL.x + gap
 
 
+# --- Computer players and mode ----------------------------------------------
+
+## A leaning button beside the stage picker with a setting on it. A player who has moved down to it changes it with
+## Left/Right; clicking works too.
+class SettingBar extends Control:
+	const LEAN := 10.0
+	var title := ""
+	var note := ""
+	var value := "":
+		set(v):
+			if v != value:
+				_bump = 1.0
+			value = v
+	var color := Color.WHITE
+	var focus: Array[int] = []      # the players who are on it
+	var _bump := 0.0
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_bump = maxf(_bump - delta * 4.0, 0.0)
+		queue_redraw()
+
+	func _slab(grow: float) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(LEAN - grow, -grow), Vector2(size.x + grow, -grow),
+				Vector2(size.x - LEAN + grow, size.y + grow), Vector2(-grow, size.y + grow)])
+
+	func _draw() -> void:
+		var hover := Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
+		draw_colored_polygon(_slab(4.5 if focus else 2.5), MenuArt.INK)
+		draw_colored_polygon(_slab(3.0 if focus else 1.0), Color.WHITE if hover and not focus else focus_edge(focus, _t))
+		var c := color.lightened(0.12 if hover or focus else 0.0)
+		draw_polygon(_slab(0.0), PackedColorArray([c.lightened(0.08), c, c.darkened(0.45), c.darkened(0.4)]))
+		_text(Vector2(0, 10), title, 7, Color("ffe6d8"), 3)
+		_text(Vector2(0, 25), value, 14 + roundi(3.0 * _bump), MenuArt.GOLD, 5)
+		_text(Vector2(0, 34.5), note, 7, Color.WHITE, 3)
+		var nudge := sin(_t * 5.0) * 1.5 if focus else 0.0
+		for dir: float in [-1.0, 1.0]:
+			var tip := Vector2(size.x / 2.0 + dir * (size.x / 2.0 - 10.0 + nudge), size.y / 2.0)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(dir * 1.5, 0), tip + Vector2(-dir * 7, -6),
+					tip + Vector2(-dir * 7, 6)]), MenuArt.INK)
+			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * 6, -4), tip + Vector2(-dir * 6, 4)]), MenuArt.GOLD)
+		draw_flags(self, focus)
+
+	func _text(at: Vector2, text: String, fs: int, col: Color, outline: int) -> void:
+		var font := SuburbArt.heading_font()
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, outline, MenuArt.INK)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
+
+	## The edge of a bar: gold, or pulsing in the colour of the player who is on it.
+	static func focus_edge(players: Array[int], t: float) -> Color:
+		if players.is_empty():
+			return MenuArt.GOLD
+		return Game.player_color(players[0]).lerp(Color.WHITE, 0.35 + 0.3 * sin(t * 6.0))
+
+	## The flags of the players who are on a bar, along its top edge.
+	static func draw_flags(ci: Control, players: Array[int]) -> void:
+		var font := SuburbArt.heading_font()
+		for i in players.size():
+			var r := Rect2(LEAN + 4.0 + i * 20.0, -9.0, 18.0, 11.0)
+			MenuArt.panel(ci, r, MenuArt.INK, Game.player_color(players[i]), 1.0)
+			ci.draw_string_outline(font, r.position + Vector2(0, 8.6), "P%d" % (players[i] + 1), HORIZONTAL_ALIGNMENT_CENTER,
+					r.size.x, 8, 3, MenuArt.INK)
+			ci.draw_string(font, r.position + Vector2(0, 8.6), "P%d" % (players[i] + 1), HORIZONTAL_ALIGNMENT_CENTER,
+					r.size.x, 8, Color.WHITE)
+
+
 # --- Stage picker -----------------------------------------------------------
 
 ## The stage picker: a leaning bar with the stage's picture, name and blurb, an arrow at each end and the keys that
@@ -625,6 +843,7 @@ class RosterTile extends Control:
 class StagePanel extends Control:
 	const LEAN := 10.0
 	var stage := 0
+	var focus: Array[int] = []      # the players who are on it
 	var _pictures := {}   # stage id -> Texture2D
 	var _bump := 0.0
 	var _t := 0.0
@@ -646,8 +865,8 @@ class StagePanel extends Control:
 		var ids: Array = Game.stage_ids()
 		var id: String = ids[clampi(stage, 0, ids.size() - 1)]
 		var w := size.x - LEAN
-		draw_colored_polygon(_slab(0, w, 2.5), MenuArt.INK)
-		draw_colored_polygon(_slab(0, w, 1.0), MenuArt.GOLD)
+		draw_colored_polygon(_slab(0, w, 4.5 if focus else 2.5), MenuArt.INK)
+		draw_colored_polygon(_slab(0, w, 3.0 if focus else 1.0), SettingBar.focus_edge(focus, _t))
 		var blue := Color(0.12, 0.2, 0.5)
 		draw_polygon(_slab(0, w), PackedColorArray([blue.lightened(0.08), blue.darkened(0.2), blue.darkened(0.6), blue.darkened(0.5)]))
 		# The picture in a leaning window.
@@ -669,12 +888,12 @@ class StagePanel extends Control:
 		_text(font, Vector2(tx, 10), "STAGE  %d / %d" % [stage + 1, ids.size()], -1, 7, Color("a8d8ff"), 3)
 		_text(font, Vector2(tx, 24), Game.level_name(id).to_upper(), -1, 15, MenuArt.GOLD, 5)
 		_text(font, Vector2(tx, 34), blurb, -1, 8, Color.WHITE, 3)
-		_text(font, Vector2(0, 16), "Press R, LB / RB", size.x - 40.0, 8, Color(1, 1, 1, 0.85), 3, HORIZONTAL_ALIGNMENT_RIGHT)
-		_text(font, Vector2(0, 28), "or click to change", size.x - 40.0, 8, Color(1, 1, 1, 0.6), 3, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(font, Vector2(0, 10), "R, LB / RB", size.x - 34.0, 7, Color(1, 1, 1, 0.7), 3, HORIZONTAL_ALIGNMENT_RIGHT)
 		var nudge := sin(_t * 5.0) * 1.5
 		var mid := size.y / 2.0
 		_arrow(Vector2(10 - nudge, mid), -1.0)
 		_arrow(Vector2(size.x - 12 + nudge, mid), 1.0)
+		SettingBar.draw_flags(self, focus)
 
 	func _arrow(tip: Vector2, dir: float) -> void:
 		draw_colored_polygon(PackedVector2Array([tip + Vector2(dir * 2, 0), tip + Vector2(-dir * 11, -10), tip + Vector2(-dir * 11, 10)]), MenuArt.INK)

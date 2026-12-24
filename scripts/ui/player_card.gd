@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var col: Color = Game.PLAYER_COLORS[player_index]
+	var col: Color = Game.player_color(player_index)
 	if fighter == null:
 		return
 	var font := SuburbArt.heading_font()

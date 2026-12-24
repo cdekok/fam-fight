@@ -35,7 +35,7 @@ func best(player: int) -> int:
 
 func hit(attacker: Fighter, victim: Fighter) -> void:
 	_count[victim.player_index] = 0
-	if attacker == null or attacker == victim:
+	if attacker == null or attacker == victim or attacker.is_ally(victim):
 		return
 	var p := attacker.player_index
 	_count[p] = _count[p] + 1 if _time[p] > 0.0 else 1
@@ -65,12 +65,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var font := SuburbArt.heading_font()
+	var seats := Game.seat_order()
 	for i in 4:
 		if _time[i] <= 0.0 or _shown[i] < SHOW_FROM or (_count[i] == 0 and _time[i] < WINDOW - 0.4):
 			continue
 		var fade := clampf(_time[i] / 0.35, 0.0, 1.0)
-		var col: Color = Game.PLAYER_COLORS[i]
-		var at := Vector2(10 + i * (PlayerCard.SIZE.x + 6), PlayerCard.SIZE.y + 20)
+		var col: Color = Game.player_color(i)
+		var at := Vector2(10 + seats.find(i) * (PlayerCard.SIZE.x + 6), PlayerCard.SIZE.y + 20)
 		var heat := clampf((_shown[i] - SHOW_FROM) / 9.0, 0.0, 1.0)
 		draw_set_transform(at, -0.06, Vector2.ONE * (1.0 + 0.45 * _pop[i] + 0.25 * heat))
 		var text := "%d HITS" % _shown[i]

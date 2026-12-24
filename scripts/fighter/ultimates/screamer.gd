@@ -321,9 +321,10 @@ class PowerBall extends Node2D:
 			velocity *= 0.5
 
 	func _touch_fighter(p: Vector2) -> bool:
+		var by := _by()
 		for node in get_tree().get_nodes_in_group("fighters"):
 			var f := node as Fighter
-			if f == null or f == shooter or not f.alive or f.torso == null:
+			if f == null or f == shooter or not f.alive or f.torso == null or (by and by.spares(f)):
 				continue
 			for part: RigidBody2D in f.parts.values():
 				if part.global_position.distance_to(p) > RADIUS + 8.0 * f._s:

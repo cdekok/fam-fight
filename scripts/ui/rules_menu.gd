@@ -1,19 +1,24 @@
 class_name RulesMenu
 extends Control
-## The match rules overlay on the character select: how many rounds win the match, the weapon drops, ultimates, sudden
+## The match rules overlay on the character select and in the pause menu: 2 vs 2 or everybody for themselves, how many rounds win the match, the weapon drops, ultimates, sudden
 ## death and how good the computer players are. Any player can drive it: Up/Down picks a row, Left/Right (or Punch)
 ## changes it, Kick, Taunt or Esc closes it. Changes are saved at once and count for the next match.
 
 signal closed
 
+## Opened from the pause menu: the mode can't change halfway through a match.
+var in_fight := false
+
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(320, 208)
+const PANEL_SIZE := Vector2(320, 248)
 const ROW_TOP := 34.0
 const ROW_STEP := 20.0
-const ROWS := ["wins_to_win", "weapon_drops", "ultimates", "sudden_death", "cpu_level", "standard", "back"]
-const LABELS := {"wins_to_win": "Rounds to Win", "weapon_drops": "Weapon Drops", "ultimates": "Ultimates",
+const ROWS := ["teams", "friendly_fire", "wins_to_win", "weapon_drops", "ultimates", "sudden_death", "cpu_level", "standard", "back"]
+const LABELS := {"teams": "Mode", "friendly_fire": "Friendly Fire", "wins_to_win": "Rounds to Win", "weapon_drops": "Weapon Drops", "ultimates": "Ultimates",
 		"sudden_death": "Sudden Death", "cpu_level": "Computer Players", "standard": "Standard Rules", "back": "Back"}
 const NOTES := {
+	"teams": "2 vs 2: press Up on the character select to switch teams",
+	"friendly_fire": "2 vs 2 only. On: you can hit your own teammate too",
 	"wins_to_win": "Win this many rounds to win the match",
 	"weapon_drops": "How often weapons (and sushi) fall from the sky",
 	"ultimates": "Off: fists, feet and slippers only",
@@ -22,7 +27,7 @@ const NOTES := {
 	"standard": "Put everything back the way it was",
 	"back": "",
 }
-const STANDARD := {"wins_to_win": 5, "weapon_drops": "normal", "ultimates": true, "sudden_death": 60, "cpu_level": "normal"}
+const STANDARD := {"teams": false, "friendly_fire": false, "wins_to_win": 5, "weapon_drops": "normal", "ultimates": true, "sudden_death": 60, "cpu_level": "normal"}
 const GOLD := Color("f2c94c")
 
 var _row := 0
@@ -116,7 +121,8 @@ func _move(dir: int) -> void:
 func _change(dir: int) -> void:
 	var key: String = ROWS[_row]
 	var choices: Array = {"wins_to_win": Settings.WINS_CHOICES, "weapon_drops": Settings.WEAPON_DROPS.keys(),
-			"ultimates": [false, true], "sudden_death": Settings.SUDDEN_DEATH_CHOICES,
+			"ultimates": [false, true], "teams": [false, true], "friendly_fire": [false, true],
+			"sudden_death": Settings.SUDDEN_DEATH_CHOICES,
 			"cpu_level": Settings.CPU_SKILL.keys()}.get(key, [])
 	if choices.is_empty():
 		return
@@ -134,6 +140,8 @@ func _close() -> void:
 
 func _refresh() -> void:
 	var texts := {
+		"teams": "2 vs 2" if Settings.teams else "Free for All",
+		"friendly_fire": "On" if Settings.friendly_fire else "Off",
 		"wins_to_win": str(Settings.wins_to_win),
 		"weapon_drops": Settings.weapon_drops.capitalize(),
 		"ultimates": "On" if Settings.ultimates else "Off",
@@ -147,4 +155,6 @@ func _refresh() -> void:
 		_values[i].text = ("<  %s  >" % value) if on and value != "" else value
 		_values[i].add_theme_color_override("font_color", GOLD if on else Color("a8d8ff"))
 	_note.text = NOTES[ROWS[_row]]
+	if in_fight and ROWS[_row] == "teams":
+		_note.text = "Starts with the next match or rematch"
 	_card.selected = Rect2(14, ROW_TOP + _row * ROW_STEP - 2.0, PANEL_SIZE.x - 28, ROW_STEP - 2.0)

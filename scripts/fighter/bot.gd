@@ -149,6 +149,8 @@ func _fight(to: Vector2, side: float) -> bool:
 	if signf(to.x) != float(fighter.facing) and absf(to.x) > 5.0:
 		_face(side)
 		return true
+	if _mate_in_the_way(to):
+		return false
 	if randf() < 0.35 + 0.5 * skill:
 		if to.y < -16.0:
 			_press("up", 0.12)
@@ -158,6 +160,17 @@ func _fight(to: Vector2, side: float) -> bool:
 		if randf() < 0.12 * _habit():
 			_retreat = randf_range(0.3, 0.8)
 	return true
+
+
+## With friendly fire on: a teammate stands between us and the target, so don't swing.
+func _mate_in_the_way(to: Vector2) -> bool:
+	if not Settings.friendly_fire:
+		return false
+	return get_tree().get_nodes_in_group("fighters").any(func(f: Fighter) -> bool:
+		if not fighter.is_ally(f) or not f.alive or f.torso == null:
+			return false
+		var mate := f.torso.global_position - fighter.torso.global_position
+		return mate.x * to.x > 0.0 and absf(mate.x) < absf(to.x) and absf(mate.y) < 30.0)
 
 
 func _use_weapon(to: Vector2, side: float) -> bool:
@@ -247,7 +260,7 @@ func _pick_target(me: Vector2) -> Fighter:
 	var best_score := INF
 	for node in get_tree().get_nodes_in_group("fighters"):
 		var f := node as Fighter
-		if f == null or f == fighter or not f.alive or f.torso == null:
+		if f == null or f == fighter or not f.alive or f.torso == null or fighter.is_ally(f):
 			continue
 		var score := me.distance_to(f.torso.global_position)
 		if f == _target:

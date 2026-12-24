@@ -30,6 +30,8 @@ extends SceneTree
 ## P2 climbs onto the stove by the wok and waits for the flambé (it should launch them, ~10 damage).
 ## Computer players: `-- bots [rounds=20] [skills=easy,hard] [fighters=kai,kai]`: they fight that many rounds, and the log
 ## shows who won and how long the rounds took. `gift=super_soaker`: everyone starts each round holding one.
+## `teams=0,0,1,1` (four fighters): a 2 vs 2 with these teams; `ff`: with friendly fire. It checks that teammates never
+## hurt each other without it. Also works with the specials (`-- ult_kai teams=0,0,1,1`).
 ## Run it with `--fixed-fps 60` to go as fast as the machine can.
 ## Sudden death: `-- sudden`: nobody presses anything, so only sudden death (after 3 s here) can end the round.
 
@@ -59,6 +61,11 @@ func _initialize() -> void:
 			root.get_node("Game").picks = picks
 	if "bots" in OS.get_cmdline_user_args():
 		_setup_bots()
+	var teams := _option("teams", "")
+	if teams != "":
+		root.get_node("Game").team_match = true
+		root.get_node("Game").teams.assign(Array(teams.split(",")).map(func(t: String) -> int: return int(t)))
+		root.get_node("Settings").friendly_fire = "ff" in OS.get_cmdline_user_args()
 	if "sudden" in OS.get_cmdline_user_args():
 		root.get_node("Settings").sudden_death = 3
 	if "cat" in OS.get_cmdline_user_args():
@@ -85,6 +92,7 @@ func _physics_process(delta: float) -> bool:
 		return true
 	if _arena == null or not _arena.is_inside_tree() or _arena.fighters.is_empty():
 		return false
+	_watch_teammates()
 	var args := OS.get_cmdline_user_args()
 	for scenario in ["kick", "punch", "pan", "slipper", "towel", "nerf", "guitar", "sushi_eat", "sushi"]:
 		if scenario in args:
@@ -162,6 +170,23 @@ func _option(key: String, standard: String) -> String:
 	return standard
 
 
+var _watched := {}
+var _mate_hits := 0
+
+
+## Counts (and without friendly fire complains about) hits from a teammate.
+func _watch_teammates() -> void:
+	for f in _arena.fighters:
+		if f.team < 0 or _watched.has(f):
+			continue
+		_watched[f] = true
+		f.took_hit.connect(func(victim, damage: float, _knockback: Vector2, _part, _heavy: bool) -> void:
+			if victim.hit_by and victim.is_ally(victim.hit_by):
+				_mate_hits += 1
+				if not root.get_node("Settings").friendly_fire:
+					printerr("sim: P%d hurt their teammate P%d (%.0f)" % [victim.hit_by.player_index + 1, victim.player_index + 1, damage]))
+
+
 var _bot_skills: PackedStringArray
 var _bot_round := 0
 var _bot_start := 0.0
@@ -207,6 +232,8 @@ func _bots_scenario() -> bool:
 		for f in _arena.fighters:
 			if f.alive:
 				winner = "P%d %s" % [f.player_index + 1, _bot_skills[f.player_index % _bot_skills.size()]]
+				if f.team >= 0:
+					winner = "team %d" % f.team
 		_bot_wins[winner] = _bot_wins.get(winner, 0) + 1
 	for f in _arena.fighters:
 		if f.is_soaked() and not _was_soaked.get(f, false):
@@ -221,7 +248,7 @@ func _bots_scenario() -> bool:
 	print("silly awards: %s" % [_arena._silly.hand_out(_arena.fighters.map(func(f) -> int: return f.player_index), _bot_round).map(
 			func(a: Dictionary) -> String: return "P%d %s %s" % [a.player + 1, a.title, a.value])])
 	_bot_lengths.sort()
-	print("soakings: %d" % _soakings)
+	print("soakings: %d, hits on a teammate: %d" % [_soakings, _mate_hits])
 	print("bots: %s | seconds: median %.0f, longest %.0f" % [_bot_wins, _bot_lengths[_bot_lengths.size() / 2], _bot_lengths[-1]])
 	return true
 

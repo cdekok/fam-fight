@@ -29,6 +29,7 @@ extends SceneTree
 ## mode "rules" (select): opens the match rules. mode "sudden": sudden death after 12 s (shoot at 5 s for the clock, 12.7 s for
 ## the banner). mode "won": P2 is knocked out at match point, and the finale and its menu follow (shoot at 6 s for
 ## the awards, 11 s for the menu). `--four`: with four players; `--awards <n>`: they get the silly awards from the nth on.
+## `--teams` (with "four", "won --four", an ultimate, or the select): a 2 vs 2, P1 and P3 against P2 and P4.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -75,6 +76,11 @@ func _initialize() -> void:
 			picks[i] = load("res://data/fighters/%s.tres" % order[i])
 		root.get_node("Game").picks = picks
 	root.get_node("Settings").ultimates = true   # whatever rules were saved
+	root.get_node("Settings").teams = "--teams" in args
+	root.get_node("Settings").friendly_fire = false
+	if "--teams" in args:
+		root.get_node("Game").team_match = true
+		root.get_node("Game").teams.assign([0, 1, 0, 1])
 	if _mode == "sudden":
 		root.get_node("Settings").sudden_death = 12
 	if _mode == "cat":
@@ -99,14 +105,17 @@ func _process(delta: float) -> bool:
 		_hold("p1_taunt", _t > 1.0 and _t < 1.05)
 	if _mode == "won" and _t > 1.5 and _frame == 0:
 		_frame = 1
-		_scene.wins[0] = root.get_node("Settings").wins_to_win - 1
+		for f in _scene.fighters:
+			if f == _scene.fighters[0] or _scene.fighters[0].is_ally(f):
+				_scene.wins[f.player_index] = root.get_node("Settings").wins_to_win - 1
 		var ids: Array = _scene._silly.LIST.keys()
 		var from := maxi(OS.get_cmdline_user_args().find("--awards"), 0)   # `--awards <n>`: show the silly awards from the nth on
 		from = int(OS.get_cmdline_user_args()[from + 1]) if from > 0 else 0
 		for i in _scene.fighters.size():
 			_scene._silly.count(_scene.fighters[i], ids[(from + i) % ids.size()], 200.0)
 		for i in range(1, _scene.fighters.size()):
-			_scene.fighters[i].kill()
+			if not _scene.fighters[0].is_ally(_scene.fighters[i]):
+				_scene.fighters[i].kill()
 	if _mode == "join":
 		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.0 and _t < 1.05))
 		_hold("p2_attack", _t > 0.4 and _t < 0.45)

@@ -133,7 +133,7 @@ func _try_hit(body: Node, damage: float, _knockback: float, _lift: float) -> voi
 	if holder == null or not body.has_meta("fighter"):
 		return
 	var other: Fighter = body.get_meta("fighter")
-	if other == holder or not other.alive or other in _hit_this_attack:
+	if other == holder or not other.alive or other in _hit_this_attack or holder.spares(other):
 		return
 	_hit_this_attack.append(other)
 	var from_behind := (other.torso.global_position.x - holder.torso.global_position.x) * other.facing > 0.0

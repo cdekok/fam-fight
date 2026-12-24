@@ -158,7 +158,7 @@ func _next_pounce() -> void:
 	var best_score := INF
 	for e in enemies():
 		var mauled: int = _mauls.get(e, 0)
-		if mauled >= MAX_MAULS:
+		if mauled >= MAX_MAULS or fighter.is_ally(e):
 			continue
 		var score := e.torso.global_position.distance_to(_kitty.global_position) + mauled * 500.0
 		if score < best_score:

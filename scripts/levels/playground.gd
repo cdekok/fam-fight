@@ -236,6 +236,8 @@ func _fling(f: Fighter) -> void:
 	var side := signf(_wheel_spin)
 	var power := absf(_wheel_spin) / WHEEL_MAX_SPIN
 	var by: Fighter = _wheel_spinner if is_instance_valid(_wheel_spinner) and _wheel_spinner != f else null
+	if by and by.spares(f):
+		by = null   # a teammate at the wheel doesn't make it any less of a disc
 	var knock := Vector2(side * (260.0 + 320.0 * power), -260.0 - 120.0 * power)
 	if f.take_hit(3.0, knock, f.torso, true, by, Fighter.Guard.NONE):
 		return

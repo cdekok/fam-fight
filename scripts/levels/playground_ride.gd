@@ -94,6 +94,8 @@ func _get_off(push: Vector2) -> void:
 			part.collision_mask = _masks[part]
 	_masks.clear()
 	for other in _others(f):
+		if f.spares(other):
+			continue   # they pass through each other anyway
 		for a: RigidBody2D in f.parts.values():
 			for b: RigidBody2D in other.parts.values():
 				if is_instance_valid(b):
@@ -171,7 +173,7 @@ func _update_kick(f: Fighter, speed: float, delta: float) -> void:
 	var feet := _feet(f)
 	var k := clampf(speed / KICK_FULL_SPEED, 0.0, 1.0)
 	for other: Fighter in _others(f):
-		if not other.alive or other in _kicked or other.ride is SupermanFlight:
+		if not other.alive or other in _kicked or other.ride is SupermanFlight or f.spares(other):
 			continue
 		var head: Vector2 = other.parts["Head"].global_position
 		var reach := KICK_REACH * f._s
@@ -288,7 +290,7 @@ class SupermanFlight extends Node2D:
 		var head: Vector2 = f.parts["Head"].global_position
 		var k := clampf(_speed / FULL_SPEED, 0.0, 1.0)
 		for other: Fighter in level.fighters():
-			if not is_instance_valid(other) or other == f or not other.alive or other.torso == null:
+			if not is_instance_valid(other) or other == f or not other.alive or other.torso == null or f.spares(other):
 				continue
 			var near := INF
 			for p: Vector2 in [fist, head, f.torso.global_position]:

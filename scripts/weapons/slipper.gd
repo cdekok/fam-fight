@@ -165,7 +165,7 @@ func _strike(at: Vector2, target: Fighter) -> void:
 	var radius := CHAIN_RADIUS if target else MISS_RADIUS
 	for node in get_tree().get_nodes_in_group("fighters"):
 		var f := node as Fighter
-		if f == null or f == target or f == caster or not f.alive or f.invulnerable:
+		if f == null or f == target or f == caster or not f.alive or f.invulnerable or (caster and caster.spares(f)):
 			continue
 		var d := f.torso.global_position - at
 		if d.length() > radius:

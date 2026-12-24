@@ -242,7 +242,7 @@ func _burst(b: Dictionary) -> void:
 	var cone: bool = b.cone
 	var by := _breaker as Fighter
 	for f: Fighter in level.fighters():
-		if not is_instance_valid(f) or f.torso == null or not f.alive or f == by:
+		if not is_instance_valid(f) or f.torso == null or not f.alive or f == by or (by and by.spares(f)):
 			continue
 		var part := _nearest_part(f, center)
 		var offset := part.global_position - center

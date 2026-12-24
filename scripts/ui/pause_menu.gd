@@ -1,23 +1,23 @@
 class_name PauseMenu
 extends Control
 ## The in-fight pause overlay: pauses the game tree while open and offers Resume, Controls (the table
-## of buttons), Settings and Quit to character select. Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
-## Start resumes. Runs while the tree is paused (and so does the SettingsMenu it opens).
+## of buttons), Match Rules, Settings and Quit to character select. Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
+## Start resumes. Runs while the tree is paused (and so do the RulesMenu and SettingsMenu it opens).
 
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(200, 144)
+const PANEL_SIZE := Vector2(200, 166)
 const TABLE_SCALE := 1.6
 const ROW_TOP := 34.0
 const ROW_STEP := 22.0
-const ROWS := ["resume", "controls", "settings", "quit"]
-const LABELS := {"resume": "Resume", "controls": "Controls", "settings": "Settings", "quit": "Quit to Select"}
+const ROWS := ["resume", "controls", "rules", "settings", "quit"]
+const LABELS := {"resume": "Resume", "controls": "Controls", "rules": "Match Rules", "settings": "Settings", "quit": "Quit to Select"}
 const GOLD := Color("f2c94c")
 
 var _row := 0
 var _opened_frame := 0
-var _settings: SettingsMenu
+var _settings: Control          # the open overlay: the SettingsMenu or the RulesMenu
 var _settings_closed_frame := -1
 var _items: Array[Label] = []
 var _panel: MenuCard
@@ -151,8 +151,12 @@ func _choose() -> void:
 			_resume()
 		"controls":
 			_show_controls(true)
+		"rules":
+			var rules := RulesMenu.new()
+			rules.in_fight = true
+			_open_settings(rules)
 		"settings":
-			_open_settings()
+			_open_settings(SettingsMenu.new())
 		"quit":
 			Audio.play("ui_back")
 			get_tree().paused = false
@@ -166,11 +170,11 @@ func _show_controls(on: bool) -> void:
 	_panel.visible = not on
 
 
-func _open_settings() -> void:
+func _open_settings(menu: Control) -> void:
 	Audio.play("ui_confirm")
 	_panel.visible = false
-	_settings = SettingsMenu.new()
-	_settings.closed.connect(func() -> void:
+	_settings = menu
+	_settings.connect("closed", func() -> void:
 		_settings = null
 		_settings_closed_frame = Engine.get_process_frames()
 		_panel.visible = true

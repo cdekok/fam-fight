@@ -39,6 +39,7 @@ var _props_hit: Array[Destructible] = []
 var _thrower: Fighter = null
 var _thrown_time := 0.0
 var _exceptions: Array[PhysicsBody2D] = []
+var _spared: Array[Node] = []      # the thrower's teammates' body parts: it flies through them the whole way
 var _flight_velocity := Vector2.ZERO   # velocity before this step's collisions, for judging impacts
 var _land_cooldown := 0.0
 var _trail: SwingTrail
@@ -118,6 +119,10 @@ func follow_hand(forearm: RigidBody2D) -> void:
 func release(velocity: Vector2, spin: float, thrower: Fighter) -> void:
 	holder = null
 	_attack_t = -1.0
+	for part in _spared:   # from the last throw
+		if is_instance_valid(part):
+			remove_collision_exception_with(part)
+	_spared.clear()
 	_unfreeze.call_deferred(velocity, spin)   # often called from a collision, when bodies can't change mode
 	collision_layer = WEAPON_LAYER
 	collision_mask = Fighter.WORLD_LAYER
@@ -130,6 +135,11 @@ func release(velocity: Vector2, spin: float, thrower: Fighter) -> void:
 		for part: RigidBody2D in thrower.parts.values():
 			add_collision_exception_with(part)
 			_exceptions.append(part)
+		for node in get_tree().get_nodes_in_group("fighters"):
+			if thrower.spares(node as Fighter):
+				for part: RigidBody2D in (node as Fighter).parts.values():
+					add_collision_exception_with(part)
+					_spared.append(part)
 	_on_released()
 
 
@@ -231,7 +241,7 @@ func _try_hit(body: Node, damage: float, knockback: float, lift: float) -> void:
 	if holder == null or not body.has_meta("fighter"):
 		return
 	var other: Fighter = body.get_meta("fighter")
-	if other == holder or not other.alive or other in _hit_this_attack or other.dodges(holder):
+	if other == holder or not other.alive or other in _hit_this_attack or holder.spares(other) or other.dodges(holder):
 		return
 	_hit_this_attack.append(other)
 	var dir := Vector2(holder.aim_dir().x, minf(holder.aim_dir().y, 0.0)).normalized()

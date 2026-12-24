@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
 		var query := PhysicsRayQueryParameters2D.create(drop.from, to,
 				Fighter.WORLD_LAYER | Fighter.FIGHTER_LAYER | Destructible.PROP_LAYER)
 		if by:
-			query.exclude = by.body_rids()
+			query.exclude = by.spared_rids()
 		var hit := space.intersect_ray(query)
 		if hit.is_empty() and drop.age < MAX_AGE:
 			drop.at = to

@@ -210,7 +210,7 @@ func _tree_slam() -> void:
 	var zone := Rect2(minf(near, far), ICE.position.y - 60.0, absf(far - near), 64.0)
 	var by := _tree_feller as Fighter
 	for f: Fighter in fighters():
-		if not is_instance_valid(f) or f.torso == null or not f.alive or f == by:
+		if not is_instance_valid(f) or f.torso == null or not f.alive or f == by or (by and by.spares(f)):
 			continue
 		if not zone.has_point(f.torso.global_position):
 			continue

@@ -52,7 +52,7 @@ func _on_did(what: String, f: Fighter) -> void:
 	if what != "taunts":
 		return
 	var others := f.get_tree().get_nodes_in_group("fighters").filter(func(o: Fighter) -> bool:
-		return o != f and o.alive and o.torso != null and not o.is_queued_for_deletion())
+		return o != f and not f.is_ally(o) and o.alive and o.torso != null and not o.is_queued_for_deletion())
 	if others.is_empty():
 		count(f, "gloats")
 	elif others.any(func(o: Fighter) -> bool:

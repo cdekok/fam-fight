@@ -28,8 +28,7 @@ var _plates: Array[float] = []
 func _ready() -> void:
 	size = VIEW
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_players = picks.keys()
-	_players.sort()
+	_players = Game.seat_order().filter(func(p: int) -> bool: return picks.has(p))
 	for p: int in _players:
 		var portrait := FighterPortrait.new()
 		portrait.fighter_id = _id(picks[p])
@@ -134,7 +133,7 @@ func _draw_front() -> void:
 		# Name plate over the bottom of the portrait.
 		var plate := Rect2(c.x - w * 0.5 + 5.0, y + 236.0, w - 22.0, 30.0)
 		_front.draw_rect(plate.grow(2), MenuArt.INK)
-		_front.draw_rect(plate, Game.PLAYER_COLORS[p].darkened(0.15))
+		_front.draw_rect(plate, Game.player_color(p).darkened(0.15))
 		_front.draw_rect(Rect2(plate.position, Vector2(plate.size.x, 9)), Color(1, 1, 1, 0.16))
 		var name_text := stats.display_name.to_upper()
 		var fs := 26
@@ -143,14 +142,18 @@ func _draw_front() -> void:
 		_text(font, Vector2(plate.position.x, plate.position.y + 15.0 + fs * 0.36), name_text, plate.size.x, fs, MenuArt.GOLD, 7)
 		_text(font, Vector2(plate.position.x, plate.end.y + 15.0), "CPU" if p in bots else "P%d" % (p + 1), plate.size.x, 11,
 				Color.WHITE, 5)
-	# The stage's name along the bottom, and a VS between two fighters.
+		if Game.team_match and i % 2 == 1:   # both of a team are in: its name over their panels
+			var team := Game.side_of(p)
+			_text(font, Vector2(w * (i - 1), y + 34.0), Game.TEAM_NAMES[team].to_upper(), w * 2.0, 24,
+					Game.side_color(team).lightened(0.35), 8)
+	# The stage's name along the bottom, and a VS between two fighters or two teams.
 	var late := clampf((_t - n * STAGGER - 0.15) / 0.2, 0.0, 1.0)
 	if late > 0.0:
 		var y := VIEW.y - 32.0 * late + 60.0 * leave
 		_front.draw_rect(Rect2(0, y, VIEW.x, 40), Color(MenuArt.INK, 0.92))
 		_front.draw_rect(Rect2(0, y, VIEW.x, 2), MenuArt.GOLD)
 		_text(font, Vector2(0, y + 21.0), stage_name.to_upper(), VIEW.x, 16, Color.WHITE, 5)
-		if n == 2 and leave <= 0.0:
+		if (n == 2 or Game.team_match) and leave <= 0.0:
 			var s := lerpf(4.0, 1.0, late) + 0.04 * sin(_t * 9.0)
 			_front.draw_set_transform(Vector2(VIEW.x / 2.0, 150), -0.12, Vector2.ONE * s)
 			_text(font, Vector2(-60, 22), "VS", 120.0, 62, Color("ff5a3c"), 18)
