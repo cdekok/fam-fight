@@ -10,6 +10,8 @@ signal health_changed(fighter: Fighter)
 signal hit_landed(strength: float, at: Vector2, color: Color)
 signal meter_changed(fighter: Fighter)
 signal ultimate_started(fighter: Fighter, title: String)
+## Did something the silly awards count: "jumps", "taunts", "blocks" or "sushi" (see SillyAwards).
+signal did(what: String)
 ## A hit got through the guard (`part` is the body part it struck), after the damage is taken.
 signal took_hit(fighter: Fighter, damage: float, knockback: Vector2, part: RigidBody2D, heavy: bool)
 
@@ -220,6 +222,8 @@ var _hs := 1.0                    # stats.head_scale
 var _ride_height := RIDE_HEIGHT
 var _sprite_material: ShaderMaterial   # shared by this fighter's sprites, when stats.sprite_dir is set
 var _sprite_faces := {}                 # face name ("normal", "blink", "hurt", ...) -> head texture
+## Who the hit that is landing now comes from (for `took_hit`): null = the stage itself.
+var hit_by: Fighter = null
 var _last_attacker: Fighter = null      # who hit us last, for the KO meter bonus
 var _last_hit_time := -100.0
 var _aura: Node2D                       # the glow around a fighter whose ultimate is ready
@@ -739,6 +743,7 @@ func _update_taunt(can_act: bool, move: float, delta: float) -> void:
 func start_taunt() -> void:
 	_taunt_time = 0.0
 	_taunt_beat(0)
+	did.emit("taunts")
 
 
 func _taunt_beat(beat: int) -> void:
@@ -1061,6 +1066,7 @@ func _try_jump() -> void:
 	else:
 		Vfx.air_ring(get_parent(), _feet(), stats.vfx_color)
 		Audio.play_at("double_jump", _feet(), -6.0, 1.0 + 0.1 * _jumps_used)
+	did.emit("jumps")
 	_jumps_used = 1 if from_ground else maxi(_jumps_used, 1) + 1
 	_coyote = 0.0
 	_jump_lock = 0.15
@@ -1767,6 +1773,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	if damage > 0.0:
 		Vfx.sparks(get_parent(), face_point(), Color("d8f2ff"), 6 if heavy else 3, 140.0 + kb.length() * 0.2,
 				kb.normalized())
+	hit_by = attacker
 	took_hit.emit(self, damage, kb, part, heavy)
 	_set_face("launch" if launched else ("hurt" if heavy else "wince"), 0.5 if heavy else 0.3)
 	if _voice_cooldown <= 0.0 and (heavy or randf() < 0.35):
@@ -1810,6 +1817,7 @@ func _faces_hit(knockback: Vector2, attacker: Fighter) -> bool:
 ## A hit stopped by the guard: a little chip damage and a shove back, or (a parry) nothing at all,
 ## and an attacker in reach staggers.
 func _block_hit(damage: float, knockback: Vector2, attacker: Fighter) -> void:
+	did.emit("blocks")
 	var parry := _block_time <= PARRY_WINDOW
 	_block_time = PARRY_WINDOW + 0.01   # one parry per raise
 	var chip := 0.0 if parry else damage * BLOCK_CHIP

@@ -46,6 +46,7 @@ var meters := [0.0, 0.0, 0.0, 0.0]
 var round_over := false
 
 const GOLD := Color("f2c94c")
+const MAX_AWARDS := 6             # cards in the finale
 const LOGO_BLUE := Color("1f4fa8")
 
 var level: Level
@@ -82,6 +83,7 @@ var _last_real_us := 0
 var _round_time := 0.0
 var _sudden := false
 var _clock: Label
+var _silly := SillyAwards.new()
 var _stage_pick := ""             # Game.level_id when this match started
 
 const WIN_LINES := ["Dinner is on the loser", "Mum saw everything", "Not in the good living room!", "Somebody call Grandma",
@@ -96,6 +98,10 @@ func _ready() -> void:
 	level = (Game.level_script() as GDScript).new()
 	level.arena = self
 	add_child(level)
+	for prop in level.props:
+		prop.smashed.connect(func(_dir: Vector2, by: Node) -> void:
+			if by is Fighter:
+				_silly.count(by, "smashed"))
 	_shake_noise.frequency = 1.0
 	_cinema = Cinema.new()
 	add_child(_cinema)
@@ -252,6 +258,7 @@ func _start_round() -> void:
 		f.took_hit.connect(_on_took_hit)
 		f.meter_changed.connect(func(who: Fighter) -> void: meters[who.player_index] = who.meter)
 		f.ultimate_started.connect(_on_ultimate_started)
+		_silly.watch(f)
 		fighters.append(f)
 		_cards[i].set_fighter(f, f.fighter_id())
 		_cards[i].visible = true
@@ -284,7 +291,9 @@ func _physics_process(delta: float) -> void:
 	for f in fighters:
 		if f.alive and not level.kill_rect.has_point(f.torso.global_position):
 			_ko_blast(f)
+			_silly.flew_off(f)
 			f.kill()
+	_silly.update(fighters, delta)
 	_update_sudden_death(delta)
 	_update_weapons(delta)
 	if not round_over and not fighters.is_empty():
@@ -405,6 +414,7 @@ func _match_won(winner: Fighter) -> void:
 	finale.size = VIEW_SIZE
 	finale.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := [0.0]
+	var awards := _finale_awards()
 	finale.draw.connect(func() -> void:
 		finale.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.04, 0.05, 0.12, 0.6))
 		MenuArt.sunburst(finale, Vector2(VIEW_SIZE.x / 2.0, 150), 420.0, 24, t[0] * 0.3, Color(0, 0, 0, 0),
@@ -412,7 +422,7 @@ func _match_won(winner: Fighter) -> void:
 		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), winner.stats.display_name.to_upper(), 40, t[0], 2.5)
 		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 228), "WINS THE MATCH!", 26, t[0] + 1.0, 1.5,
 				-1.0, MenuArt.GOLD, col.darkened(0.3))
-		_draw_match_achievements(finale, t[0]))
+		_draw_awards(finale, awards, t[0]))
 	finale.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hud_layer.add_child(finale)
 	var portrait := FighterPortrait.new()
@@ -430,8 +440,8 @@ func _match_won(winner: Fighter) -> void:
 	finale.create_tween().tween_method(func(v: float) -> void:
 		t[0] = v
 		finale.queue_redraw(), 0.0, 6.0, 6.0)
-	# Leave more time to read when achievements were earned. Punch or Enter goes on sooner.
-	var wait := 3.5 + 0.7 * mini(Achievements.match_awards.size(), _achievement_columns() * 3)
+	# Leave time to read the awards. Punch or Enter goes on sooner.
+	var wait := 3.5 + 0.7 * awards.size()
 	var waited := 0.0
 	while waited < wait and not (waited > 1.5 and _go_on_pressed()):
 		await get_tree().process_frame
@@ -456,27 +466,32 @@ func _go_on_pressed() -> bool:
 	return false
 
 
-## With more than two players there's more to list: the finale's achievement cards go in two columns.
-func _achievement_columns() -> int:
-	return 2 if fighters.size() > 2 else 1
+## What the finale lists (MAX_AWARDS at most): a silly award for everyone, then the achievements earned this match, new
+## ones first.
+func _finale_awards() -> Array[Dictionary]:
+	var list := _silly.hand_out(fighters.map(func(f: Fighter) -> int: return f.player_index), _round)
+	for fresh: bool in [true, false]:
+		for entry in Achievements.match_awards:
+			if entry.new == fresh:
+				var info: Dictionary = Achievements.LIST[entry.id]
+				list.append({"id": entry.id, "title": info.title, "text": info.text, "value": "x%d" % entry.count,
+						"player": entry.player, "new": fresh, "achievement": true})
+	return list.slice(0, MAX_AWARDS)
 
 
-## The achievements earned this match, as cards under the winner (up to three rows, filled left to right),
-## sliding in one after another.
-func _draw_match_achievements(ci, t: float) -> void:
-	var list := Achievements.match_awards
+## The awards as cards under the winner (up to three rows, filled left to right), sliding in one after another.
+func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float) -> void:
 	var font := SuburbArt.heading_font()
-	var cols := _achievement_columns()
+	var cols := 1 if list.size() <= 3 else 2
 	var gap := 10.0
 	var card := Vector2(270 if cols == 1 else 290, 24)
 	var left := (VIEW_SIZE.x - card.x * cols - gap * (cols - 1)) / 2.0
 	var stagger := 0.35 if cols == 1 else 0.22
-	for i in mini(list.size(), cols * 3):
+	for i in list.size():
 		var k := clampf((t - 1.2 - i * stagger) / 0.25, 0.0, 1.0)   # each card slides up and fades in
 		if k <= 0.0:
 			break
 		var entry: Dictionary = list[i]
-		var info: Dictionary = Achievements.LIST[entry.id]
 		var pcol: Color = PLAYER_COLORS[entry.player]
 		var r := Rect2(Vector2(left + (i % cols) * (card.x + gap), 273 + (i / cols) * 28 + (1.0 - k) * 10.0), card)
 		ci.draw_rect(r.grow(2), Color(MenuArt.INK, k))
@@ -485,19 +500,24 @@ func _draw_match_achievements(ci, t: float) -> void:
 		ci.draw_rect(Rect2(r.position + Vector2(0, 1), Vector2(card.x, 1)), Color(1, 1, 1, 0.08 * k))
 		# The badge pops in (a little overshoot) and sits on the card's left edge.
 		var pop := 1.0 + 0.35 * sin(clampf((t - 1.3 - i * stagger) / 0.3, 0.0, 1.0) * PI)
-		Achievements.draw_icon(ci, entry.id, r.position + Vector2(13, card.y / 2.0), 13.0 * pop * k, k)
+		var badge := r.position + Vector2(13, card.y / 2.0)
+		if entry.has("achievement"):
+			Achievements.draw_icon(ci, entry.id, badge, 13.0 * pop * k, k)
+		else:
+			SillyAwards.draw_icon(ci, entry.id, badge, 13.0 * pop * k, k)
 		var x := r.position.x + 32
-		ci.draw_string(font, Vector2(x, r.position.y + 11), info.title, HORIZONTAL_ALIGNMENT_LEFT,
-				card.x - 70, 10, Color(GOLD, k))
-		ci.draw_string(ThemeDB.fallback_font, Vector2(x, r.position.y + 20), info.text,
-				HORIZONTAL_ALIGNMENT_LEFT, card.x - 70, 7, Color(1, 1, 1, 0.8 * k))
-		# How often, then who earned it: a tag in the player's colour on the right.
-		var times := "x%d" % entry.count
+		var times: String = entry.value
 		var tw := font.get_string_size(times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var room := card.x - 72 - tw
+		ci.draw_string(font, Vector2(x, r.position.y + 11), entry.title, HORIZONTAL_ALIGNMENT_LEFT,
+				room, 10, Color(GOLD, k))
+		ci.draw_string(ThemeDB.fallback_font, Vector2(x, r.position.y + 20), entry.text,
+				HORIZONTAL_ALIGNMENT_LEFT, room, 7, Color(1, 1, 1, 0.8 * k))
+		# How often, then who earned it: a tag in the player's colour on the right.
 		var tp := Vector2(r.end.x - 36 - tw, r.position.y + 17)
 		ci.draw_string_outline(font, tp, times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(MenuArt.INK, k))
 		ci.draw_string(font, tp, times, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, k))
-		if entry.new:
+		if entry.get("new", false):
 			# A NEW! ribbon on the card's top edge, the first time it was ever unlocked.
 			var nw := font.get_string_size("NEW!", HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x
 			var nr := Rect2(Vector2(r.end.x - 40 - nw - 4, r.position.y - 5), Vector2(nw + 6, 9))

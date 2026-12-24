@@ -191,6 +191,12 @@ func _bots_scenario() -> bool:
 		_bot_wins[winner] = _bot_wins.get(winner, 0) + 1
 	if _bot_lengths.size() < int(_option("rounds", "20")):
 		return false
+	# What the silly awards counted, per round (SillyAwards.LIST's "usual" is about the highest of these).
+	for id: String in _arena._silly.LIST:
+		print("silly %s: %s" % [id, _arena.fighters.map(func(f) -> String:
+			return "%.2f" % (_arena._silly.counted(f.player_index, id) / _bot_round))])
+	print("silly awards: %s" % [_arena._silly.hand_out(_arena.fighters.map(func(f) -> int: return f.player_index), _bot_round).map(
+			func(a: Dictionary) -> String: return "P%d %s %s" % [a.player + 1, a.title, a.value])])
 	_bot_lengths.sort()
 	print("bots: %s | seconds: median %.0f, longest %.0f" % [_bot_wins, _bot_lengths[_bot_lengths.size() / 2], _bot_lengths[-1]])
 	return true

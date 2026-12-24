@@ -82,6 +82,7 @@ func _attack_step() -> void:
 	eater.weapon = null
 	var at := eater.face_point()
 	eater.heal(HEAL)
+	eater.did.emit("sushi")
 	Audio.play_at("bite", at, 0.0, 0.9)
 	Audio.play_at("sparkle", at, -6.0)
 	Vfx.sparks(get_parent(), at, HEAL_COLOR, 10, 110.0, Vector2.UP)
