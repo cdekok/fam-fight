@@ -64,7 +64,8 @@ jobs:
           name="FamFight-${GITHUB_REF_NAME//\//-}"
           mkdir dist
           chmod +x export/linux/FamFight.x86_64
-          tar -czf "dist/$name-linux-steamdeck.tar.gz" -C export/linux FamFight.x86_64
+          cp assets/ui/icon/icon.png export/linux/FamFight.png # a Linux program can't hold its own icon
+          tar -czf "dist/$name-linux-steamdeck.tar.gz" -C export/linux FamFight.x86_64 FamFight.png
           (cd export/windows && zip -q "../../dist/$name-windows.zip" FamFight.exe)
           cp export/macos/FamFight.zip "dist/$name-macos.zip"
           (cd export/web && zip -qr "../../dist/$name-web.zip" .)

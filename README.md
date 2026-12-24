@@ -49,6 +49,12 @@ godot --headless --export-release "Web"                export/web/index.html
 On macOS, `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`. The `export/` folder is
 git-ignored.
 
+### App icon
+
+The icon is drawn in `tools/art/icon.svg`. After changing it, run `tools/art/make_icons.sh` (on macOS, with
+`brew install librsvg imagemagick`) to remake the files in `assets/ui/icon/`: `.ico` for Windows, `.icns` for macOS and
+`.png` for the web page and the game window.
+
 ### Effects levels
 
 Settings → Effects is *Auto* by default: it starts on High and steps down to Medium (no glow, cheaper fighter
@@ -112,7 +118,9 @@ version, change `GODOT_VERSION` in the workflow.
    or `chmod +x FamFight.x86_64`).
 3. In Steam, choose Games → Add a Non-Steam Game to My Library → Browse and pick the file.
    Set the file type to "All files" if it doesn't show up.
-4. Back in Gaming Mode it's under the Non-Steam tab. Don't force a Proton version: this is a
+4. For the icon, open the game's Properties in Steam, click the square next to its name and pick
+   `FamFight.png` (in the release download, or `assets/ui/icon/icon.png` here).
+5. Back in Gaming Mode it's under the Non-Steam tab. Don't force a Proton version: this is a
    native Linux build.
 
 ## Publishing the web build

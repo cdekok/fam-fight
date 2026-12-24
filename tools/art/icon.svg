@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Fam Fight app icon: Snowball ready to box. After a change run tools/art/make_icons.sh. -->
+  <defs>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="228"/></clipPath>
+    <radialGradient id="sky" cx=".5" cy=".5" r=".72"><stop offset="0" stop-color="#4f93ee"/><stop offset="1" stop-color="#1f4fa8"/></radialGradient>
+    <linearGradient id="glove" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0503c"/><stop offset="1" stop-color="#b52a20"/></linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#dcdcee"/></linearGradient>
+    <g id="mitt">
+      <path d="M-78,120 L78,120 L88,230 L-88,230 Z" fill="#f2c94c"/>
+      <path d="M-100,130 C-190,60 -175,-120 -20,-135 C130,-145 175,-40 150,50 C140,95 115,115 100,135 Z" fill="url(#glove)"/>
+      <path d="M-128,40 C-190,10 -185,-75 -125,-72 C-85,-70 -80,-30 -40,-20 C0,-8 -5,55 -50,58 C-85,60 -105,52 -128,40 Z" fill="#e0402f"/>
+      <path d="M10,-92 C60,-92 95,-65 105,-25" fill="none" stroke="#ffb3a4" stroke-width="22"/>
+    </g>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <g fill="#f2c94c">
+      <path d="M512,560 L1504,690 L1436,942 Z"/>
+      <path d="M512,560 L1306,1168 L1121,1353 Z"/>
+      <path d="M512,560 L896,1484 L643,1551 Z"/>
+      <path d="M512,560 L382,1552 L130,1484 Z"/>
+      <path d="M512,560 L-96,1354 L-281,1169 Z"/>
+      <path d="M512,560 L-412,944 L-479,691 Z"/>
+      <path d="M512,560 L-480,430 L-412,178 Z"/>
+      <path d="M512,560 L-282,-48 L-97,-233 Z"/>
+      <path d="M512,560 L128,-364 L381,-431 Z"/>
+      <path d="M512,560 L642,-432 L894,-364 Z"/>
+      <path d="M512,560 L1120,-234 L1305,-49 Z"/>
+      <path d="M512,560 L1436,176 L1503,429 Z"/>
+    </g>
+    <g stroke="#101830" stroke-width="30" stroke-linejoin="round" stroke-linecap="round">
+      <!-- body -->
+      <path d="M250,1080 C260,860 360,780 512,780 C664,780 764,860 774,1080 Z" fill="#dcdcee"/>
+      <!-- head -->
+      <path d="M212,130 C190,120 172,135 174,160 L190,440 C150,540 165,660 250,735 C330,805 420,825 512,825 C604,825 694,805 774,735 C859,660 874,540 834,440 L850,160 C852,135 834,120 812,130 L640,262 C560,240 464,240 384,262 Z" fill="url(#fur)"/>
+      <path d="M232,222 L332,306 C285,335 258,365 240,398 Z" fill="#f2a4a0" stroke="none"/>
+      <path d="M792,222 L692,306 C739,335 766,365 784,398 Z" fill="#f2a4a0" stroke="none"/>
+      <path d="M400,272 C470,256 554,256 624,272 C612,350 570,392 512,398 C454,392 412,350 400,272 Z" fill="#8a8492" stroke="none"/>
+      <!-- eyes: one amber, one blue -->
+      <circle cx="362" cy="512" r="88" fill="#f5a623"/>
+      <circle cx="662" cy="512" r="88" fill="#36a3ff"/>
+      <g fill="#101830" stroke="none"><ellipse cx="378" cy="520" rx="32" ry="54"/><ellipse cx="646" cy="520" rx="32" ry="54"/></g>
+      <g fill="#fff" stroke="none"><circle cx="396" cy="494" r="17"/><circle cx="664" cy="494" r="17"/></g>
+      <!-- angry lids -->
+      <path d="M252,396 L462,482 L470,410 L300,360 Z" fill="#fff" stroke="none"/>
+      <path d="M772,396 L562,482 L554,410 L724,360 Z" fill="#fff" stroke="none"/>
+      <path d="M262,410 L456,488 M762,410 L568,488" fill="none" stroke-width="40"/>
+      <!-- nose and smirk -->
+      <path d="M476,616 L548,616 L512,652 Z" fill="#f2857f" stroke-width="20"/>
+      <path d="M512,660 C505,710 440,715 425,680 M512,660 C519,710 584,715 599,680" fill="none" stroke-width="24"/>
+      <!-- gloves -->
+      <use href="#mitt" transform="translate(196,800) rotate(14) scale(-1.12,1.12)"/>
+      <use href="#mitt" transform="translate(828,800) rotate(-14) scale(1.12)"/>
+    </g>
+  </g>
+</svg>
