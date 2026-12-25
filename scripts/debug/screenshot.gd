@@ -14,6 +14,7 @@ extends SceneTree
 ## mode "menu" (title or select): presses Esc at 1.5 s to open the menu, then Down to the Quit row
 ## and Punch once (the "press again" state).
 ## mode "join" (select): P1 and P2 join, P2 moves right twice, P1 locks in (shot at 1.5 s or later).
+## mode "silly" (select): P1 joins, goes down to the Silly Rounds button and changes it twice (this saves the setting).
 ## mode "overview": the whole stage, zoomed all the way out (the camera stops following the fighters).
 ## mode "props": a close-up of one smashable prop (`prop=<index>` into level.props, default 0): intact, a third
 ## and two thirds worn down, then smashed (a burst of frames of the debris), e.g. `-- arena out 3 props --level thuis`.
@@ -125,6 +126,10 @@ func _process(delta: float) -> bool:
 		for i in range(1, _scene.fighters.size()):
 			if not _scene.fighters[0].is_ally(_scene.fighters[i]):
 				_scene.fighters[i].kill()
+	if _mode == "silly":
+		_hold("p1_attack", _t > 0.3 and _t < 0.35)
+		_hold("p1_down", _t > 0.5 and _t < 1.5 and fmod(_t, 0.2) > 0.1)
+		_hold("p1_right", _t > 1.7 and _t < 2.1 and fmod(_t, 0.2) > 0.1)
 	if _mode == "join":
 		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.0 and _t < 1.05))
 		_hold("p2_attack", _t > 0.4 and _t < 0.45)

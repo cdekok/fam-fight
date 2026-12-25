@@ -97,6 +97,8 @@ var _round_time := 0.0
 var _sudden := false
 var _clock: Label
 var _silly := SillyAwards.new()
+var _daft := SillyRounds.new()    # this round's silly effects, if any
+var _daft_label: Label
 var _lost := {}                   # side (Game.side_of) -> rounds lost in a row
 var _first_out := {}              # side -> the player on it who was knocked out first in the last round
 var _gift: ComebackGift = null
@@ -116,6 +118,8 @@ func _ready() -> void:
 	level = (Game.level_script() as GDScript).new()
 	level.arena = self
 	add_child(level)
+	_daft.arena = self
+	add_child(_daft)
 	for prop in level.props:
 		prop.smashed.connect(func(_dir: Vector2, by: Node) -> void:
 			if by is Fighter:
@@ -183,6 +187,11 @@ func _build_hud() -> void:
 	_clock.size = Vector2(VIEW_SIZE.x, 22)
 	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_clock)
+	_daft_label = Label.new()   # what is going on, for whoever missed the banner
+	MenuCard.style_label(_daft_label, 9, GOLD)
+	_daft_label.position = Vector2(6, VIEW_SIZE.y - 16)
+	_daft_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_daft_label)
 	_combos = ComboCounter.new()
 	layer.add_child(_combos)
 	_announcer = Announcer.new()
@@ -245,6 +254,8 @@ func _start_round() -> void:
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	_soup_timer = maxf(_soup_timer, SOUP_ROUND_DELAY)
 	level.reset_round()
+	_daft.pick()
+	_daft_label.text = "" if _daft.active.is_empty() else _daft.title()
 	round_over = false
 	_round_time = 0.0
 	_sudden = false
@@ -267,6 +278,7 @@ func _start_round() -> void:
 		var f: Fighter = CatFighter.new() if picks[i].rig == "cat" else Fighter.new()
 		f.player_index = i
 		f.stats = picks[i]
+		_daft.dress(f)
 		f.color = Game.player_color(i)
 		f.position = spots[i]
 		f.facing = 1 if spots[i].x < 0.0 else -1
@@ -328,6 +340,10 @@ func _announce_round(helped: int) -> void:
 	_show_banner("ROUND %d" % round_number, LOGO_BLUE, 0.0, _round_line())
 	Audio.play("round")
 	await get_tree().create_timer(0.8, true, false, true).timeout
+	if not _daft.active.is_empty() and _round == round_number and not round_over:
+		_show_banner(_daft.title(), Color("8e44ad"), 0.0, _daft.line())
+		Audio.play("boing")
+		await get_tree().create_timer(1.5, true, false, true).timeout
 	if _round == round_number and not round_over:
 		_show_banner("FIGHT!", Color("c0392b"), 0.5)
 		Audio.play("fight")
@@ -443,7 +459,7 @@ func _update_sudden_death(delta: float) -> void:
 		_shake = maxf(_shake, 4.0)
 	var k := clampf(over / SUDDEN_GROW_TIME, 0.0, 1.0)
 	for f in fighters:
-		f.knockback_scale = lerpf(SUDDEN_KNOCKBACK.x, SUDDEN_KNOCKBACK.y, k)
+		f.knockback_scale = _daft.product("knockback") * lerpf(SUDDEN_KNOCKBACK.x, SUDDEN_KNOCKBACK.y, k)
 		if over > HUNGER_DELAY:
 			f.starve(HUNGER * delta)
 
@@ -460,11 +476,15 @@ func _update_weapons(delta: float) -> void:
 		return
 	var every: Vector2 = SUDDEN_WEAPON_INTERVAL if _sudden else WEAPON_INTERVAL * drops.every
 	var most: int = SUDDEN_MAX_WEAPONS if _sudden else drops.most
+	var only: GDScript = _daft.value("only", null)
+	if only:
+		most = _daft.value("most", most)
+		every = _daft.value("every", every)
 	_weapon_timer -= delta
 	if _weapon_timer <= 0.0:
 		_weapon_timer = randf_range(every.x, every.y)
 		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < most:
-			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+			spawn_weapon(only if only else WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 	if _sudden:
 		return   # no more healing (or soup)
 	_sushi_timer -= delta

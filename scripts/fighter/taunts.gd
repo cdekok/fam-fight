@@ -92,7 +92,7 @@ static func on_beat(f: Fighter, beat: int) -> String:
 			elif beat == 10:
 				var back := f.pelvis_point(false) + Vector2(0, -5.0) * f._s
 				Audio.play_at("crack", at, -3.0, 1.2)
-				Audio.voice(f.fighter_id(), at)
+				Audio.voice(f.fighter_id(), at, false, -4.0, f.voice_pitch)
 				Vfx.comic_word(f.get_parent(), back + Vector2(-16.0 * f.facing, -18.0) * f._s, "CRACK!", Color("ff5a4a"), true)
 				Vfx.sparks(f.get_parent(), back, Color("ffd84a"), 10, 130.0)
 			elif beat == 11:

@@ -139,11 +139,11 @@ func play_at(sound: String, at: Vector2, volume_db := 0.0, pitch := 1.0, pitch_j
 
 
 ## A character's voice bark: "voice_<id>" (hurt) or "voice_<id>_launch" (sent flying).
-func voice(fighter_id: String, at: Vector2, launched := false, volume_db := -4.0) -> void:
+func voice(fighter_id: String, at: Vector2, launched := false, volume_db := -4.0, pitch := 1.0) -> void:
 	var sound := "voice_%s%s" % [fighter_id, "_launch" if launched else ""]
 	if not _sounds.has(sound):
 		sound = "voice_%s" % fighter_id
-	play_at(sound, at, volume_db, 1.0, 0.07)
+	play_at(sound, at, volume_db, pitch, 0.07)
 
 
 func _pick(sound: String) -> AudioStream:

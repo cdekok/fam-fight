@@ -199,6 +199,7 @@ var _twist := Spring.new(9.0, 0.55)     # shoulders (radians, + turns the chest 
 var _hips := Spring.new(7.0, 0.6)
 var _push := Spring.new(9.0, 0.6)       # the body going forward into a strike
 var _nod := Spring.new(4.5, 0.4)
+var _bobble := Spring.new(1.7, 0.1)      # a silly round's big head, nodding on its neck like a dashboard dog
 var _jolt := Spring.new(5.0, 0.35)      # a hit rocking the body
 
 # Being hit.
@@ -314,6 +315,7 @@ func _on_hit(_fighter: Fighter, damage: float, knockback: Vector2, part: RigidBo
 			_jolt.x = -0.12 * k
 	_nod.v = 0.0
 	_jolt.v = 0.0
+	_bobble.v -= 9.0 * k * back
 	_twist.v += k * 12.0 * (1.0 if _hits % 2 else -1.0)
 	if gag != "accordion":
 		_squash.v += (2.2 if _reel_kind == "gut" else -1.6) * k
@@ -553,6 +555,7 @@ func _update_springs(delta: float, acting: bool) -> void:
 		_dip.v -= (30.0 + 110.0 * hard) * _s if hard > 0.15 else 0.0
 		_squash.v -= 5.5 * hard
 		_nod.v -= 5.0 * hard
+		_bobble.v -= 5.0 * hard
 		_flip = -1.0
 	elif not grounded and _was_grounded and body_velocity.y > 60.0:
 		_squash.v += 4.5   # pushing off
@@ -626,6 +629,9 @@ func _update_springs(delta: float, acting: bool) -> void:
 	_lean.to(lean - clampf(_accel / 5200.0, -0.24, 0.2) * float(grounded) - 0.04 * running * signf(vx), delta)
 	_nod.to(0.0, delta)
 	_nod.x = clampf(_nod.x, -0.9, 0.9)
+	if _f.head_boost > 1.0:   # it lags behind every start and stop, and never quite comes to rest
+		_bobble.to(clampf(_accel / 1600.0, -1.0, 1.0) * 0.4 + 0.09 * sin(_t * 3.1), delta)
+		_bobble.x = clampf(_bobble.x, -0.75, 0.75)
 	_jolt.to(0.0, delta)
 	_jolt.x = clampf(_jolt.x, -0.5, 0.5)
 
@@ -663,6 +669,11 @@ func _update_awareness(delta: float) -> void:
 		if to.x * _f.facing > 0.0:   # in front of them
 			look = clampf(atan2(-to.y, absf(to.x) + 20.0), -0.5, 0.55)
 	_look = lerpf(_look, look, 1.0 - exp(-delta * 7.0))
+
+
+## How far a big head is off balance.
+func _wobble() -> float:
+	return _bobble.x if _f.head_boost > 1.0 else 0.0
 
 
 # --- Reading the physics --------------------------------------------------------
@@ -830,6 +841,7 @@ func _pose_human(delta: float, acting: bool) -> void:
 	head = lerpf(head, -0.16 * _kick_side(), dance)
 	head_yaw = lerpf(head_yaw, PI / 2.0, dance)
 	head = _acted("head", head)
+	head += _wobble()
 	head_yaw = _acted("head_yaw", head_yaw)
 	var head_size := _art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))
 	var shoulders := center + Basis(Vector3.BACK, spine) * Vector3(0.0, NECK * s, 0.0)
@@ -837,7 +849,7 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var neck := shoulders + (Basis(Vector3.BACK, lerpf(spine, head, 0.5)) * Vector3(0.0, _neck.x, 0.0) + peck) * s
 	var skull := _dented() * Basis(Vector3.BACK, head)
 	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -head_yaw) * Basis(Vector3.RIGHT, -roll * 0.8) * Basis.from_scale(head_size),
-			neck + skull * Vector3(0, 6.0 * _f._hs, 0))
+			neck + skull * Vector3(0, 6.0 * _f._hs * _f.head_boost, 0))
 	# The neck shows once it stretches: from between the shoulders to inside the head.
 	var up := neck + skull * Vector3(0, 3.0 * _f._hs, 0) - (shoulders - Vector3(0, 2.0 * s, 0))
 	pose["Neck"] = Transform3D(_bone(-up.normalized(), 0.0) * Basis.from_scale(Vector3(s, up.length(), s)), shoulders - Vector3(0, 2.0 * s, 0) + up * 0.5)
@@ -1275,10 +1287,10 @@ func _pose_cat(delta: float, acting: bool) -> void:
 	pose["Torso"] = Transform3D(trunk * Basis(Vector3.UP, -yaw) * Basis.from_scale(size * Vector3(long, (1.0 + 0.02 * breath * calm) / long, 1.0)), center)
 	var neck := center + trunk * Basis(Vector3.UP, -(yaw - Puppet3D.TURN)) * Vector3(8.0 * long + _neck.x * 0.5 * w, 2.5 + 3.5 * away, 0) * s
 	neck.x -= 1.5 * _bum_side * away * s
-	var head := _phys_angle("Head") * lerpf(1.0, 0.7 if standing and _f._move_name == "" else 1.0, w) + (_nod.x * 0.8 + _look * 0.8 - 0.16 * bound * run + 0.1 * sin(_cat_phase * 2.0) * g) * w
+	var head := _phys_angle("Head") * lerpf(1.0, 0.7 if standing and _f._move_name == "" else 1.0, w) + (_nod.x * 0.8 + _look * 0.8 - 0.16 * bound * run + 0.1 * sin(_cat_phase * 2.0) * g) * w + _wobble()
 	var skull := _dented() * Basis(Vector3.BACK, head)
 	pose["Head"] = Transform3D(skull * Basis(Vector3.UP, -(Puppet3D.HEAD_TURN + _turn_yaw() + (PI / 2.0 - 0.45 * _bum_side - Puppet3D.HEAD_TURN) * away + (_glance() + _head_shake() * 0.8) * w)) * Basis.from_scale(_art_scale("Head") * (1.0 + clampf(_swell.x, -0.08, 0.34))),
-			neck + skull * Vector3(3.0, 1.5, 0) * s)
+			neck + skull * (Vector3(3.0, 1.5, 0) + Vector3(2.1, 4.2, 0) * (_f.head_boost - 1.0)) * s)
 	var free := 0.0 if acting or _f._flail_time > 0.0 or _f.posture != Fighter.Posture.STAND or _f._move_name != "" \
 			or _f.blocking or not _f.grounded or _f.get("_maul_victim") != null else 1.0
 	_own_legs = move_toward(_own_legs, free, delta * (30.0 if free == 0.0 else 9.0))

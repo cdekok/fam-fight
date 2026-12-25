@@ -48,6 +48,7 @@ const PICKUP_RANGE := 30.0
 const ICE_GLIDE := 1.2          # on ice you build up to a bit more than your running speed ...
 const SLIP_SPEED := 110.0       # ... and turning hard faster than this ...
 const SLIP_CHANCE := 0.04       # ... has this chance per skid puff (every 0.07 s) to land you on your bum
+const BIG_HEAD_HIT := 0.5      # the share of a silly round's bigger head that is solid
 const PERSONAL_SPACE := 22.0   # stop walking into someone this close (about one arm's length)
 
 const OUTLINE := Color("1e1820")
@@ -167,6 +168,13 @@ var meter := 0.0
 var invulnerable := false
 ## Every hit's knockback on this fighter is multiplied by this (sudden death turns it up).
 var knockback_scale := 1.0
+## What a silly round does to this fighter (see SillyRounds.dress). Set these before adding the fighter.
+var head_boost := 1.0        # how much bigger the head is (and wobbly with it)
+var arm_length := 1.0        # shrunk: come this much closer before punching
+var gravity_factor := 1.0
+var grip_limit := 1.0        # the most grip any floor gives
+var bounce := 0.0            # the torso and head bounce off things
+var voice_pitch := 1.0
 ## Set to false before adding the fighter for a match without ultimates.
 var allow_ultimate := true
 ## This fighter's ultimate (from stats.ultimate), or null.
@@ -324,8 +332,9 @@ func _ready() -> void:
 	_hs = stats.head_scale
 	_ride_height = _standing_height(_s)
 	add_to_group("fighters")
-	_gravity = ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)
+	_gravity = ProjectSettings.get_setting("physics/2d/default_gravity", 980.0) * gravity_factor
 	_build_body()
+	_sillify_body()
 	_tint_to_level()
 	if stats.ultimate and allow_ultimate:
 		ultimate = stats.ultimate.new()
@@ -369,6 +378,7 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 	# The body is built around the fighter's origin (the torso): put it where the feet stay on the ground.
 	global_position = feet - Vector2(0, _ride_height)
 	_build_body()
+	_sillify_body()
 	for part: RigidBody2D in parts.values():
 		part.linear_velocity = velocity
 	_tint_to_level()
@@ -379,6 +389,29 @@ func rebuild_body(body_scale: float, head_scale := -1.0) -> void:
 ## Torso centre -> ground while standing, at a body scale.
 func _standing_height(body_scale: float) -> float:
 	return RIDE_HEIGHT * body_scale
+
+
+## A silly round's big head and bouncy body. The head grows upward from the neck. What you can hit
+## (and what bumps into things) grows only about half as much, or it would get stuck under every table.
+func _sillify_body() -> void:
+	if bounce > 0.0:
+		for part_name: String in ["Torso", "Head"]:
+			(parts[part_name] as RigidBody2D).physics_material_override.bounce = bounce
+	if head_boost == 1.0:
+		return
+	var head: RigidBody2D = parts["Head"]
+	var art := head.get_node("Art") as Node2D
+	art.set_meta("art_scale", float(art.get_meta("art_scale")) * head_boost)
+	art.scale *= head_boost
+	art.position = _head_lift()
+	var shape := head.get_child(0) as CollisionShape2D
+	(shape.shape as CircleShape2D).radius *= lerpf(1.0, head_boost, BIG_HEAD_HIT)
+	shape.position = _head_lift() * BIG_HEAD_HIT
+
+
+## How far the middle of a boosted head is from the ragdoll's head, in the head's own space.
+func _head_lift() -> Vector2:
+	return Vector2(0, -(head_boost - 1.0) * 6.0 * _hs)
 
 
 ## Subclasses clear their own per-body bookkeeping here before a rebuild.
@@ -1057,7 +1090,7 @@ func _move(move: float, delta: float) -> void:
 	if grounded and move != 0.0:
 		# Stop at arm's length, starting to brake early enough to not slide into them.
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
-		if _someone_within_reach(signf(move), PERSONAL_SPACE + braking):
+		if _someone_within_reach(signf(move), PERSONAL_SPACE * arm_length + braking):
 			target = drift
 	if not grounded and move != 0.0 and _wall_ahead(signf(move)):
 		target = minf(target, 0.0) if move > 0.0 else maxf(target, 0.0)
@@ -1106,8 +1139,8 @@ func traction() -> float:
 ## How much grip the floor gives: 1 normally, less on ice (a level body with a "traction" meta).
 func floor_grip() -> float:
 	if grounded and is_instance_valid(ground_body) and ground_body.has_meta("traction"):
-		return float(ground_body.get_meta("traction"))
-	return 1.0
+		return minf(float(ground_body.get_meta("traction")), grip_limit)
+	return grip_limit if grounded else 1.0
 
 
 ## Feet out from under you on the ice: a short pratfall (no damage), sliding on the way you were going.
@@ -1133,7 +1166,7 @@ func slip(dir: float) -> void:
 	Audio.play_at("slide_down", _feet(), -4.0)
 	if _voice_cooldown <= 0.0:
 		_voice_cooldown = 0.35
-		Audio.voice(fighter_id(), torso.global_position)
+		Audio.voice(fighter_id(), torso.global_position, false, -4.0, voice_pitch)
 
 
 ## True if a standing opponent is within arm's length in the given direction.
@@ -1179,6 +1212,17 @@ func launch_up(speed: float) -> void:
 	_fall_speed = 0.0
 	for part: RigidBody2D in parts.values():
 		part.linear_velocity = Vector2(part.linear_velocity.x, -speed)
+
+
+## HIC! A little hop, whether you want it or not (a silly round).
+func hiccup(speed: float) -> void:
+	if not alive or stun_time > 0.0 or is_frozen() or (ride and is_instance_valid(ride)) \
+			or (ultimate and ultimate.is_running()):
+		return
+	launch_up(speed)
+	_set_face("shout", 0.3)
+	Vfx.comic_word(get_parent(), face_point() + Vector2(0, -14), ["HIC!", "HIK!", "HUP!"].pick_random(), stats.vfx_color, false)
+	Audio.voice(fighter_id(), torso.global_position, false, -6.0, 1.45 * voice_pitch)
 
 
 ## Every jump is available again (paddling in water).
@@ -1924,7 +1968,7 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 	_set_face("launch" if launched else ("hurt" if heavy else "wince"), 0.5 if heavy else 0.3)
 	if _voice_cooldown <= 0.0 and (heavy or randf() < 0.35):
 		_voice_cooldown = 0.35
-		Audio.voice(fighter_id(), torso.global_position, heavy and kb.length() > 380.0)
+		Audio.voice(fighter_id(), torso.global_position, heavy and kb.length() > 380.0, -4.0, voice_pitch)
 	if hp <= 0.0 and not (ultimate and ultimate.is_running() and ultimate.absorb_ko()):
 		kill()
 	return false
@@ -2343,7 +2387,7 @@ func _paint_ice() -> void:
 	var box := Rect2(Vector2.ZERO, Vector2.ZERO)
 	for part: RigidBody2D in parts.values():
 		box = box.expand(part.global_position - torso.global_position)
-	box = box.grow_individual(9.0 * _s, 11.0 * _hs, 9.0 * _s, 0.0)
+	box = box.grow_individual(9.0 * _s, 11.0 * _hs * (2.0 * head_boost - 1.0), 9.0 * _s, 0.0)
 	box.end.y = _ride_now()   # standing on the floor
 	var left := _frozen_time / FREEZE_TIME
 	if left < 0.35:
@@ -2513,11 +2557,11 @@ func last_attacker() -> Fighter:
 
 
 func face_point() -> Vector2:
-	return (parts["Head"] as RigidBody2D).global_position
+	return (parts["Head"] as RigidBody2D).to_global(_head_lift())
 
 
 func face_radius() -> float:
-	return 7.5 * _hs
+	return 7.5 * _hs * head_boost
 
 
 func pelvis_point(front: bool) -> Vector2:
@@ -2595,13 +2639,13 @@ func _update_visuals(delta: float) -> void:
 		_streak_timer = STREAK_INTERVAL
 		Vfx.streak(get_parent(), torso.global_position, torso.linear_velocity, stats.vfx_color)
 	var head: RigidBody2D = parts["Head"]
-	_marker.global_position = head.global_position.round() + _marker_offset()
+	_marker.global_position = head.global_position.round() + _marker_offset() * (1.6 * head_boost - 0.6)
 	_update_face(delta)
 	_voice_cooldown -= delta
 	_dizzy_time -= delta
 	_dizzy.visible = _dizzy_time > 0.0 and alive
 	if _dizzy.visible:
-		_dizzy.global_position = head.global_position.round() + Vector2(0, -9) * _hs
+		_dizzy.global_position = head.global_position.round() + Vector2(0, -9) * _hs * (2.0 * head_boost - 1.0)
 		_dizzy.queue_redraw()
 	_update_shadow()
 	_update_aura(delta)

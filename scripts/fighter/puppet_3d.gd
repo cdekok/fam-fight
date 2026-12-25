@@ -229,7 +229,7 @@ func head_axes() -> Array:
 ## the figure, and most of the render is empty.
 func _crop(reach: Rect2) -> void:
 	var full := Rect2(Vector2.ONE * -EXTENT * 0.5, Vector2.ONE * EXTENT)
-	var r := reach.grow(CROP_MARGIN * maxf(fighter.stats.body_scale, fighter.stats.head_scale)).intersection(full)
+	var r := reach.grow(CROP_MARGIN * maxf(fighter.stats.body_scale, fighter.stats.head_scale * fighter.head_boost)).intersection(full)
 	var px := float(_viewport.size.x) / EXTENT
 	var from := ((r.position - full.position) * px).floor()
 	var to := ((r.end - full.position) * px).ceil()

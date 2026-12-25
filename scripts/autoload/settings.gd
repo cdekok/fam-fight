@@ -62,6 +62,10 @@ var ultimates := true
 ## A golden weapon for whoever keeps losing (see ComebackGift).
 var comeback_gift := true
 var sudden_death := 60
+## Rounds with a random daft effect (see SillyRounds): none, about every other one, all of them, or two effects at a time.
+const SILLY_CHOICES := ["off", "some", "every", "double"]
+const SILLY_NAMES := {"off": "Off", "some": "Now and Then", "every": "Every Round", "double": "Two at Once"}
+var silly_rounds := "off"
 var cpu_level := "normal"
 ## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
 var music_volume: float:
@@ -120,6 +124,7 @@ func _load_rules(cfg: ConfigFile) -> void:
 	ultimates = pick.call("ultimates", [true, false], ultimates)
 	comeback_gift = pick.call("comeback_gift", [true, false], comeback_gift)
 	sudden_death = pick.call("sudden_death", SUDDEN_DEATH_CHOICES, sudden_death)
+	silly_rounds = pick.call("silly_rounds", SILLY_CHOICES, silly_rounds)
 	cpu_level = pick.call("cpu_level", CPU_SKILL.keys(), cpu_level)
 
 
@@ -140,6 +145,7 @@ func save() -> void:
 	cfg.set_value("match", "ultimates", ultimates)
 	cfg.set_value("match", "comeback_gift", comeback_gift)
 	cfg.set_value("match", "sudden_death", sudden_death)
+	cfg.set_value("match", "silly_rounds", silly_rounds)
 	cfg.set_value("match", "cpu_level", cpu_level)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)

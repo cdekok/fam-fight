@@ -35,6 +35,7 @@ extends SceneTree
 ## `teams=0,0,1,1` (four fighters): a 2 vs 2 with these teams; `ff`: with friendly fire. It checks that teammates never
 ## hurt each other without it. Also works with the specials (`-- ult_kai teams=0,0,1,1`).
 ## Comeback gifts are off here, unless you add `comeback`.
+## `silly=some|every|double`: with random silly rounds (it prints which). `--silly big_heads,tiny`: always these (SillyRounds.LIST).
 ## Comeback gift: `-- comeback [what=golden_pan|golden_slipper|mega_soaker]`: P2 loses until Grandma sends a present, fetches it and
 ## uses it on P1 (who gets all their HP back every time). `soon`: one lost round is enough. Works with `teams=` too.
 ## Run it with `--fixed-fps 60` to go as fast as the machine can.
@@ -215,6 +216,7 @@ func _setup_bots() -> void:
 	root.get_node("Game").picks = picks
 	root.get_node("Game").bots = seats
 	root.get_node("Settings").comeback_gift = "comeback" in OS.get_cmdline_user_args()
+	root.get_node("Settings").silly_rounds = _option("silly", "off")
 
 
 var _cb_round := 0
@@ -289,6 +291,8 @@ func _bots_scenario() -> bool:
 	if _arena._round != _bot_round:   # a new round: hand out the skills
 		_bot_round = _arena._round
 		_bot_start = _t
+		if not _arena._daft.active.is_empty():
+			print("round %d: %s" % [_bot_round, _arena._daft.title()])
 		_arena.wins = [0, 0, 0, 0]   # so the match never ends
 		var gift := _option("gift", "")
 		for f in _arena.fighters:

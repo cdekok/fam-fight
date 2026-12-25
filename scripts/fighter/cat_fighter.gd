@@ -735,7 +735,11 @@ func hand_offset() -> Vector2:
 
 
 func face_radius() -> float:
-	return 8.0 * _s
+	return 8.0 * _s * head_boost
+
+
+func _head_lift() -> Vector2:
+	return Vector2(facing * 0.4, -0.8) * (head_boost - 1.0) * 5.2 * _s
 
 
 ## The groin is under the belly, between the hind legs; the butt is the rump at the back.

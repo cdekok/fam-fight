@@ -36,6 +36,10 @@ while you drink knocks it out of your hands. Or throw it at somebody, but then i
 and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and
 ultimates go straight through your teammate, unless you turn Friendly Fire on.
 
+**Silly rounds:** set Silly Rounds on the character select (the purple button, or in the match rules) to *Now and Then*, *Every Round* or *Two at Once*, and rounds get a random
+effect for everybody: wobbly heads, a shrunken family, moon gravity, slippery floors, hiccups, pinball knockback, too much
+coffee or a slipper storm. They are a line each in `scripts/levels/silly_rounds.gd`; add `-- --silly big_heads,tiny` on the command line to try some out.
+
 **The podium:** after the last round everybody gets a place on it, by rounds won. Equal wins share a place.
 
 **Silly awards:** at the end of a match every player gets one, for whatever they did more than anybody else: falling off,

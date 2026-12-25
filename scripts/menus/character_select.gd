@@ -49,6 +49,7 @@ var _over: CanvasLayer           # on top of everything: the open overlay and th
 var _stage_panel: StagePanel
 var _cpu_button: SettingBar
 var _mode_button: SettingBar
+var _silly_button: SettingBar
 var _backdrop: Backdrop
 var _header: Control
 var _controls: Control           # the table of keys, shown with Tab or a click of a stick
@@ -130,8 +131,8 @@ func _build() -> void:
 
 	_stage_panel = StagePanel.new()
 	_stage_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_stage_panel.position = Vector2(112, 299)
-	_stage_panel.size = Vector2(376, 38)
+	_stage_panel.position = Vector2(98, 299)
+	_stage_panel.size = Vector2(314, 38)
 	_stage_panel.stage = _stage_ids().find(Game.level_id)
 	if _stage_panel.stage < 0:
 		_stage_panel.stage = _stage_ids().size() - 1
@@ -140,16 +141,22 @@ func _build() -> void:
 	_cpu_button.title = "COMPUTER PLAYERS"
 	_cpu_button.color = Color(0.16, 0.4, 0.3)
 	_cpu_button.position = Vector2(12, 299)
-	_cpu_button.size = Vector2(104, 38)
+	_cpu_button.size = Vector2(90, 38)
 	add_child(_cpu_button)
 	_mode_button = SettingBar.new()
 	_mode_button.title = "MODE"
 	_mode_button.note = "E / L / RT: all rules"
 	_mode_button.color = Color(0.62, 0.16, 0.16)
-	_mode_button.position = Vector2(484, 299)
-	_mode_button.size = Vector2(144, 38)
+	_mode_button.position = Vector2(408, 299)
+	_mode_button.size = Vector2(110, 38)
 	add_child(_mode_button)
-	for bar: Control in [_cpu_button, _stage_panel, _mode_button]:
+	_silly_button = SettingBar.new()
+	_silly_button.title = "SILLY ROUNDS"
+	_silly_button.color = Color(0.5, 0.2, 0.62)
+	_silly_button.position = Vector2(514, 299)
+	_silly_button.size = Vector2(114, 38)
+	add_child(_silly_button)
+	for bar: Control in [_cpu_button, _stage_panel, _mode_button, _silly_button]:
 		bar.z_index = 2   # its flags go over the lifted roster tiles
 	_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
 
@@ -298,6 +305,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if Rect2(_mode_button.position, _mode_button.size).has_point(click.position):
 		_switch_mode()
+		_refresh()
+		get_viewport().set_input_as_handled()
+		return
+	var silly_rect := Rect2(_silly_button.position, _silly_button.size)
+	if silly_rect.has_point(click.position):
+		_change_silly(-1 if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < silly_rect.get_center().x else 1)
 		_refresh()
 		get_viewport().set_input_as_handled()
 		return
@@ -467,7 +480,7 @@ func _handle_player(p: int) -> bool:
 
 ## Up or down a row. Only somebody who is still choosing can go to their team.
 func _move_focus(p: int, dir: int) -> bool:
-	var rows := ["fighter", "cpu", "stage", "mode"]
+	var rows := ["fighter", "cpu", "stage", "mode", "silly"]
 	if range(MAX_PLAYERS).any(_is_open_seat):
 		rows.insert(1, "seats")
 	if Settings.teams and not _locked_in[p]:
@@ -496,6 +509,8 @@ func _change_row(p: int, step: int) -> bool:
 			_cycle_stage(step)
 		"mode":
 			_switch_mode()
+		"silly":
+			_change_silly(step)
 		_:
 			_change_cpu_fighter(_seat_of(p), step)
 	return true
@@ -563,6 +578,14 @@ func _switch_mode() -> void:
 	Settings.teams = not Settings.teams
 	Settings.save()
 	Audio.play("ui_confirm")
+
+
+## Rounds with a random daft effect: never, now and then, always, or two at a time (see SillyRounds).
+func _change_silly(step: int) -> void:
+	var choices := Settings.SILLY_CHOICES
+	Settings.silly_rounds = choices[wrapi(choices.find(Settings.silly_rounds) + step, 0, choices.size())]
+	Settings.save()
+	Audio.play("ui_move" if Settings.silly_rounds == "off" else "boing", -4.0)
 
 
 ## To the other team, trading places with somebody there: an empty seat if there is one, else a computer player, else
@@ -653,6 +676,9 @@ func _refresh() -> void:
 	_stage_panel.focus = _players_on("stage")
 	_mode_button.value = "2 VS 2" if Settings.teams else "FREE FOR ALL"
 	_mode_button.focus = _players_on("mode")
+	_silly_button.value = Settings.SILLY_NAMES[Settings.silly_rounds].to_upper()
+	_silly_button.note = "Wobbly heads & more!" if Settings.silly_rounds == "off" else "Expect the unexpected"
+	_silly_button.focus = _players_on("silly")
 	for i in _tiles.size():
 		var tags: Array[Vector2i] = []   # (player, locked in)
 		for p in MAX_PLAYERS:
@@ -930,7 +956,10 @@ class SettingBar extends Control:
 		var c := color.lightened(0.12 if hover or focus else 0.0)
 		draw_polygon(_slab(0.0), PackedColorArray([c.lightened(0.08), c, c.darkened(0.45), c.darkened(0.4)]))
 		_text(Vector2(0, 10), title, 7, Color("ffe6d8"), 3)
-		_text(Vector2(0, 25), value, 14 + roundi(3.0 * _bump), MenuArt.GOLD, 5)
+		var fs := 14
+		while fs > 8 and SuburbArt.heading_font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 38.0:
+			fs -= 1   # clear of the arrows
+		_text(Vector2(0, 25), value, fs + roundi(2.0 * _bump), MenuArt.GOLD, 5)
 		_text(Vector2(0, 34.5), note, 7, Color.WHITE, 3)
 		var nudge := sin(_t * 5.0) * 1.5 if focus else 0.0
 		for dir: float in [-1.0, 1.0]:
@@ -997,21 +1026,21 @@ class StagePanel extends Control:
 		var blue := Color(0.12, 0.2, 0.5)
 		draw_polygon(_slab(0, w), PackedColorArray([blue.lightened(0.08), blue.darkened(0.2), blue.darkened(0.6), blue.darkened(0.5)]))
 		# The picture in a leaning window.
-		var pic := _slab(26, 26 + 96)
-		var uvs := PackedVector2Array([Vector2(0.09, 0.32), Vector2(0.99, 0.32), Vector2(0.9, 0.94), Vector2(0.0, 0.94)])
+		var pic := _slab(24, 24 + 72)
+		var uvs := PackedVector2Array([Vector2(0.09, 0.32), Vector2(0.77, 0.32), Vector2(0.68, 0.94), Vector2(0.0, 0.94)])
 		var picture := _picture(id)
 		if picture:
 			draw_polygon(pic, PackedColorArray([Color.WHITE.lerp(Color(1.6, 1.6, 1.6), _bump)]), uvs, picture)
 		else:
 			draw_colored_polygon(pic, Color("3a4a9a"))
-			_text(font, Vector2(26, 29), "?", 96 + LEAN, 30, MenuArt.GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(font, Vector2(24, 29), "?", 72 + LEAN, 30, MenuArt.GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER)
 		draw_line(pic[0], pic[3], MenuArt.GOLD, 1.5)
 		draw_line(pic[1], pic[2], MenuArt.GOLD, 1.5)
 		var blurb := "A surprise every match!"
 		for e: Dictionary in Game.LEVELS:
 			if e.id == id:
 				blurb = e.blurb
-		var tx := 142.0 + 8.0 * _bump
+		var tx := 114.0 + 8.0 * _bump
 		_text(font, Vector2(tx, 10), "STAGE  %d / %d" % [stage + 1, ids.size()], -1, 7, Color("a8d8ff"), 3)
 		_text(font, Vector2(tx, 24), Game.level_name(id).to_upper(), -1, 15, MenuArt.GOLD, 5)
 		_text(font, Vector2(tx, 34), blurb, -1, 8, Color.WHITE, 3)
