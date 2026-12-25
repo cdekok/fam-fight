@@ -63,7 +63,7 @@ var _hips: Node3D             # what swells and jiggles when a towel snaps the b
 var _hips_scale := Vector3.ONE
 var _welt_mat: ShaderMaterial
 var _welt_age := -1.0         # seconds since the butt got snapped (-1: no welt)
-var _sick := 0.0              # how green the face is (a hit in the groin)
+var _sick := 0.0              # how green the face is (a hit in the groin, or Mom's UNOX soup)
 var _last_welt_time := 0.0
 var _acting: PuppetFace
 var _facing := 0
@@ -675,6 +675,7 @@ func _update_sick() -> void:
 	var sick := 0.0
 	if nt > 0.0 and fighter.alive:
 		sick = 0.85 * clampf((Fighter.NUT_TIME - nt) / 0.6, 0.0, 1.0) * clampf(nt / 0.5, 0.0, 1.0)
+	sick = maxf(sick, fighter.sickness())
 	if is_equal_approx(sick, _sick):
 		return
 	_sick = sick

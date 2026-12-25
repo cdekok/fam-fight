@@ -4,6 +4,7 @@ extends SceneTree
 ## scene: "arena", "select" or "title" (or a res:// path). Add `--level <id>` (mizo, padland, klas, ijsbaan, oma, speeltuin, thuis) for the stage. Saves <out_prefix>.png after `seconds`.
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
+## mode "flyout": P2 is thrown off the right side of the screen, which ends the round; saves a burst of frames.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
 ## mode "nerf": P1 picks up a nerf blaster and shoots P2 from a distance (the stage's props are smashed first).
 ## mode "soaker": P1 sprays P2 with the water gun from a few steps away until P2 (`--soaked <id>`,
@@ -23,6 +24,7 @@ extends SceneTree
 ## P2; saves a burst of frames through the ride.
 ## mode "droppie" (`--level oma`): a close-up of Droppie the cat in the garden: P1 walks up and pets her, then jumps
 ## next to her so she hisses and runs off; saves a burst of frames.
+## mode "droppie_scared" (`--level oma`): only the scare, frame by frame: she arches her back and flees.
 ## modes "zip_kick", "zip_super", "swing", "wall" (`--level speeltuin`): a close-up following P1 on a playground ride.
 ## modes "kliko", "car", "awning", "rope" (`--level thuis`): P1 rides the kliko down the street onto the bridge at
 ## P2; rides the red car's roof as it backs out (it runs P2 over); bounces off the awning onto the roof; swings out
@@ -33,7 +35,7 @@ extends SceneTree
 ## `--teams` (with "four", "won --four", an ultimate, or the select): a 2 vs 2, P1 and P3 against P2 and P4.
 ## mode "comeback": P2 gets Grandma's present, opens it and uses what's in it (`--gift <golden_pan|golden_slipper|mega_soaker>`)
 ## on P1; saves a burst of frames.
-## mode "soup": P1 picks up Grandma's soup, drinks it and runs at P2; saves a burst of frames.
+## mode "soup": P1 picks up Grandma's soup, drinks it and runs at P2; saves a burst of frames. `--moms`: it's Mom's UNOX soup. `--close`: zoomed in on P1.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -187,15 +189,29 @@ func _process(delta: float) -> bool:
 		if _frame == 0 and _t > 0.5:
 			_frame = 1
 			var p1 = _scene.fighters[0]
+			load("res://scripts/weapons/soup.gd").moms_chance = 1.0 if "--moms" in OS.get_cmdline_user_args() else 0.0
 			_scene.spawn_weapon(load("res://scripts/weapons/soup.gd"), p1.torso.global_position + Vector2(18, -10))
 			var by: Vector2 = p1.torso.global_position + Vector2(150, -6) - _scene.fighters[1].torso.global_position
 			for part in _scene.fighters[1].parts.values():
 				part.global_position += by
+		if "--close" in OS.get_cmdline_user_args():
+			_scene.set_process(false)
+			_scene._camera.zoom = Vector2.ONE * 4.0
+			_scene._camera.position = _scene.fighters[0].torso.global_position
 		_hold("p1_pickup", _t > 1.2 and _t < 1.5)   # (long presses: saving the frames makes it stutter)
 		_hold("p1_attack", (_t > 1.8 and _t < 2.1) or (_t > 3.7 and fmod(_t, 0.4) < 0.2))
 		_hold("p1_right", _t > 3.2 and _t < 3.7)
 		if _t > 1.0 and _t >= _next_frame and _frame < 30:
 			_next_frame = _t + 0.12
+			_save("%s_%02d.png" % [_out, _frame])
+			_frame += 1
+	if _mode == "flyout" and _t > 4.5:
+		_scene.spawn_weapons = false
+		if _frame == 0:
+			_frame = 1
+			_scene.fighters[1].take_hit(5.0, Vector2(2600, -700), _scene.fighters[1].torso, true, _scene.fighters[0])
+		if _t >= _next_frame and _frame < 30:
+			_next_frame = _t + 0.03
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
 	if _mode == "comeback":
@@ -224,6 +240,8 @@ func _process(delta: float) -> bool:
 		_sled_shots()
 	if _mode == "droppie":
 		_droppie_shots()
+	if _mode == "droppie_scared":
+		_droppie_scared_shots()
 	if _mode in ["zip_kick", "zip_super", "swing", "wall"]:
 		_playground_shots()
 	if _mode in ["kliko", "car", "awning", "rope"]:
@@ -450,6 +468,29 @@ func _droppie_shots() -> void:
 		_next_frame = _t + 0.12
 		_save("%s_%02d.png" % [_out, _frame])
 		_frame += 1
+
+
+func _droppie_scared_shots() -> void:
+	_scene.spawn_weapons = false
+	_scene.set_process(false)
+	var cat = _scene.level.get("_droppie")
+	var cam: Camera2D = _scene._camera
+	cam.zoom = Vector2.ONE * 3.0
+	cam.offset = Vector2.ZERO
+	cat.set_process(false)   # stepped by hand: saving the frames makes it stutter
+	if _t < 4.5 or _frame >= 40:   # once the round banner is gone
+		return
+	if _frame == 0:
+		cat.reset(7)
+		cat.position = Vector2(-300, 110)
+		cat._startle(cat.global_position + Vector2(30, 0))
+	cam.position = cat.global_position + Vector2(0, -16)
+	if _t >= _next_frame:   # what's on screen now was drawn a frame ago, so leave it some time to catch up
+		_next_frame = _t + 0.05
+		if _frame > 0:
+			_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
+		cat._process(0.04)
 
 
 func _props_shots() -> void:

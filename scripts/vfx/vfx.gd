@@ -118,11 +118,10 @@ static func streak(parent: Node, at: Vector2, velocity: Vector2, col: Color) -> 
 
 ## A blast at the edge of the screen where a fighter flew out. `toward` points back into the arena.
 static func ko_blast(parent: Node, at: Vector2, toward: Vector2, col: Color) -> void:
-	var fx := _make(parent, Kind.KO, at, col, 0.7)
+	var fx := _make(parent, Kind.KO, at, col, 0.5)
 	fx.direction = toward.normalized()
 	fx.z_index = 30
-	sparks(parent, at, col.lightened(0.3), 18, 320.0, toward)
-	sparks(parent, at, Color.WHITE, 10, 260.0, toward)
+	sparks(parent, at, col.lightened(0.3), 10, 240.0, toward)
 
 
 ## Confetti raining from the top of the screen for the round winner.
@@ -749,25 +748,24 @@ func _draw_burst(k: float) -> void:
 		draw_line(from, from + dir * size * 0.9 * (1.0 - k), Color(color.lightened(0.4), fade), 1.0)
 
 
-## The KO blast: a wide fan of light in the fighter's colour bursting back into the arena from the edge.
+## The KO blast: a small fan of light in the fighter's colour bursting back into the arena from the edge.
 func _draw_ko(k: float) -> void:
 	var fade := 1.0 - k
-	var length := 220.0 * ease(minf(k * 2.5, 1.0), 0.3)
+	var length := 110.0 * ease(minf(k * 2.5, 1.0), 0.3)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed
 	var base := direction.angle()
-	for i in 9:
-		var a := base + rng.randf_range(-0.55, 0.55)
+	for i in 6:
+		var a := base + rng.randf_range(-0.5, 0.5)
 		var w := rng.randf_range(0.03, 0.09)
 		var l := length * rng.randf_range(0.5, 1.0)
 		var pts := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(a - w) * l, Vector2.from_angle(a + w) * l])
-		draw_colored_polygon(pts, Color(color, 0.85 * fade))
+		draw_colored_polygon(pts, Color(color, 0.6 * fade))
 	var core := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(base - 0.18) * length * 0.7,
 			Vector2.from_angle(base) * length * 0.85, Vector2.from_angle(base + 0.18) * length * 0.7])
-	draw_colored_polygon(core, Color(1, 1, 1, fade))
-	draw_circle(Vector2.ZERO, 26.0 * (1.0 - k * 0.5), Color(1, 1, 0.9, fade))
-	draw_circle(Vector2.ZERO, 34.0 * (1.0 - k * 0.3), Color(color, 0.5 * fade))
-	# Expanding double ring.
-	var r := 20.0 + 90.0 * ease(k, 0.3)
-	draw_arc(Vector2.ZERO, r, 0, TAU, 40, Color(1, 1, 1, fade), 4.0 * fade + 1.0)
-	draw_arc(Vector2.ZERO, r * 0.75, 0, TAU, 40, Color(color, fade), 2.0)
+	draw_colored_polygon(core, Color(1, 1, 1, 0.7 * fade))
+	draw_circle(Vector2.ZERO, 13.0 * (1.0 - k * 0.5), Color(1, 1, 0.9, 0.8 * fade))
+	draw_circle(Vector2.ZERO, 18.0 * (1.0 - k * 0.3), Color(color, 0.4 * fade))
+	# An expanding ring.
+	var r := 10.0 + 45.0 * ease(k, 0.3)
+	draw_arc(Vector2.ZERO, r, 0, TAU, 40, Color(1, 1, 1, 0.7 * fade), 2.0 * fade + 0.5)

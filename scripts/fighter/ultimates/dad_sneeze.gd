@@ -10,12 +10,12 @@ extends Ultimate
 
 const WINDUP := 1.05            # ah... ah... AHH...
 const WAVE_SPEED := 1500.0      # how fast the boom rolls outward
-const RANGE := 560.0            # past this the wave has died out
+const RANGE := 460.0            # past this the wave has died out
 const MIN_POWER := 0.3          # what's left of the push at the edge of the range
-const FRONT_DAMAGE := 18.0
-const BACK_DAMAGE := 6.0
-const FRONT_KNOCKBACK := 1000.0
-const BACK_KNOCKBACK := 400.0
+const FRONT_DAMAGE := 13.0
+const BACK_DAMAGE := 4.0
+const FRONT_KNOCKBACK := 780.0
+const BACK_KNOCKBACK := 320.0
 const LIFT := 0.45              # the push angles upward a bit, so people fly instead of sliding
 const RECOIL := Vector2(-160, -100)   # Chris rocks back from his own sneeze (x is in facing direction)
 const PROP_PUSH := 520.0

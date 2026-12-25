@@ -112,6 +112,9 @@ const SOUP_TIME := 9.0
 const SOUP_SPEED := 1.4
 const SOUP_DAMAGE := 1.4
 const SOUP_KNOCKBACK := 1.35
+# Mom's UNOX soup: slower for a while, with a green burp now and then.
+const SICK_TIME := 6.0
+const SICK_SPEED := 0.6
 const SOUP_WARNING := 2.0       # it blinks for the last seconds
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
@@ -255,6 +258,8 @@ var _freeze_immune := 0.0
 var _frozen_pose := {}            # part name -> its rotation relative to the torso
 var _ice: Node2D
 var _soup_time := 0.0             # > 0: running on tomato soup
+var _sick_time := 0.0             # > 0: slowed down by Mom's UNOX soup
+var _burp := 0.0                  # the next green puff
 var _soup_glow: Node2D
 var _soup_ghost := 0.0            # the next afterimage
 var _welt_time := 0.0
@@ -1082,7 +1087,7 @@ func _apply_balance() -> void:
 
 func _move(move: float, delta: float) -> void:
 	var grip := traction()
-	var boost := SOUP_SPEED if is_souped() else 1.0
+	var boost := SOUP_SPEED if is_souped() else (SICK_SPEED if _sick_time > 0.0 else 1.0)
 	var accel := (stats.ground_accel * grip if grounded else stats.air_accel) * boost
 	var icy := floor_grip() < 1.0
 	var drift := floor_speed() + _spray_push
@@ -1994,13 +1999,41 @@ func heal(amount: float) -> float:
 	return hp - before
 
 
+## Something that went down the wrong way (Mom's UNOX soup): lose some HP, but never the last one, and be slower
+## for a while. Any boost from Grandma's soup is gone.
+func sicken(amount: float) -> void:
+	if not alive:
+		return
+	hp = maxf(minf(hp, 1.0), hp - amount)
+	_soup_time = 0.0
+	_sick_time = SICK_TIME
+	_burp = 1.0
+	health_changed.emit(self)
+	_flash = FLASH_TIME
+	_redraw_all()
+	_set_face("queasy", 1.4)
+	Audio.play_at("oof", torso.global_position, -2.0)
+	Audio.play_at("dizzy", torso.global_position, -6.0)
+
+
 ## A pan of Grandma's soup: faster and stronger for a while. Another pan starts the time again.
 func soup_up() -> void:
 	if not alive:
 		return
 	_soup_time = SOUP_TIME
+	_sick_time = 0.0   # Grandma's soup cures everything
 	Audio.play_at("ult_ready", torso.global_position, -3.0, 1.2)
 	_set_face("shout", 0.4)
+
+
+## How sick Mom's soup makes them look, 0 to 1 (the green face, the hunch and the queasy sway).
+func sickness() -> float:
+	return clampf((SICK_TIME - _sick_time) / 0.4, 0.0, 1.0) * clampf(_sick_time / 0.6, 0.0, 1.0)
+
+
+## A heave going through them (0 to 1), right as they burp.
+func heave() -> float:
+	return clampf((_burp - 0.8) / 0.4, 0.0, 1.0) * sickness()
 
 
 func is_souped() -> bool:
@@ -2581,6 +2614,7 @@ func kill() -> void:
 		_last_attacker.add_meter(KO_METER)
 	alive = false
 	_soup_time = 0.0
+	_sick_time = 0.0
 	stiffness = 0.0
 	drop_weapon()
 	_marker.visible = false
@@ -2712,6 +2746,12 @@ func _paint_aura() -> void:
 
 ## Running on soup: a hot glow, afterimages at speed, and a blink and a puff as it wears off.
 func _update_soup(delta: float) -> void:
+	if _sick_time > 0.0:
+		_sick_time -= delta
+		_burp -= delta
+		if _burp <= 0.0:
+			_burp = 1.2
+			Vfx.smoke(get_parent(), face_point(), 2, Soup.SICK)
 	if _soup_time > 0.0:
 		_soup_time -= delta
 		if _soup_time <= 0.0:
@@ -2790,6 +2830,8 @@ func _update_face(delta: float) -> void:
 			face = "angry"
 		elif is_attacking():
 			face = "shout"
+		elif _sick_time > 0.0:
+			face = "queasy"
 		elif _blink_timer <= 0.0:
 			face = "blink"
 			if _blink_timer <= -0.1:

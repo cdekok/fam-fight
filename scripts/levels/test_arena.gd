@@ -530,10 +530,12 @@ func _end_round(side: int) -> void:
 	else:
 		Audio.play("draw")
 	# Slow-mo on the final KO, with the music muffled: nearly stopped for the impact frame, then easing out of it.
-	Engine.time_scale = 0.06
+	# Somebody who flew off the screen (no _finisher) only gets a short, light slow-down.
 	Audio.muffle_music(true)
-	await get_tree().create_timer(0.16, true, false, true).timeout
-	Engine.time_scale = 0.28
+	if _finisher:
+		Engine.time_scale = 0.06
+		await get_tree().create_timer(0.16, true, false, true).timeout
+	Engine.time_scale = 0.28 if _finisher else 0.6
 	await get_tree().create_timer(0.4, true, false, true).timeout
 	# The banner waits until the knockout has been seen.
 	if not winners.is_empty():
@@ -768,19 +770,19 @@ func _set_dim(alpha: float, time: float) -> void:
 		_dim.queue_redraw(), _dim_alpha, alpha, time)
 
 
-## A blast of light at the screen edge where a fighter flew out.
+## A small blast of light at the screen edge where a fighter flew out. Kept modest, also when it decides the round: no
+## impact frame, and the camera doesn't chase them (that's for a knockout by damage, see _finish_shot).
 func _ko_blast(f: Fighter) -> void:
 	var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
 	var view := Rect2(_camera.position - half, half * 2.0)
 	var p := f.torso.global_position
 	var at := Vector2(clampf(p.x, view.position.x, view.end.x), clampf(p.y, view.position.y, view.end.y))
 	Vfx.ko_blast(self, at, view.get_center() - at, f.stats.vfx_color)
-	_cinema.ripple(at, 2.2)
-	_cinema.punch(1.0)
-	_finish_shot(f, at)
-	_shake = maxf(_shake, 6.0)
-	Audio.play_at("ko", at)
-	flash(f.stats.vfx_color.lightened(0.5), 0.35)
+	_cinema.ripple(at, 0.8)
+	_cinema.punch(0.3)
+	_shake = maxf(_shake, 2.5)
+	Audio.play_at("ko", at, -5.0)
+	flash(f.stats.vfx_color.lightened(0.5), 0.12)
 
 
 ## A fighter knocked out by damage (not by flying off the screen): a K.O.! bubble and a puff of smoke.

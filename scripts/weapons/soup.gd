@@ -4,6 +4,8 @@ extends Weapon
 ##   attack button: drink it (a few gulps, then you're faster and stronger for a while: Fighter.soup_up). A big hit
 ##   while drinking knocks it out of your hands, and then anybody can have it.
 ##   pick-up button: throw it. Hot soup all over whoever it hits, but then it's gone.
+## Now and then it's secretly Mom's UNOX soup from a tin: drinking it costs HP and makes you slower for a while
+## (Fighter.sicken; it never knocks anyone out). Look closely before you drink: it's a duller orange, and there's no basil on top.
 ## Unlike the other weapons it always hangs upright, so its art is drawn the way it looks: -Y is up.
 
 const DRINK_TIME := 0.8
@@ -16,6 +18,15 @@ const RIM := Color("3d5a8c")
 const SOUP := Color("e2432a")
 const SOUP_LIGHT := Color("ff7a4a")
 const BASIL := Color("4fa04a")
+const MOMS_DAMAGE := 18.0
+const MOMS_SOUP := Color("cf6a35")
+const MOMS_LIGHT := Color("e39a5c")
+const SICK := Color("9ccc4a")
+
+## How often it's Mom's soup (the debug scripts set it to 0 or 1).
+static var moms_chance := 0.25
+
+var moms := randf() < moms_chance
 
 var _gone := false
 var _steam_t := 0.0
@@ -52,15 +63,20 @@ func _build() -> void:
 	for side: float in [-1.0, 1.0]:
 		_add_poly(rect_points(Vector2(side * 9.5 - 1.5, -3), Vector2(side * 9.5 + 1.5, 0)), RIM)   # the handles
 	_add_poly(PackedVector2Array([Vector2(-6, -7), Vector2(-3, -8.5), Vector2(3, -8.5), Vector2(6, -7), Vector2(6, -5),
-			Vector2(-6, -5)]), SOUP)   # filled to the brim, and then some
-	_add_poly(rect_points(Vector2(-3, -7.7), Vector2(0, -6.7)), SOUP_LIGHT, 0, false)
-	_add_poly(rect_points(Vector2(2, -8), Vector2(4, -7)), BASIL, 0, false)
+			Vector2(-6, -5)]), _soup_color())   # filled to the brim, and then some
+	_add_poly(rect_points(Vector2(-3, -7.7), Vector2(0, -6.7)), MOMS_LIGHT if moms else SOUP_LIGHT, 0, false)
+	if not moms:
+		_add_poly(rect_points(Vector2(2, -8), Vector2(4, -7)), BASIL, 0, false)
 	_add_poly(PackedVector2Array([Vector2(-8, -5), Vector2(8, -5), Vector2(8, 4), Vector2(6.5, 5.5), Vector2(-6.5, 5.5),
 			Vector2(-8, 4)]), ENAMEL, 1)
 	_add_poly(rect_points(Vector2(-7, 3), Vector2(7, 5)), ENAMEL_SHADE, 1, false)
 	_add_poly(rect_points(Vector2(-8.5, -6), Vector2(8.5, -4)), RIM, 2)
 	_add_poly(circle_points(Vector2(0, 0.5), 2.5), SOUP, 2, false)   # a tomato on the front
 	_add_poly(rect_points(Vector2(-1, -2.8), Vector2(1, -1.6)), BASIL, 2, false)
+
+
+func _soup_color() -> Color:
+	return MOMS_SOUP if moms else SOUP
 
 
 func grab_point() -> Vector2:
@@ -95,6 +111,13 @@ func _attack_step() -> void:
 	_attack_t = -1.0
 	eater.weapon = null
 	var at := eater.face_point()
+	if moms:
+		eater.sicken(MOMS_DAMAGE)
+		Vfx.sparks(get_parent(), at, MOMS_SOUP, 14, 150.0, Vector2(eater.facing, -0.3))   # spat right out
+		Vfx.smoke(get_parent(), at, 4, SICK)
+		Vfx.comic_word(get_parent(), at + Vector2(0, -12), "BLEH! MOM'S UNOX SOUP!", SICK, true)
+		queue_free()
+		return
 	eater.soup_up()
 	Vfx.sparks(get_parent(), at, SOUP_LIGHT, 14, 170.0, Vector2.UP)
 	Vfx.shockwave(get_parent(), eater.torso.global_position, 0.8)
@@ -132,7 +155,7 @@ func _spill() -> void:
 		return
 	_gone = true
 	remove_from_group("weapons")
-	Vfx.sparks(get_parent(), global_position, SOUP, 16, 170.0, Vector2.UP)
+	Vfx.sparks(get_parent(), global_position, _soup_color(), 16, 170.0, Vector2.UP)
 	Vfx.sparks(get_parent(), global_position, ENAMEL, 4, 120.0)
 	Vfx.smoke(get_parent(), global_position, 3)
 	Audio.play_at("paint_splat", global_position, -3.0)

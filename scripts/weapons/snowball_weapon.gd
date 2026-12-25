@@ -7,8 +7,8 @@ extends Weapon
 
 const WINDUP := 0.08
 const HIT_DAMAGE := 4.0
-const HIT_PUSH := 230.0
-const HIT_LIFT := 40.0
+const HIT_PUSH := 130.0
+const HIT_LIFT := 25.0
 const PROP_DAMAGE := 3.0
 const MELT_TIME := 7.0           # lying around this long (not held) and it's gone
 const RADIUS := 4.0

@@ -8,7 +8,8 @@ extends SceneTree
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
 ## `-- soup`: P1 drinks Grandma's soup, runs at P2 and punches (`-- soup dry`: the same without the drink, to compare;
-## `-- soup spill`: throws it at P2; `-- soup hit`: gets hit while drinking, so the pan should drop, still full).
+## `-- soup spill`: throws it at P2; `-- soup hit`: gets hit while drinking, so the pan should drop, still full;
+## `-- soup moms`: it's Mom's UNOX soup, so P1 loses HP and is slower).
 ## Super Soaker: `-- soaker --level padland`: P1 sprays P2 from 90 px away until the tank is empty (pushed, soaked), dribbles and
 ## throws it; add `block` for P2 to guard, `walk` for P2 to walk into it, `close` for P2 to start in P1's face. `ice` (`--level ijsbaan`, `far`: further left): both on
 ## the rink, P2 freezes; add `smash` for a heavy hit on the block. `walker=snowball`: two cats. `low`: P1 ducks and sprays along the floor. `-- soaker hover`: P1 jumps and sprays down.
@@ -458,6 +459,7 @@ func _soup_scenario() -> void:
 		for prop in _arena.level.props:
 			prop.damage(999.0, Vector2.RIGHT)
 		_shift(p2, p1.torso.global_position + Vector2(170, -6))
+		load("res://scripts/weapons/soup.gd").moms_chance = 1.0 if "moms" in args else 0.0
 		_arena.spawn_weapon(load("res://scripts/weapons/soup.gd"), p1.torso.global_position + Vector2(0, -10))
 	var gap: float = p2.torso.global_position.x - p1.torso.global_position.x
 	_hold("p1_pickup", (_t > 1.2 and _t < 1.25) or ("spill" in args and _t > 1.8 and _t < 1.85))

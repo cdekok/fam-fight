@@ -758,7 +758,8 @@ func _pose_human(delta: float, acting: bool) -> void:
 	var guarding := _f.blocking
 	var hurt := _reeling() * _reel_power
 	var u := maxf(_reel, 0.0) / REEL_TIME
-	var woozy := clampf(_f._dizzy_time * 2.0, 0.0, 1.0) * calm * (1.0 - minf(hurt, 1.0))
+	var sick := _f.sickness() * float(standing)
+	var woozy := maxf(clampf(_f._dizzy_time * 2.0, 0.0, 1.0), sick * 0.6) * calm * (1.0 - minf(hurt, 1.0))
 
 	# The trunk. Breathing and the bounce on the toes when standing; when running, the lean and the counter-twist.
 	var beat := _t * float(_style.hz) * PI
@@ -781,6 +782,9 @@ func _pose_human(delta: float, acting: bool) -> void:
 	lean_add += (float(_walk.lean) * _run_dir + float(_walk.rock) * sin(phase + 0.5)) * gw + 0.34 * _brake + 0.22 * _scramble * gw
 	if not grounded:
 		lean_add += clampf(body_velocity.y / 2600.0, -0.16, 0.12)   # chest up on the rise, over the feet coming down
+	# Sick from Mom's soup: hunched over the tummy, swaying, and doubling over with every burp.
+	lean_add -= sick * (0.3 + 0.06 * sin(_t * 2.4)) + 0.4 * _f.heave() * float(standing)
+	pelvis += Vector3(-1.2, -0.8, 0) * s * (sick + _f.heave()) * w
 	# Hurt: folded over the fist, arched away from it, or thrown back. (The ragdoll itself leans back or forward too.)
 	match _reel_kind:
 		"head":

@@ -11,18 +11,18 @@ extends Ultimate
 
 const SUMMON_TIME := 0.6        # arms up, the kitty pops out
 const MAX_POUNCES := 3
-const CROUCH_TIME := 0.42       # the telegraph: the paw print shows and the kitty wiggles
+const CROUCH_TIME := 0.52       # the telegraph: the paw print shows and the kitty wiggles
 const LEAP_SPEED := 620.0
 const LEAP_MIN := 0.28
 const LEAP_MAX := 0.55
-const LEAP_RANGE := 460.0       # it can't jump further than this in one go
+const LEAP_RANGE := 380.0       # it can't jump further than this in one go
 const LEAD := 0.1               # seconds it leads a moving target by (not much: moving still dodges it)
 const CATCH_RADIUS := 15.0
 const SWIPES := 3
 const SWIPE_GAP := 0.13
-const SWIPE_DAMAGE := 2.0
-const FINISH_DAMAGE := 10.0
-const FINISH_KNOCKBACK := Vector2(620.0, -540.0)
+const SWIPE_DAMAGE := 1.5
+const FINISH_DAMAGE := 7.0
+const FINISH_KNOCKBACK := Vector2(300.0, -360.0)
 const MAX_MAULS := 2            # per fighter; the second one does half
 const MISS_PAUSE := 0.4         # a miss: it looks round, confused
 const BYE_TIME := 0.55

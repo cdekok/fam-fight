@@ -17,7 +17,7 @@ const SCARE_SPEED := 220.0        # anything faster than walking (jumping, flyin
 const SCARE_RANGE := 42.0         # ... within this distance
 const PET_SPEED := 80.0           # to pet her, stand (nearly) still next to her
 const WALK_SPEED := 28.0
-const ARCH_TIME := 0.45
+const ARCH_TIME := 0.65
 const PURR_TIME := 1.6
 
 const FUR := Color("1c1a22")
@@ -49,6 +49,7 @@ var _leap_time := 0.6
 var _next_perch := 0
 var _pet_cooldown := 0.0
 var _blink := 0.0
+var _spooked := false            # from the scare until she has calmed down on her new spot
 var _threat_at := Vector2.ZERO   # where the trouble that startled her came from
 
 
@@ -63,6 +64,7 @@ func reset(perch: int) -> void:
 	var p: Array = perches[perch]
 	position = Vector2((p[0].x + p[1].x) / 2.0, p[0].y)
 	_pet_cooldown = 0.0
+	_spooked = false
 	_enter(State.SIT, randf_range(2.0, 4.0))
 
 
@@ -110,6 +112,7 @@ func _process(delta: float) -> void:
 
 ## What to do next after sitting a while: wash, nap, stroll along the spot, or hop to another one.
 func _decide() -> void:
+	_spooked = false
 	var roll := randf()
 	if state == State.SIT and roll < 0.25:
 		_enter(State.GROOM, randf_range(1.5, 3.0))
@@ -162,8 +165,9 @@ func _threat() -> Vector2:
 
 func _startle(from: Vector2) -> void:
 	dir = 1 if from.x > position.x else -1   # face the trouble, back up
+	_spooked = true
 	_enter(State.ARCH, ARCH_TIME)
-	Vfx.comic_word(get_parent(), global_position + Vector2(0, -26), ["SSSS!", "MRAUW!", "PFFT!"].pick_random(),
+	Vfx.comic_word(get_parent(), global_position + Vector2(0, -36), ["SSSS!", "MRAUW!", "PFFT!"].pick_random(),
 			Color("d4e44a"), false)
 	Audio.play_at("hiss", global_position, -8.0, 1.5)
 	Audio.play_at("meow", global_position, -6.0, 0.8)
@@ -205,6 +209,7 @@ func can_use(f: Fighter) -> bool:
 
 func use(f: Fighter) -> void:
 	_pet_cooldown = PET_COOLDOWN
+	_spooked = false
 	dir = 1 if f.torso.global_position.x > position.x else -1
 	_enter(State.PURR, PURR_TIME)
 	var healed := f.heal(PET_HEAL)
@@ -223,7 +228,9 @@ func _draw() -> void:
 			_draw_walking(sin(_t * 9.0))
 		State.LEAP:
 			var k := _state_t / maxf(_leap_time, 0.01)
-			if k < 0.15 or k > 0.85:
+			if _spooked:
+				_draw_fleeing()
+			elif k < 0.15 or k > 0.85:
 				_draw_walking(0.0)   # crouched to spring / landing
 			else:
 				_draw_leaping()
@@ -304,7 +311,10 @@ func _draw_sitting() -> void:
 		for x in [1.6, 3.4]:   # the front legs
 			draw_line(Vector2(x, -5.0), Vector2(x, 0), INK, 2.6)
 			draw_line(Vector2(x, -5.0), Vector2(x, -0.4), FUR, 1.4)
-		_draw_head(Vector2(3.2 + purr, -14.0), 0.0, state == State.PURR)
+		if _spooked:   # safe up here, but still wide-eyed
+			_draw_scared_head(Vector2(3.2, -14.0), false)
+		else:
+			_draw_head(Vector2(3.2 + purr, -14.0), 0.0, state == State.PURR)
 	_draw_collar(Vector2(3.0, -10.2))
 
 
@@ -354,24 +364,133 @@ func _draw_leaping() -> void:
 	_draw_head(Vector2(8.0, -10.0))
 
 
-## Startled: back up in a high arch, fur on end, tail bottle-brushed straight up, hissing.
+# --- Scared: everything puffed up, on a silhouette of its own ---
+
+## A smooth curve through `path`.
+func _smooth(path: Array[Vector3]) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for i in path.size() - 1:
+		var before := path[maxi(i - 1, 0)]
+		var after := path[mini(i + 2, path.size() - 1)]
+		for k in 6:
+			pts.append(path[i].cubic_interpolate(path[i + 1], before, after, k / 6.0))
+	pts.append(path[-1])
+	return pts
+
+
+## A furry tube through `path` (a smooth curve; each point's z is the radius there). `spike` is how far the fur
+## stands on end, on the sides in `sides` (-1 = left of the direction of travel, which is up for a tube going +x).
+## Draw all of a pose's tubes with `ink` first and then without, so together they get one clean outline.
+func _tube(path: Array[Vector3], ink: bool, spike := 0.0, sides: Array = [-1.0], col := FUR) -> void:
+	var pts := _smooth(path)
+	var grow := 0.9 if ink else 0.0
+	var c := INK if ink else col
+	for i in pts.size():
+		var p := Vector2(pts[i].x, pts[i].y)
+		draw_circle(p, pts[i].z + grow, c)
+		if spike <= 0.0 or i % 2 == 1:
+			continue
+		var from := pts[maxi(i - 1, 0)]
+		var to := pts[mini(i + 1, pts.size() - 1)]
+		var along := Vector2(to.x - from.x, to.y - from.y).normalized()
+		for side: float in sides:
+			var out := along.orthogonal() * -side
+			var tuft := spike * (1.0 if i % 4 == 0 else 0.6) + sin(_t * 47.0 + i * 2.1) * 0.25
+			var root := p + out * (pts[i].z - 0.5)
+			draw_colored_polygon(PackedVector2Array([root - along * (1.1 + grow), root + along * (1.1 + grow),
+					root + out * (tuft + 0.5 + grow * 1.6) - along * 0.5]), c)
+
+
+## Terrified: ears flat, eyes like saucers with huge pupils, whiskers bristling; `hiss` bares her fangs.
+func _draw_scared_head(at: Vector2, hiss: bool) -> void:
+	for ink: bool in [true, false]:
+		var g := 0.9 if ink else 0.0
+		var c := INK if ink else FUR
+		for ear in [[Vector2(-3.6, -0.6), Vector2(-7.8, -4.6), Vector2(-0.8, -3.8)],
+				[Vector2(0.8, -3.8), Vector2(3.0, -7.0), Vector2(3.8, -2.4)]]:
+			var mid: Vector2 = (ear[0] + ear[1] + ear[2]) / 3.0
+			var tri := PackedVector2Array()
+			for p: Vector2 in ear:
+				tri.append(at + p + (p - mid).normalized() * g * 1.4)
+			draw_colored_polygon(tri, c)
+		for k in 3:   # the ruff on her cheek
+			var root := at + Vector2(-2.6 + k * 1.3, 2.0 + k * 0.6)
+			draw_colored_polygon(PackedVector2Array([root + Vector2(-0.6 - g, -1.6), root + Vector2(1.4 + g, 0.0),
+					root + Vector2(-2.2 + k * 0.6, 2.4) + Vector2(-g, g)]), c)
+		_ell(at, 4.6 + g, 4.1 + g, c, false)
+		_ell(at + Vector2(3.4, 1.3), 2.3 + g, 1.8 + g, c, false)   # the muzzle
+	draw_colored_polygon(PackedVector2Array([at + Vector2(-3.6, -2.0), at + Vector2(-6.4, -4.0), at + Vector2(-2.0, -3.4)]),
+			Color(NOSE, 0.65))
+	draw_arc(at, 3.7, PI * 1.2, PI * 1.6, 8, FUR_LIT, 0.8)
+	if hiss:
+		_ell(at + Vector2(3.8, 3.5), 1.9, 2.3, Color("7a1f30"))
+		_ell(at + Vector2(3.6, 4.7), 1.2, 0.8, Color("e8788a"), false)   # the tongue
+		for x: float in [2.6, 4.6]:   # fangs
+			draw_colored_polygon(PackedVector2Array([at + Vector2(x - 0.5, 1.7), at + Vector2(x + 0.6, 1.7),
+					at + Vector2(x + 0.1, 3.6)]), Color.WHITE)
+	draw_colored_polygon(PackedVector2Array([at + Vector2(4.5, -0.1), at + Vector2(6.1, -0.1), at + Vector2(5.3, 0.9)]), NOSE)
+	var jitter := Vector2(sin(_t * 41.0), cos(_t * 37.0)) * 0.15
+	for eye in [[Vector2(0.2, -1.1), 2.0], [Vector2(4.1, -1.3), 1.6]]:
+		var e: Vector2 = at + eye[0]
+		draw_circle(e, eye[1] + 0.5, INK)
+		draw_circle(e, eye[1], EYE)
+		draw_circle(e + Vector2(0.2, 0) + jitter, eye[1] * 0.62, INK)
+		draw_circle(e + Vector2(-0.4, -0.6), 0.4, Color.WHITE)
+	for k in 3:
+		var from := at + Vector2(3.6, 1.2 + k * 0.5)
+		draw_line(from, from + Vector2(6.0, -2.6 + k * 2.0 + jitter.y * 2.0), Color(1, 1, 1, 0.6), 0.5)
+
+
+## Startled: she shoots up off the ground, then stands on tiptoe with her back in a high arch, all her fur on end
+## and her tail a bottle brush, trembling and hissing.
 func _draw_arched() -> void:
-	var shake := sin(_t * 50.0) * 0.4
-	draw_line(Vector2(-6, -10), Vector2(-7 + shake, -22), INK, 4.6)
-	draw_line(Vector2(-6, -10), Vector2(-7 + shake, -22), FUR, 3.2)
-	for x in [-5.0, -3.5, 3.5, 5.0]:   # legs stiff and straight, on tiptoe
-		draw_line(Vector2(x, -8), Vector2(x, 0), INK, 2.4)
-		draw_line(Vector2(x, -8), Vector2(x, -0.4), FUR, 1.3)
-	var arch := PackedVector2Array()
-	for i in 13:
-		var a := PI + PI * i / 12.0
-		arch.append(Vector2(cos(a) * 7.0, -8.0 + sin(a) * 7.0))
-	for i in range(12, -1, -1):
-		var a := PI + PI * i / 12.0
-		arch.append(Vector2(cos(a) * 6.0, -7.0 + sin(a) * 3.0))
-	draw_colored_polygon(arch, FUR)
-	for i in 9:   # fur standing on end along the back
-		var a := PI * 1.1 + PI * 0.8 * i / 8.0
-		var p := Vector2(cos(a) * 7.0, -8.0 + sin(a) * 7.0)
-		draw_line(p, p + Vector2(cos(a), sin(a)) * (1.5 + (i % 2) + shake), FUR, 1.0)
-	_draw_head(Vector2(7.5, -8.5), 1.0, false, true)
+	var up := sin(clampf(_state_t / 0.2, 0.0, 1.0) * PI)
+	var puff := clampf(_state_t / 0.1, 0.0, 1.0)
+	var shake := sin(_t * 55.0) * 0.35
+	draw_set_transform(Vector2(shake, -7.0 * up), 0.0, Vector2(dir * (1.0 - 0.14 * up), 1.0 + 0.16 * up))
+	var h := 4.0 * puff   # the arch rises as she puffs up
+	var sway := sin(_t * 18.0) * 0.8
+	var tail: Array[Vector3] = [Vector3(-6.5, -10, 1.4), Vector3(-11, -13, 2.0), Vector3(-12 + sway * 0.4, -20, 2.7),
+			Vector3(-9.5 + sway, -26, 1.9), Vector3(-10.5 + sway * 1.4, -29, 0.7)]
+	var back: Array[Vector3] = [Vector3(-6, -8.5, 3.2), Vector3(-4, -11.5 - h * 0.7, 3.5), Vector3(0, -12.5 - h, 3.4),
+			Vector3(4, -11.5 - h * 0.6, 3.2), Vector3(7, -10.5, 2.5)]
+	for ink: bool in [true, false]:
+		for x: float in [-3.6, 4.6]:   # the far legs, a shade lighter
+			_tube([Vector3(x * 0.9, -9, 1.7), Vector3(x, -4, 1.1), Vector3(x + 0.6, -0.9, 0.9)], ink, 0.0, [], FUR.lightened(0.07))
+		_tube(tail, ink, 2.6 * puff, [-1.0, 1.0])
+		_tube(back, ink, 2.8 * puff)
+		for x: float in [-6.8, 7.4]:   # the near legs, braced wide
+			_tube([Vector3(x * 0.8, -9, 2.1), Vector3(x, -4, 1.2), Vector3(x + 0.7, -0.9, 1.1)], ink)
+	var sheen := PackedVector2Array()
+	for p in _smooth(back):
+		sheen.append(Vector2(p.x, p.y - p.z + 1.3))
+	draw_polyline(sheen, FUR_LIT, 1.0)
+	for x: float in [-6.1, 8.1]:   # claws out
+		for k in 3:
+			draw_line(Vector2(x + k * 0.7, -0.7), Vector2(x + 0.4 + k * 0.7, 0.3), Color("e8e4f0"), 0.4)
+	_draw_scared_head(Vector2(10.0, -13.5), true)
+	_draw_collar(Vector2(7.6, -7.9))
+	var fright := 1.0 - _state_t / 0.4
+	if fright > 0.0:   # a jolt of surprise over her head
+		for a: float in [-0.7, 0.0, 0.7]:
+			var ray := Vector2(sin(a), -cos(a))
+			draw_line(Vector2(10, -13) + ray * (10.5 - fright), Vector2(10, -13) + ray * (15.0 - 2.5 * fright),
+					Color(1.0, 0.95, 0.6, fright), 1.2)
+
+
+## Running for it: stretched flat out along the arc, tail still a bottle brush, eyes wide.
+func _draw_fleeing() -> void:
+	var k := clampf(_state_t / maxf(_leap_time, 0.01), 0.0, 1.0)
+	draw_set_transform(Vector2(0, -3), dir * lerpf(-0.45, 0.4, k), Vector2(dir, 1))
+	var flap := sin(_t * 26.0) * 1.2
+	for i in 3:   # speed lines
+		draw_line(Vector2(-17 - i * 2, -11 + i * 4), Vector2(-25 - i * 3, -11 + i * 4), Color(1, 1, 1, 0.4 * (1.0 - k)), 0.8)
+	for ink: bool in [true, false]:
+		_tube([Vector3(-7, -7.5, 1.3), Vector3(-12, -9 + flap * 0.5, 2.3), Vector3(-17, -8 + flap, 2.0),
+				Vector3(-20, -9 + flap * 1.5, 0.7)], ink, 2.2, [-1.0, 1.0])
+		_tube([Vector3(-5, -6, 1.9), Vector3(-9, -3.5, 1.2), Vector3(-12.5, -2.5 - flap * 0.4, 0.9)], ink)
+		_tube([Vector3(5, -6, 1.7), Vector3(10, -4.5, 1.1), Vector3(13.5, -5 + flap * 0.4, 0.9)], ink)
+		_tube([Vector3(-6, -7.5, 2.9), Vector3(0, -8.2, 2.9), Vector3(6, -8.5, 2.5)], ink, 1.7)
+	draw_line(Vector2(-5, -9.6), Vector2(4, -10.2), FUR_LIT, 0.9)
+	_draw_scared_head(Vector2(9.5, -11.5), false)
+	_draw_collar(Vector2(6.8, -6.3))

@@ -42,6 +42,8 @@ to you, or a Mega Soaker. But anybody can knock it out of your hands and take it
 **Grandma's tomato soup:** now and then a steaming pan of soup drops from the sky, for whoever gets there first. Pick it up and
 press attack to drink it: for 9 seconds you run faster and hit harder. The ring around you shows how long it lasts. A big hit
 while you drink knocks it out of your hands. Or throw it at somebody, but then it's gone.
+But look before you drink: sometimes it's secretly Mom's UNOX soup from a tin, and that costs you health and makes you slower for 6 seconds. It's a duller orange, without
+Grandma's leaf of basil on top.
 
 **2 vs 2:** set Mode to *2 vs 2* on the character select (or in the match rules). Press Up, then Left/Right, to switch teams (before locking in),
 and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and
