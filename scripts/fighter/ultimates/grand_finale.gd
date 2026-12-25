@@ -342,7 +342,7 @@ class Piano extends Node2D:
 			_fuse(delta)
 			if _timer >= FUSE_TIME and not _exploded:
 				_explode()
-				queue_free()
+				Replay.retire(self)
 				return
 		queue_redraw()
 

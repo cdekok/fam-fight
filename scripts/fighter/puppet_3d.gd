@@ -76,6 +76,8 @@ var _wet := -1.0
 var _tufts: Array[Dictionary] = []     # hair that sticks out, and where it hangs when wet: {node, dry, wet}
 var _strands: Array[Node3D] = []       # wet hair plastered over the forehead: only seen when soaked
 var _t := 0.0
+var _reach := Rect2()       # around the parts' centres
+var _movers: Array[Node3D] = []         # every node that ever moves or hides (for the replay)
 var _light := Vector3(-0.5, 0.8, 0.6)
 var _ambient := Color.WHITE
 var _rim := Color(1.0, 0.96, 0.82)
@@ -186,6 +188,7 @@ func _sync(delta: float) -> void:
 		(_feet[side] as Node3D).rotation.z = _motion.ankles[side]
 		(_fists[side] as Node3D).scale = Vector3.ONE * (1.0 + 0.3 * float(_motion.fists[side]))
 	_update_loose(delta)
+	_reach = reach
 	_crop(reach)
 	_acting.update(delta)
 	if _neck:
@@ -267,7 +270,10 @@ func _update_tints() -> void:
 	var flash := 1.0 if fighter._flash > 0.0 and blink else 0.0
 	var grey := 0.0 if fighter.alive else 1.0
 	var scorch := clampf(fighter._scorch_time, 0.0, 1.0) * 0.7
-	var wet := snappedf(fighter.wetness(), 0.05)
+	_tint(flash, grey, scorch, snappedf(fighter.wetness(), 0.05))
+
+
+func _tint(flash: float, grey: float, scorch: float, wet: float) -> void:
 	if wet != _wet:
 		_wet = wet
 		_flatten_hair(wet)
@@ -320,6 +326,59 @@ func _update_loose(delta: float) -> void:
 		var back: float = (h.z as PuppetMotion.Spring).to(target + ripple, delta)
 		var roll: float = (h.x as PuppetMotion.Spring).to(sin(_t * 1.6) * 0.03 * amount, delta)
 		(h.pivot as Node3D).rotation = Vector3(roll, 0.0, clampf(back, -limit, limit))
+
+
+# --- The replay -------------------------------------------------------------------
+
+## Everything it takes to draw this exact pose again with show_pose().
+func snapshot() -> Array:
+	if _movers.is_empty():
+		_find_movers([_nodes, _feet, _fists, _hang, _eyes, _brows, _mouth, _jaw, _cheeks, _neck, _loser, _prop, _ears,
+				_claws, _sweat, _welt, _hips, _tufts, _strands])
+	var places: Array[Transform3D] = []
+	var shown := PackedByteArray()
+	places.resize(_movers.size())
+	shown.resize(_movers.size())
+	for i in _movers.size():
+		places[i] = _movers[i].transform
+		shown[i] = 1 if _movers[i].visible else 0
+	return [places, shown, _reach, [_flash, _grey, _scorch, _wet]]
+
+
+func _find_movers(from: Variant) -> void:
+	if from is Dictionary:
+		_find_movers(from.values())
+	elif from is Array:
+		for item: Variant in from:
+			_find_movers(item)
+	elif from is Node3D and from not in _movers:
+		_movers.append(from)
+
+
+## Draws a pose between two snapshots. (While a replay is on, _process doesn't run.)
+func show_pose(a: Array, b: Array, k: float) -> void:
+	var shown := fighter.is_visible_in_tree()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	if not shown:
+		return
+	_update_resolution()
+	for i in _movers.size():
+		var node := _movers[i]
+		node.visible = a[1][i] == 1
+		var from: Transform3D = a[0][i]
+		var to: Transform3D = b[0][i]
+		if from != to:
+			var p := from.basis
+			var q := to.basis
+			if p.x.dot(q.x) < 0.0:   # turning round is a flip, not a turn
+				from = from if k < 0.5 else to
+			else:
+				from = Transform3D(p.x.lerp(q.x, k), p.y.lerp(q.y, k), p.z.lerp(q.z, k), from.origin.lerp(to.origin, k))
+		if node.transform != from:
+			node.transform = from
+	_reach = (a[2] as Rect2).merge(b[2])
+	_crop(_reach)
+	_tint(a[3][0], a[3][1], a[3][2], a[3][3])
 
 
 # --- Materials and shapes -----------------------------------------------------------

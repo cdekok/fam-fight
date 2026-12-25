@@ -60,6 +60,10 @@ ultimates go straight through your teammate, unless you turn Friendly Fire on.
 effect for everybody: wobbly heads, a shrunken family, moon gravity, frozen floors, hiccups, pinball knockback, too much
 coffee or a slipper storm. They are a line each in `scripts/levels/silly_rounds.gd`; add `-- --silly big_heads,tiny` on the command line to try some out.
 
+**The replay:** the hit that decides a round is shown once more in slow motion, close up, before the winner is announced. The game
+doesn't film it: it notes down everybody's poses 30 times a second and acts them out again (`scripts/cinema/replay.gd`), so it
+costs next to nothing.
+
 **The podium:** after the last round everybody gets a place on it, by rounds won. Equal wins share a place.
 
 **Silly awards:** at the end of a match every player gets one, for whatever they did more than anybody else: falling off,

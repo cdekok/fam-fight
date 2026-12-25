@@ -136,7 +136,7 @@ func _explode() -> void:
 	if not is_instance_valid(_crate):
 		return
 	var at := _crate.global_position
-	_crate.queue_free()
+	Replay.retire(_crate)
 	_crate = null
 	for e in enemies():
 		var d := e.torso.global_position - at

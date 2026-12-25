@@ -67,6 +67,10 @@ var _cards: Array[PlayerCard] = []
 var _announcer: Announcer
 var _combos: ComboCounter
 var _cinema: Cinema
+var _replay: Replay
+var _last_out: Fighter = null     # whose knockout decided the round, for the replay
+var _last_out_at := 0.0
+var _last_flew := false           # ... by flying off the screen
 var _round := 0
 var _controls: ControlsPanel
 var _shake := 0.0                 # pixels; fades out by itself
@@ -125,6 +129,11 @@ func _ready() -> void:
 			if by is Fighter:
 				_silly.count(by, "smashed"))
 	_shake_noise.frequency = 1.0
+	_replay = Replay.new(self, level)   # before the film pass, which goes over it
+	add_child(_replay)
+	_replay.began.connect(_on_replay_began)
+	_replay.ended.connect(_unhide_hud)
+	_replay.hit_shown.connect(_on_replay_hit)
 	_cinema = Cinema.new()
 	add_child(_cinema)
 	_cinema.look(level.mood)
@@ -262,6 +271,8 @@ func _start_round() -> void:
 	_sudden = false
 	_clock.text = ""
 	_finisher = null
+	_last_out = null
+	_replay.start()
 	_combos.reset()
 	_round += 1
 	_announcer.clear()
@@ -419,6 +430,8 @@ func _round_line() -> String:
 
 
 func _physics_process(delta: float) -> void:
+	if _replay.playing:
+		return
 	for f in fighters:
 		if f.alive and not level.kill_rect.has_point(f.torso.global_position):
 			_ko_blast(f)
@@ -518,17 +531,9 @@ func _end_round(side: int) -> void:
 	_end_freeze()
 	_count_losses(side)
 	var winners := _side(side)
-	if not winners.is_empty():
-		for f in winners:
-			wins[f.player_index] += 1
-		# Won with an ultimate: extra confetti.
-		if Time.get_ticks_msec() - _last_ult_ms < 4000:
-			var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
-			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winners[0].stats.vfx_color)
-		Audio.play("win", -2.0)
-		_confetti(Game.side_color(side))
-	else:
-		Audio.play("draw")
+	for f in winners:
+		wins[f.player_index] += 1
+	var by_ultimate := Time.get_ticks_msec() - _last_ult_ms < 4000
 	# Slow-mo on the final KO, with the music muffled: nearly stopped for the impact frame, then easing out of it.
 	# Somebody who flew off the screen (no _finisher) only gets a short, light slow-down.
 	Audio.muffle_music(true)
@@ -536,21 +541,57 @@ func _end_round(side: int) -> void:
 		Engine.time_scale = 0.06
 		await get_tree().create_timer(0.16, true, false, true).timeout
 	Engine.time_scale = 0.28 if _finisher else 0.6
-	await get_tree().create_timer(0.4, true, false, true).timeout
-	# The banner waits until the knockout has been seen.
+	await get_tree().create_timer(0.75, true, false, true).timeout
+	Engine.time_scale = 1.0
+	Audio.muffle_music(false, 0.6)
+	# First the replay, then who won.
+	await _replay.play(_last_out, _last_out_at, _last_flew, "REPLAY", Game.side_color(side) if side >= 0 else LOGO_BLUE)
+	if not is_inside_tree():
+		return   # quit from the pause menu
 	if not winners.is_empty():
 		var who: String = Game.TEAM_NAMES[side] if Game.team_match else winners[0].stats.display_name
 		_show_banner("%s WINS!" % who.to_upper(), Game.side_color(side).darkened(0.1), 0.0, WIN_LINES.pick_random())
+		Audio.play("win", -2.0)
+		_confetti(Game.side_color(side))
+		if by_ultimate:   # extra confetti
+			var half := VIEW_SIZE / (2.0 * _camera.zoom.x)
+			Vfx.confetti(self, Rect2(_camera.position - half, half * 2.0), 160, winners[0].stats.vfx_color)
 	else:
 		_show_banner("DRAW!")
-	await get_tree().create_timer(0.35, true, false, true).timeout
-	Engine.time_scale = 1.0
-	Audio.muffle_music(false, 0.6)
+		Audio.play("draw")
 	if not winners.is_empty() and wins[winners[0].player_index] >= Settings.wins_to_win:
+		await get_tree().create_timer(0.4).timeout
 		await _match_won(winners)
 		return
 	await get_tree().create_timer(2.0).timeout
 	_start_round()
+
+
+var _hidden: Array[CanvasItem] = []
+
+
+## The replay has the screen to itself. (A pause menu that opens during it still shows.)
+func _on_replay_began() -> void:
+	_base_zoom = _replay.zoom   # a cut, not a pan
+	_camera.position = _replay.focus
+	for item: CanvasItem in _hud_layer.get_children():
+		if item.visible and item is not PauseMenu:
+			item.visible = false
+			_hidden.append(item)
+
+
+func _on_replay_hit(at: Vector2) -> void:
+	_cinema.ripple(at, 1.2)
+	_cinema.punch(0.5)
+	_shake = maxf(_shake, 3.0)
+	Audio.play("kaboom", -12.0, 0.7, 0.0)
+
+
+func _unhide_hud() -> void:
+	for item in _hidden:
+		if is_instance_valid(item):
+			item.visible = true
+	_hidden.clear()
 
 
 ## First to Settings.wins_to_win rounds: a big finale with everybody on the podium (VictoryPodium), then the MatchMenu
@@ -705,6 +746,7 @@ func _on_hit_landed(strength: float, at: Vector2, color: Color) -> void:
 ## A fighter took a hit: count the combo, shove the camera along with a hard one and buzz both players' pads.
 func _on_took_hit(victim: Fighter, damage: float, knockback: Vector2, _part: RigidBody2D, heavy: bool) -> void:
 	var attacker := victim.last_attacker()
+	_replay.note_hit(victim, attacker)
 	_combos.hit(attacker, victim)
 	var k := clampf(damage / 25.0, 0.1, 1.0)
 	InputManager.rumble(victim.player_index, 0.3 + k * 0.5, k if heavy else 0.0, 0.12 + 0.22 * k)
@@ -789,6 +831,10 @@ func _ko_blast(f: Fighter) -> void:
 func _on_fighter_died(f: Fighter) -> void:
 	if not round_over and not _first_out.has(Game.side_of(f.player_index)):
 		_first_out[Game.side_of(f.player_index)] = f.player_index
+	if not round_over:
+		_last_out = f
+		_last_out_at = _replay.now()
+		_last_flew = not level.kill_rect.has_point(f.torso.global_position)
 	if not level.kill_rect.has_point(f.torso.global_position):
 		return
 	var at := f.torso.global_position
@@ -875,6 +921,10 @@ func _update_camera(delta: float) -> void:
 		t = 1.0 - exp(-7.0 * real_delta)
 		box = Rect2(_finisher.torso.global_position, Vector2.ZERO)
 		zoom = 1.9
+	if _replay.playing:
+		t = 1.0 - exp(-12.0 * real_delta)
+		box = Rect2(_replay.focus, Vector2.ZERO)
+		zoom = _replay.zoom
 	_base_zoom = lerpf(_base_zoom, zoom, t)
 	# A quick punch-in on big hits (on real time, so it still plays out during hit-stop).
 	_zoom_kick = move_toward(_zoom_kick, 0.0, delta / maxf(Engine.time_scale, 0.05) * 0.5)

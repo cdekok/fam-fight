@@ -169,7 +169,7 @@ func _smash(other: Fighter, at: Vector2, col: Color) -> void:
 		who.weapon = null
 	holder = null
 	hits_left = 0
-	queue_free()
+	Replay.retire(self)
 
 
 # --- Thrown -----------------------------------------------------------------

@@ -94,4 +94,4 @@ func _attack_step() -> void:
 func _on_throw_hit(_other: Fighter) -> void:
 	Vfx.sparks(get_parent(), global_position, RICE, 8, 120.0)
 	Vfx.sparks(get_parent(), global_position, SALMON, 3, 90.0)
-	queue_free()
+	Replay.retire(self)

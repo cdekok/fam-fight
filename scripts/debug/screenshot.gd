@@ -5,6 +5,7 @@ extends SceneTree
 ## mode "four": a 4-player match. mode "fight": P1 walks up to P2 and attacks; saves a burst of frames.
 ## mode "ko": the same with a frying pan, which launches P2 out of the arena.
 ## mode "flyout": P2 is thrown off the right side of the screen, which ends the round; saves a burst of frames.
+## mode "replay": P1 punches P2 out and the replay of it follows (`--flew`: off the screen instead); saves a burst of frames.
 ## mode "towel": the same with a towel, which snaps P2 in the groin. "towel_butt": P2 turns away first.
 ## mode "nerf": P1 picks up a nerf blaster and shoots P2 from a distance (the stage's props are smashed first).
 ## mode "soaker": P1 sprays P2 with the water gun from a few steps away until P2 (`--soaked <id>`,
@@ -220,6 +221,24 @@ func _process(delta: float) -> bool:
 			_scene.fighters[1].take_hit(5.0, Vector2(2600, -700), _scene.fighters[1].torso, true, _scene.fighters[0])
 		if _t >= _next_frame and _frame < 30:
 			_next_frame = _t + 0.03
+			_save("%s_%02d.png" % [_out, _frame])
+			_frame += 1
+	if _mode == "replay" and _t > 1.0:
+		_scene.spawn_weapons = false
+		var p2 = _scene.fighters[1]
+		if _frame == 0 and _t > 4.5:
+			_frame = 1
+			root.get_node("Settings").set_effects("high")   # saving the frames is slow, which would step "auto" down
+			var by: Vector2 = _scene.fighters[0].torso.global_position + Vector2(20, -2) - p2.torso.global_position
+			for part in p2.parts.values():
+				part.global_position += by
+			if "--flew" in OS.get_cmdline_user_args():
+				p2.take_hit(5.0, Vector2(2600, -700), p2.torso, true, _scene.fighters[0])
+			else:
+				p2.hp = 1.0
+		_hold("p1_attack", _t > 4.8 and _t < 6.0 and fmod(_t, 0.3) < 0.1)
+		if _frame > 0 and _t >= _next_frame and _frame < 40:
+			_next_frame = _t + 0.1
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
 	if _mode == "comeback":

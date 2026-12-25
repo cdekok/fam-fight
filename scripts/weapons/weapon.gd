@@ -404,7 +404,7 @@ func _paint_halo() -> void:
 
 ## Used up: it falls to pieces, in the holder's hand or wherever it is. Call it deferred from an attack or a collision.
 func shatter() -> void:
-	if is_queued_for_deletion():
+	if is_queued_for_deletion() or has_meta("retired"):
 		return
 	if is_instance_valid(holder) and holder.weapon == self:
 		holder.weapon = null
@@ -416,7 +416,7 @@ func shatter() -> void:
 	Vfx.comic_word(get_parent(), at + Vector2(0, -14), "KRAK!", GOLD_MID)
 	Audio.play_at("clatter", at)
 	Audio.play_at("ting", at, -4.0)
-	queue_free()
+	Replay.retire(self)
 
 
 ## `col` in shades of gold, as light or dark as it was.
