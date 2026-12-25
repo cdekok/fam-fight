@@ -32,6 +32,8 @@ to you, or a Mega Soaker. But anybody can knock it out of your hands and take it
 and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and
 ultimates go straight through your teammate, unless you turn Friendly Fire on.
 
+**The podium:** after the last round everybody gets a place on it, by rounds won. Equal wins share a place.
+
 **Silly awards:** at the end of a match every player gets one, for whatever they did more than anybody else: falling off,
 dancing, eating sushi, losing to the furniture... They are a line each in `scripts/ui/silly_awards.gd`.
 

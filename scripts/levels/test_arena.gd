@@ -517,12 +517,11 @@ func _end_round(side: int) -> void:
 	_start_round()
 
 
-## First to Settings.wins_to_win rounds: a big finale with the winner's portrait (or both of the team's), then the MatchMenu (rematch, next
-## stage or other fighters).
+## First to Settings.wins_to_win rounds: a big finale with everybody on the podium (VictoryPodium), then the MatchMenu
+## (rematch, next stage or other fighters).
 func _match_won(winners: Array[Fighter]) -> void:
 	await get_tree().create_timer(0.6).timeout
 	var col := Game.side_color(Game.side_of(winners[0].player_index))
-	var ids := winners.map(func(f: Fighter) -> String: return f.fighter_id())
 	var names := " & ".join(winners.map(func(f: Fighter) -> String: return f.stats.display_name.to_upper()))
 	var verb := "WINS" if winners.size() == 1 else "WIN"
 	var finale := Control.new()
@@ -531,36 +530,31 @@ func _match_won(winners: Array[Fighter]) -> void:
 	var t := [0.0]
 	var shown := [1.0]   # the award cards make way for the menu
 	var awards := _finale_awards()
+	var podium := VictoryPodium.new()
+	podium.setup(fighters, wins)
+	var awards_at := podium.reveal_time() + 0.4
 	finale.draw.connect(func() -> void:
-		finale.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.04, 0.05, 0.12, 0.6))
+		finale.draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color(0.04, 0.05, 0.12, 0.72))
 		MenuArt.sunburst(finale, Vector2(VIEW_SIZE.x / 2.0, 150), 420.0, 24, t[0] * 0.3, Color(0, 0, 0, 0),
 				Color(col.lightened(0.4), 0.18))
-		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), names, 40 if winners.size() == 1 else 32, t[0], 2.5)
-		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 228), verb + " THE MATCH!", 26, t[0] + 1.0, 1.5,
-				-1.0, MenuArt.GOLD, col.darkened(0.3))
-		_draw_awards(finale, awards, t[0], shown[0]))
+		MenuArt.logo_text(finale, Vector2(VIEW_SIZE.x / 2.0, 52), "%s %s THE MATCH!" % [names, verb],
+				26 if winners.size() == 1 else 22, t[0], 1.5, -1.0, MenuArt.GOLD, col.darkened(0.3))
+		_draw_awards(finale, awards, t[0] - awards_at, shown[0]))
 	finale.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hud_layer.add_child(finale)
-	for i in ids.size():
-		var portrait := FighterPortrait.new()
-		portrait.fighter_id = ids[i]
-		portrait.size = Vector2(120, 100)
-		portrait.position = Vector2(VIEW_SIZE.x / 2.0 - 60.0 + (i - (ids.size() - 1) / 2.0) * 132.0, 98)
-		portrait.pivot_offset = portrait.size / 2.0
-		portrait.clip_contents = true
-		finale.add_child(portrait)
-		portrait.create_tween().tween_property(portrait, "scale", Vector2.ONE, 0.5).from(Vector2(0.2, 0.2)) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	finale.add_child(podium)
 	_announcer.clear()
-	Audio.play("win")
-	_confetti(col)
+	podium.winner_shown.connect(func() -> void:
+		Audio.play("win")
+		Audio.play("crowd_cheer", -6.0)
+		_confetti(col))
 	finale.create_tween().tween_method(func(v: float) -> void:
 		t[0] = v
-		finale.queue_redraw(), 0.0, 6.0, 6.0)
+		finale.queue_redraw(), 0.0, 12.0, 12.0)
 	# Leave time to read the awards. Punch or Enter goes on sooner.
-	var wait := 3.5 + 0.7 * awards.size()
+	var wait := awards_at + 2.3 + 0.7 * awards.size()
 	var waited := 0.0
-	while waited < wait and not (waited > 1.5 and _go_on_pressed()):
+	while waited < wait and not (waited > podium.reveal_time() and _go_on_pressed()):
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return   # quit from the pause menu
@@ -599,7 +593,7 @@ func _finale_awards() -> Array[Dictionary]:
 	return list.slice(0, MAX_AWARDS)
 
 
-## The awards as cards under the winner (up to three rows, filled left to right), sliding in one after another.
+## The awards as cards under the podium (up to three rows, filled left to right), sliding in one after another.
 func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float, alpha := 1.0) -> void:
 	var font := SuburbArt.heading_font()
 	var cols := 1 if list.size() <= 3 else 2
@@ -608,7 +602,7 @@ func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float, alpha := 1.
 	var left := (VIEW_SIZE.x - card.x * cols - gap * (cols - 1)) / 2.0
 	var stagger := 0.35 if cols == 1 else 0.22
 	for i in list.size():
-		var k := clampf((t - 1.2 - i * stagger) / 0.25, 0.0, 1.0) * alpha   # each card slides up and fades in
+		var k := clampf((t - i * stagger) / 0.25, 0.0, 1.0) * alpha   # each card slides up and fades in
 		if k <= 0.0:
 			break
 		var entry: Dictionary = list[i]
@@ -619,7 +613,7 @@ func _draw_awards(ci: CanvasItem, list: Array[Dictionary], t: float, alpha := 1.
 		ci.draw_rect(r, Color(0.1, 0.08, 0.18, 0.92 * k))
 		ci.draw_rect(Rect2(r.position + Vector2(0, 1), Vector2(card.x, 1)), Color(1, 1, 1, 0.08 * k))
 		# The badge pops in (a little overshoot) and sits on the card's left edge.
-		var pop := 1.0 + 0.35 * sin(clampf((t - 1.3 - i * stagger) / 0.3, 0.0, 1.0) * PI)
+		var pop := 1.0 + 0.35 * sin(clampf((t - 0.1 - i * stagger) / 0.3, 0.0, 1.0) * PI)
 		var badge := r.position + Vector2(13, card.y / 2.0)
 		if entry.has("achievement"):
 			Achievements.draw_icon(ci, entry.id, badge, 13.0 * pop * k, k)

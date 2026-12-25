@@ -425,7 +425,7 @@ fam-fight/
 | **Match rules** ✅ built | `RulesMenu` (Taunt on the character select), saved by `Settings`: rounds to win, weapon drops, ultimates, comeback gift, sudden death, CPU level |
 | **Comeback gift** ✅ built | A rule, on by default. Lose 3 rounds in a row (2 in a first to 3, never in a first to 1) and a `ComebackGift` lands next to you with a golden weapon: `GoldenPan` (huge launch, 3 hits), `GoldenSlipper` (homes in and flies back, 3 throws) or `MegaSoaker` (2x push, 2x water). One present a round, for the side with the longest losing streak, then the fewest wins; in a team, for whoever was knocked out first. A draw changes nothing (`test_arena.gd`, `_player_to_help`). Check: `sim_runner.gd -- comeback soon what=golden_slipper` |
 | **Sudden death** ✅ built | After 60 s (a rule): weapons rain down, knockback grows, and 20 s later everyone loses 3 HP/s, so a round always ends (`test_arena.gd`, `SUDDEN_*` and `HUNGER*`) |
-| **After a match** ✅ built | `MatchMenu` after the finale: next stage, rematch or change fighters. The character select remembers everyone's picks |
+| **After a match** ✅ built | The finale puts everybody on a podium by rounds won (`VictoryPodium`, equal wins share a place), then `MatchMenu`: next stage, rematch or change fighters. The character select remembers everyone's picks |
 | **Online** (stretch) | Physics ragdolls are hard to sync, so start local-only and consider Steam Remote Play Together instead of netcode |
 
 ---

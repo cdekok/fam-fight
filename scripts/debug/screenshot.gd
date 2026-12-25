@@ -27,8 +27,8 @@ extends SceneTree
 ## P2; rides the red car's roof as it backs out (it runs P2 over); bounces off the awning onto the roof; swings out
 ## over the pond on the rope swing and jumps off. A close-up following P1.
 ## mode "rules" (select): opens the match rules. mode "sudden": sudden death after 12 s (shoot at 5 s for the clock, 12.7 s for
-## the banner). mode "won": P2 is knocked out at match point, and the finale and its menu follow (shoot at 6 s for
-## the awards, 11 s for the menu). `--four`: with four players; `--awards <n>`: they get the silly awards from the nth on.
+## the banner). mode "won": P2 is knocked out at match point, and the finale and its menu follow (shoot at 7.5 s for
+## the awards, 13 s for the menu). `--wins 3,1,0`: the rounds P2, P3 and P4 won, for their places on the podium. `--four`: with four players; `--awards <n>`: they get the silly awards from the nth on.
 ## `--teams` (with "four", "won --four", an ultimate, or the select): a 2 vs 2, P1 and P3 against P2 and P4.
 ## mode "comeback": P2 gets Grandma's present, opens it and uses what's in it (`--gift <golden_pan|golden_slipper|mega_soaker>`)
 ## on P1; saves a burst of frames.
@@ -110,6 +110,12 @@ func _process(delta: float) -> bool:
 		for f in _scene.fighters:
 			if f == _scene.fighters[0] or _scene.fighters[0].is_ally(f):
 				_scene.wins[f.player_index] = root.get_node("Settings").wins_to_win - 1
+		var wins_at := OS.get_cmdline_user_args().find("--wins")
+		if wins_at != -1:
+			var others := OS.get_cmdline_user_args()[wins_at + 1].split_floats(",")
+			for i in mini(others.size(), _scene.fighters.size() - 1):
+				if not _scene.fighters[0].is_ally(_scene.fighters[i + 1]):
+					_scene.wins[i + 1] = int(others[i])
 		var ids: Array = _scene._silly.LIST.keys()
 		var from := maxi(OS.get_cmdline_user_args().find("--awards"), 0)   # `--awards <n>`: show the silly awards from the nth on
 		from = int(OS.get_cmdline_user_args()[from + 1]) if from > 0 else 0
