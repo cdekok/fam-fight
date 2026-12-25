@@ -26,14 +26,23 @@ for Windows, macOS, Linux and the Steam Deck.
 On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taunt (E and L on the keyboard).
 In the menus A picks things too, just like X, and Start works like Enter.
 
-**Character select:** Up/Down moves between your fighter, the computer players, the stage and the mode; Left/Right changes
-the one you are on, Punch goes back to your fighter. The mouse works too.
-To set up a computer player, lock in and press Left/Right (or press Up or Down) to go to its panel or an empty one, press Punch to
-activate it, pick its fighter with Left/Right and press Punch again. Punch on the number of computer players goes through all
-of them. Or click the left or right half of its panel.
-Tab (or clicking a stick) shows the table of keys there.
+You can change the keys and the gamepad buttons under Settings → Controls. A key that is already in use swaps places. The gamepad
+buttons are the same for every gamepad and only change the fight: in the menus A always picks and B always goes back.
 
-**Match rules:** press Taunt (E, L or RT) on the character select, or pick Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,
+**Character select:** press Punch (F, `.` or A) to join, pick a fighter with Left/Right and press Punch again when you're ready.
+The match starts when everybody is, or right away with FIGHT! or Enter / Start. On your own you get a computer player to fight.
+The line at the bottom always shows what your own keys do.
+
+- **Up** goes to the panels: Left/Right picks a seat, Punch adds a computer player and lets you pick its fighter, Pick up removes it.
+  In a 2 vs 2 Up goes to your team first.
+- **Down** goes to the match setup: computer players, stage, mode, silly rounds, all rules and FIGHT!. Left/Right moves along them,
+  Punch goes to the next choice (or adds a computer player), Pick up to the previous one, Kick goes back to your fighter. On a gamepad
+  LB and RB change the stage at any time.
+- **The mouse** works too: click a fighter for P1 and click again when you're ready, click an empty panel to add a computer player,
+  and the left or right half of its panel to change its fighter.
+- Tab (or clicking a stick) shows the table of keys, Esc (or Select) the settings. Kick goes back to the title screen when nobody has joined.
+
+**Match rules:** pick Rules (or press Taunt: E, L or RT) on the character select, or Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,
 the comeback gift, sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.
 
 **Comeback gift:** lose 3 rounds in a row (2 in a first to 3) and Grandma drops a present next to you. Only you can open it, by

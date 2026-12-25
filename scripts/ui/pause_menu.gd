@@ -1,7 +1,7 @@
 class_name PauseMenu
 extends Control
 ## The in-fight pause overlay: pauses the game tree while open and offers Resume, Controls (the table
-## of buttons), Match Rules, Settings and Quit to character select. Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
+## of buttons), Match Rules, Settings and Change Fighters (back to the character select). Any player can drive it: Up/Down picks a row, Punch / Enter picks it, Esc / Kick /
 ## Start resumes. Runs while the tree is paused (and so do the RulesMenu and SettingsMenu it opens).
 
 signal closed
@@ -12,7 +12,7 @@ const TABLE_SCALE := 1.6
 const ROW_TOP := 34.0
 const ROW_STEP := 22.0
 const ROWS := ["resume", "controls", "rules", "settings", "quit"]
-const LABELS := {"resume": "Resume", "controls": "Controls", "rules": "Match Rules", "settings": "Settings", "quit": "Quit to Select"}
+const LABELS := {"resume": "Resume", "controls": "Controls", "rules": "Match Rules", "settings": "Settings", "quit": "Change Fighters"}
 const GOLD := Color("f2c94c")
 
 var _row := 0
@@ -50,12 +50,11 @@ func _ready() -> void:
 	var table := ControlsPanel.new()
 	_controls.add_child(table)
 	table.scale = Vector2.ONE * TABLE_SCALE
-	table.position = (VIEW_SIZE - table.get_combined_minimum_size() * TABLE_SCALE) / 2.0
-	var back := _label("Esc / Kick / Start: back", 8, Color(1, 1, 1, 0.6))
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back.position = Vector2(0, VIEW_SIZE.y - 24)
-	back.size = Vector2(VIEW_SIZE.x, 12)
-	_controls.add_child(back)
+	var center := func() -> void: table.position = (VIEW_SIZE - table.get_combined_minimum_size() * TABLE_SCALE) / 2.0
+	center.call()
+	table.resized.connect(center)
+	_controls.draw.connect(func() -> void:
+		MenuArt.key_hints(_controls, VIEW_SIZE.x / 2.0, VIEW_SIZE.y - 14.0, [["Esc / B", "Back"]], 9))
 
 	for i in ROWS.size():
 		var item := _label(LABELS[ROWS[i]], 12, Color.WHITE)
@@ -75,11 +74,7 @@ func _ready() -> void:
 				_row = i
 				_choose())
 		_items.append(item)
-	var hint := _label("Esc / Kick / Start: resume", 8, Color(1, 1, 1, 0.6))
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint.position = Vector2(0, PANEL_SIZE.y - 19)
-	hint.size = Vector2(PANEL_SIZE.x, 12)
-	_panel.add_child(hint)
+	_panel.hints = [["Enter / A", "Choose"], ["Esc / B", "Resume"]]
 	_refresh()
 
 
@@ -134,7 +129,7 @@ func _pressed(ui_action: String, action: String) -> bool:
 	if Input.is_action_just_pressed(ui_action):
 		return true
 	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, action)):
 			return true
 	return false
 

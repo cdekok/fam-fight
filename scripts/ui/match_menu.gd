@@ -99,7 +99,7 @@ func _pressed(ui_action: String, action: String) -> bool:
 	if Input.is_action_just_pressed(ui_action):
 		return true
 	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, action)):
 			return true
 	return false
 

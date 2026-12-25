@@ -6,10 +6,17 @@ extends Control
 ## It pops in when added. Put the menu's labels in it as children; set `selected` to the selected row's
 ## rect (local coordinates) or an empty Rect2 for none.
 
+## The mouse is over row `index` of `rows`, or clicked it: `dir` is -1 for the left half of its value or a right-click.
+signal row_hovered(index: int)
+signal row_clicked(index: int, dir: int)
+
 const FILL := Color(0.07, 0.08, 0.18, 0.96)
 const HEADER := Color(0.12, 0.2, 0.42, 0.55)
 
 var title := ""
+var rows: Array[Rect2] = []       # the menu's rows, for the mouse
+var value_x := 0.0                # where the rows' values start, up to the right edge
+var hints: Array = []             # [key, what it does] pairs along the bottom
 var selected := Rect2():
 	set(value):
 		if value != selected:
@@ -35,6 +42,26 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## In _input, as the full-screen Controls over and under the card would swallow the mouse. A click never reaches the
+## screen underneath.
+func _input(event: InputEvent) -> void:
+	if rows.is_empty() or not event is InputEventMouse:
+		return
+	var at := (make_input_local(event) as InputEventMouse).position
+	var index := rows.find_custom(func(r: Rect2) -> bool: return r.has_point(at))
+	if event is InputEventMouseMotion:
+		if index >= 0:
+			row_hovered.emit(index)
+		return
+	var click := event as InputEventMouseButton
+	if not click or not click.pressed or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		return
+	get_viewport().set_input_as_handled()
+	if index >= 0:
+		var left_half := at.x >= value_x and at.x < (value_x + size.x) / 2.0
+		row_clicked.emit(index, -1 if click.button_index == MOUSE_BUTTON_RIGHT or left_half else 1)
+
+
 ## Text in the menus' style: the chunky heading font with a thick ink outline.
 static func style_label(label: Label, font_size: int, color: Color) -> void:
 	label.add_theme_font_override("font", SuburbArt.heading_font())
@@ -58,6 +85,8 @@ func _draw() -> void:
 	draw_rect(Rect2(10, 5, size.x - 20, 1), Color(1, 1, 1, 0.14))
 	if selected.has_area():
 		_draw_selection()
+	if hints:
+		MenuArt.key_hints(self, c.x, size.y - 11.0, hints)
 	if title != "":
 		var shine := fmod(_t * 0.45, 1.6) - 0.3
 		MenuArt.logo_text(self, Vector2(c.x, 2), title, 24, _t, 1.5, shine)

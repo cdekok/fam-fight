@@ -49,7 +49,7 @@ The concept art still sets the colours, the suburb setting and the HUD layout ei
 resolution (`stretch_mode = canvas_items`, `aspect = keep`, `scale_mode = fractional`, 4× MSAA 2D), so the
 code-drawn art and text stay sharp at 1080p, 1440p and 4K: ×3 on 1080p, ×4 on 1440p, ×6 on 4K, and ×2 on the
 Steam Deck (1280×800). Other aspect ratios get letterbox bars (thin ones on the Deck's 16:10 screen).
-F11 or Alt+Enter toggles fullscreen. The **Menu** ([Esc] / [Tab] / Select on the title screen or character select)
+F11 or Alt+Enter toggles fullscreen. The **Menu** ([Esc] / Select on the title screen or character select)
 picks the stage, sets the display mode (windowed / fullscreen / exclusive), the window resolution and VSync
 (saved to `user://settings.cfg`), and has Quit Game (press twice).
 Character sprites are about 48–64 px tall, and Snowball is about 24 px.
@@ -268,7 +268,7 @@ a double jump (≤ 140 px). Nothing in a level may need Snowball's triple jump. 
 **Level framework ✅:** every stage is a `Level` (`scripts/levels/level.gd`): its scenery, platforms (`add_platform`,
 `add_deck`), spawns, kill rect, camera bounds, weapon drop range, gimmicks (in its own `_physics_process`) and how it
 lights the fighters (`light_dir`, `rim_color`, `ambient`, fed to the sprite shader). `Game.LEVELS` lists them; the
-character select picks one (Pick up button cycles Restaurant Mizo / 't Padland / Padland Classroom / IJsbaan Venhuizen / Grandma's House / De Speeltuin / Thuis / Random); `Game.level_id`.
+character select picks one (the stage bar cycles Restaurant Mizo / 't Padland / Padland Classroom / IJsbaan Venhuizen / Grandma's House / De Speeltuin / Thuis / Random); `Game.level_id`.
 Stages: `restaurant_mizo.gd`, `padland_schoolyard.gd`, `padland_classroom.gd`, `ijsbaan_venhuizen.gd`, `grandma_house.gd` (`--level oma`), `playground.gd` (`--level speeltuin`), `thuis.gd` (`--level thuis`). Debug: add `--level mizo` (or any stage id) to the screenshot / sim commands;
 `sim_runner.gd -- mizo --level mizo` checks the belt and the flambé.
 `sim_runner.gd -- school --level padland` (or `klas`) checks the recess football / a falling TL lamp and an extinguisher and brick burst.
@@ -424,7 +424,7 @@ fam-fight/
 | **Camera** | Camera2D that tracks the bounding box of living fighters, with screen shake on big hits. Zoom is clamped between 1.8 and the zoom that shows the level's whole `view_rect` (keep it 16:9) |
 | **Juice** | Hit-stop (40–80 ms freeze), screen shake, impact sprites, dust particles, slow-mo final KO, and character voice barks |
 | **AI bots** ✅ built | `Bot`: a simple state machine (seek weapon → approach → attack → avoid edges), so you can play with fewer than 4 humans. Easy / normal / hard is `Bot.skill` (`Settings.CPU_SKILL`); `sim_runner.gd -- bots skills=normal,hard` measures it |
-| **Match rules** ✅ built | `RulesMenu` (Taunt on the character select), saved by `Settings`: rounds to win, weapon drops, ultimates, comeback gift, sudden death, CPU level |
+| **Match rules** ✅ built | `RulesMenu` (Rules or Taunt on the character select), saved by `Settings`: rounds to win, weapon drops, ultimates, comeback gift, sudden death, CPU level |
 | **Comeback gift** ✅ built | A rule, on by default. Lose 3 rounds in a row (2 in a first to 3, never in a first to 1) and a `ComebackGift` lands next to you with a golden weapon: `GoldenPan` (huge launch, 3 hits), `GoldenSlipper` (homes in and flies back, 3 throws) or `MegaSoaker` (2x push, 2x water). One present a round, for the side with the longest losing streak, then the fewest wins; in a team, for whoever was knocked out first. A draw changes nothing (`test_arena.gd`, `_player_to_help`). Check: `sim_runner.gd -- comeback soon what=golden_slipper` |
 | **Sudden death** ✅ built | After 60 s (a rule): weapons rain down, knockback grows, and 20 s later everyone loses 3 HP/s, so a round always ends (`test_arena.gd`, `SUDDEN_*` and `HUNGER*`) |
 | **After a match** ✅ built | The finale puts everybody on a podium by rounds won (`VictoryPodium`, equal wins share a place), then `MatchMenu`: next stage, rematch or change fighters. The character select remembers everyone's picks |

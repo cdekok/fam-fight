@@ -136,9 +136,9 @@ func _process(delta: float) -> bool:
 			if not _scene.fighters[0].is_ally(_scene.fighters[i]):
 				_scene.fighters[i].kill()
 	if _mode == "silly":
-		_hold("p1_attack", _t > 0.3 and _t < 0.35)
-		_hold("p1_down", _t > 0.5 and _t < 1.5 and fmod(_t, 0.2) > 0.1)
-		_hold("p1_right", _t > 1.7 and _t < 2.1 and fmod(_t, 0.2) > 0.1)
+		_hold("p1_down", _t > 0.5 and _t < 0.6)
+		_hold("p1_right", _t > 0.7 and _t < 1.3 and fmod(_t, 0.2) > 0.1)
+		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.7 and _t < 2.1 and fmod(_t, 0.2) > 0.1))
 	if _mode == "join":
 		_hold("p1_attack", (_t > 0.3 and _t < 0.35) or (_t > 1.0 and _t < 1.05))
 		_hold("p2_attack", _t > 0.4 and _t < 0.45)
@@ -580,10 +580,11 @@ func _props_shots() -> void:
 
 
 func _hold(action: String, on: bool) -> void:
-	if on and not _pressed.get(action, false):
-		Input.action_press(action)
-	elif not on and _pressed.get(action, false):
-		Input.action_release(action)
+	for name: String in [action, action.insert(3, "menu_")]:   # (the menus have actions of their own)
+		if on and not _pressed.get(action, false):
+			Input.action_press(name)
+		elif not on and _pressed.get(action, false):
+			Input.action_release(name)
 	_pressed[action] = on
 
 

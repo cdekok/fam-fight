@@ -1,17 +1,17 @@
 class_name SettingsMenu
 extends Control
 ## The menu overlay: the stage for the next match, the fight music and volumes, display mode, resolution,
-## vsync and quitting the game.
-## Any player can drive it: Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it.
+## vsync, the controls (ControlsMenu) and quitting the game.
+## Any player can drive it: Up/Down picks a row, Left/Right (or Punch) changes it, Kick or Esc closes it. The mouse works too.
 ## Changes apply at once and are saved. Picking a song previews it until the menu closes. Quit asks for a
 ## second press before closing the game.
 
 signal closed
 
 const VIEW_SIZE := Vector2(640, 360)
-const PANEL_SIZE := Vector2(340, 290)
+const PANEL_SIZE := Vector2(340, 306)
 const ROWS := ["stage", "music", "music_volume", "sfx_volume", "display", "resolution", "vsync", "effects",
-		"flashes", "shake", "rumble", "quit", "back"]
+		"flashes", "shake", "rumble", "controls", "quit", "back"]
 const ROW_TOP := 32.0
 const ROW_STEP := 16.0
 const VOLUME_STEP := 0.1
@@ -25,6 +25,7 @@ var _names: Array[Label] = []
 var _note: Label
 var _quit_armed := false
 var _card: MenuCard
+var _controls: ControlsMenu    # while it is open
 
 
 func _ready() -> void:
@@ -44,7 +45,7 @@ func _ready() -> void:
 
 	var labels := {"stage": "Stage", "music": "Fight Music", "music_volume": "Music Volume",
 			"sfx_volume": "Sound Volume", "display": "Display", "resolution": "Resolution", "vsync": "VSync",
-			"effects": "Effects", "flashes": "Screen Flashes", "shake": "Camera Shake", "rumble": "Vibration",
+			"effects": "Effects", "flashes": "Screen Flashes", "shake": "Camera Shake", "rumble": "Vibration", "controls": "Controls",
 			"quit": "Quit Game", "back": "Back"}
 	for i in ROWS.size():
 		var y := ROW_TOP + i * ROW_STEP
@@ -62,15 +63,21 @@ func _ready() -> void:
 
 	_note = _label("", 8, DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card.add_child(_note)   # before sizing it: outside the tree it is measured in the default font size
 	_note.position = Vector2(0, PANEL_SIZE.y - 42)
 	_note.size = Vector2(PANEL_SIZE.x, 12)
-	_card.add_child(_note)
 
-	var hint := _label("Up/Down: choose   Left/Right: change   Kick / Esc: back", 8, Color(1, 1, 1, 0.7))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, PANEL_SIZE.y - 21)
-	hint.size = Vector2(PANEL_SIZE.x, 12)
-	_card.add_child(hint)
+	_card.hints = [["Up / Down", "Choose"], ["Left / Right", "Change"], ["Esc / B", "Back"]]
+	_card.value_x = 130.0
+	for i in ROWS.size():
+		_card.rows.append(Rect2(14, ROW_TOP + i * ROW_STEP - 2.0, PANEL_SIZE.x - 28, ROW_STEP))
+	_card.row_hovered.connect(func(i: int) -> void:
+		if i != _row:
+			_move(i - _row))
+	_card.row_clicked.connect(func(i: int, dir: int) -> void:
+		if i != _row:
+			_move(i - _row)
+		_choose(dir))
 	_refresh()
 
 
@@ -86,7 +93,9 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 
 func _process(_delta: float) -> void:
 	if Engine.get_process_frames() == _opened_frame:
-		return   # the press that opened the menu
+		return   # the press that opened the menu (or closed the controls)
+	if _controls:
+		return
 	if _pressed("ui_cancel", "kick"):
 		_close()
 	elif _pressed("ui_up", "up"):
@@ -98,15 +107,23 @@ func _process(_delta: float) -> void:
 	elif _pressed("ui_right", "right"):
 		_change(1)
 	elif InputManager.anyone_confirmed():
-		if ROWS[_row] == "back":
-			_close()
-		elif ROWS[_row] == "quit":
-			_quit()
-		else:
-			_change(1)
+		_choose()
 	# The window can be resized or toggled with F11 while the menu is open.
 	if Engine.get_process_frames() % 15 == 0:
 		_refresh()
+
+
+## Punch / Enter / A or a click on the row.
+func _choose(dir := 1) -> void:
+	match ROWS[_row]:
+		"back":
+			_close()
+		"controls":
+			_open_controls()
+		"quit":
+			_quit()
+		_:
+			_change(dir)
 
 
 ## True if the built-in UI action or any player's version of `action` was just pressed.
@@ -114,7 +131,7 @@ func _pressed(ui_action: String, action: String) -> bool:
 	if Input.is_action_just_pressed(ui_action):
 		return true
 	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, action)):
 			return true
 	return false
 
@@ -195,6 +212,19 @@ func _change(dir: int) -> void:
 	_refresh()
 
 
+func _open_controls() -> void:
+	Audio.play("ui_confirm")
+	_card.visible = false
+	_card.process_mode = Node.PROCESS_MODE_DISABLED   # (or it would still take the clicks)
+	_controls = ControlsMenu.new()
+	_controls.closed.connect(func() -> void:
+		_controls = null
+		_opened_frame = Engine.get_process_frames()
+		_card.process_mode = Node.PROCESS_MODE_INHERIT
+		_card.visible = true)
+	add_child(_controls)
+
+
 ## The first press arms it, the second quits.
 func _quit() -> void:
 	if not _quit_armed:
@@ -231,13 +261,14 @@ func _refresh() -> void:
 		"music": Audio.song_title(Settings.fight_song),
 		"music_volume": "%d%%" % roundi(Settings.music_volume * 100.0),
 		"sfx_volume": "%d%%" % roundi(Settings.sfx_volume * 100.0),
+		"controls": "Change...",
 		"quit": "Press again to quit!" if _quit_armed else "",
 		"back": "",
 	}
 	for i in ROWS.size():
 		var selected: bool = i == _row
 		var value: String = texts[ROWS[i]]
-		var cycles: bool = ROWS[i] not in ["quit", "back"]
+		var cycles: bool = ROWS[i] not in ["controls", "quit", "back"]
 		_values[i].text = ("<  %s  >" % value) if selected and cycles and value != "" else value
 		_values[i].add_theme_color_override("font_color",
 				GOLD if selected else Color("a8d8ff"))
@@ -252,6 +283,9 @@ func _refresh() -> void:
 		_note.text = {"effects": "Auto turns effects down by itself if the game can't hold 60 fps",
 				"flashes": "Turn off if bright flashes bother you", "shake": "How hard the camera shakes on big hits",
 				"rumble": "Gamepads shake when you hit or get hit"}[ROWS[_row]]
+		return
+	if ROWS[_row] == "controls":
+		_note.text = "Pick your own keys and gamepad buttons"
 		return
 	if ROWS[_row] == "resolution" and fullscreen:
 		_note.text = "Lower is faster. Auto drops to 1080p if the game can't hold 60 fps"

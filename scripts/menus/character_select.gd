@@ -2,13 +2,12 @@ extends Control
 ## Character select: each player joins with Punch, picks with Left/Right, locks in with Punch
 ## and backs out with Kick. The match starts once 2+ players have joined and everyone is ready. A 2 vs 2 (Settings.teams)
 ## takes four.
-## Up/Down moves a player between the rows (their team, their fighter, the other seats, how many computer players, the
-## stage and the mode), Left/Right changes the one they are on. Punch or Kick goes back to their fighter.
-## On the seats Left/Right goes along the computer players and the empty panels (somebody who has locked in gets there
-## with Left/Right too). Punch activates one: an empty one gets a computer player, and Left/Right picks its fighter
-## until the next Punch. Punch on the number of computer players goes through the fighters of all of them.
+## The keys follow the screen. Up from your fighter goes to the panels, to add computer players and pick their fighters
+## (in a 2 vs 2 your team comes first); Down goes to the match setup along the bottom (SETUP). Left/Right goes along
+## those, Punch changes the one you are on, Pickup takes it back a step, Kick returns to your fighter.
+## The match starts by itself when everybody has locked in, or with FIGHT! (or Enter / Start).
 ## Top to bottom: a tall panel per player with their fighter standing in it, live (SelectPanel, FighterPodium), the
-## roster, the stage picker and the keys. The chosen stage's picture fills the background.
+## roster, the match setup and the keys of whoever pressed something last. The chosen stage's picture fills the background.
 
 const VIEW_SIZE := Vector2(640, 360)
 const MAX_PLAYERS := 4
@@ -23,13 +22,16 @@ const TILE_STEP := 58.0
 const TILE_TOP := 246.0
 const WORLD_ZOOM := 2.1      # how big the fighters stand in their panels
 const TITLE := "CHOOSE YOUR FIGHTER"
-## What each player presses, for the on-screen hints. P1 and P2 also work on gamepads 1 and 2.
-const KEY_HINTS := [
-	{"punch": "F", "kick": "G", "move": "A D"},
-	{"punch": ".", "kick": "/", "move": "Left Right"},
-	{"punch": "A", "kick": "B", "move": "Stick"},
-	{"punch": "A", "kick": "B", "move": "Stick"},
-]
+## The match setup along the bottom, from left to right, with how wide each one is.
+const SETUP := ["cpu", "stage", "mode", "silly", "rules", "fight"]
+const SETUP_WIDTHS := {"cpu": 100.0, "stage": 200.0, "mode": 96.0, "silly": 100.0, "rules": 66.0, "fight": 84.0}
+const SETUP_HELP := {
+	"cpu": "Fill the empty seats with computer players",
+	"mode": "Everybody for themselves, or two teams",
+	"silly": "Wobbly heads, moon gravity... a surprise each round",
+	"rules": "Rounds to win, weapons, ultimates and more",
+	"fight": "Start with everybody who has joined",
+}
 
 var _cursor: Array[int] = []
 var _joined: Array[bool] = []
@@ -37,7 +39,6 @@ var _locked_in: Array[bool] = []
 var _cpu: Array[bool] = []        # slots the computer plays
 var _filler: Array[bool] = []     # ... only to fill up a 2 vs 2 (Game.fillers)
 var _focus: Array[String] = []    # which row each player is on ("seat2": at the panel of slot 2, "pick2": choosing its fighter)
-var _touring: Array[bool] = []    # choosing the fighters of all the computer players, one after the other
 var _tiles: Array[RosterTile] = []
 var _slots: Array[SelectPanel] = []
 var _podium: FighterPodium
@@ -53,6 +54,9 @@ var _silly_button: SettingBar
 var _backdrop: Backdrop
 var _header: Control
 var _controls: Control           # the table of keys, shown with Tab or a click of a stick
+var _bars := {}                  # an id from SETUP -> its bar
+var _lead := 0                   # who pressed something last: the keys along the bottom are theirs
+var _starting := false
 var _t := 0.0
 var _title_bump := 0.0
 
@@ -64,7 +68,6 @@ func _ready() -> void:
 		_locked_in.append(false)
 		_cpu.append(false)
 		_filler.append(false)
-		_touring.append(false)
 		_focus.append("fighter")
 	_restore_picks()
 	_build()
@@ -102,7 +105,7 @@ func _build() -> void:
 	for p in MAX_PLAYERS:
 		var slot := SelectPanel.new()
 		slot.player_index = p
-		slot.keys = KEY_HINTS[p]
+		slot.keys = InputManager.keys_for(p)
 		slot.position = Vector2((VIEW_SIZE.x - PANEL_STEP * (MAX_PLAYERS - 1) - PANEL_SIZE.x) / 2.0 + p * PANEL_STEP, PANEL_TOP)
 		slot.size = PANEL_SIZE
 		behind.add_child(slot.back)
@@ -131,33 +134,39 @@ func _build() -> void:
 
 	_stage_panel = StagePanel.new()
 	_stage_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_stage_panel.position = Vector2(98, 299)
-	_stage_panel.size = Vector2(314, 38)
 	_stage_panel.stage = _stage_ids().find(Game.level_id)
 	if _stage_panel.stage < 0:
 		_stage_panel.stage = _stage_ids().size() - 1
-	add_child(_stage_panel)
 	_cpu_button = SettingBar.new()
 	_cpu_button.title = "COMPUTER PLAYERS"
+	_cpu_button.verb = "Add"
 	_cpu_button.color = Color(0.16, 0.4, 0.3)
-	_cpu_button.position = Vector2(12, 299)
-	_cpu_button.size = Vector2(90, 38)
-	add_child(_cpu_button)
 	_mode_button = SettingBar.new()
 	_mode_button.title = "MODE"
-	_mode_button.note = "E / L / RT: all rules"
 	_mode_button.color = Color(0.62, 0.16, 0.16)
-	_mode_button.position = Vector2(408, 299)
-	_mode_button.size = Vector2(110, 38)
-	add_child(_mode_button)
 	_silly_button = SettingBar.new()
 	_silly_button.title = "SILLY ROUNDS"
 	_silly_button.color = Color(0.5, 0.2, 0.62)
-	_silly_button.position = Vector2(514, 299)
-	_silly_button.size = Vector2(114, 38)
-	add_child(_silly_button)
-	for bar: Control in [_cpu_button, _stage_panel, _mode_button, _silly_button]:
+	var rules := SettingBar.new()
+	rules.title = "MORE"
+	rules.value = "RULES"
+	rules.color = Color(0.25, 0.3, 0.45)
+	rules.cycles = false
+	rules.verb = "Open"
+	var fight := SettingBar.new()
+	fight.value = "FIGHT!"
+	fight.color = Color(0.9, 0.36, 0.06)
+	fight.cycles = false
+	fight.verb = "Go!"
+	_bars = {"cpu": _cpu_button, "stage": _stage_panel, "mode": _mode_button, "silly": _silly_button, "rules": rules, "fight": fight}
+	var x := 12.0
+	for id: String in SETUP:
+		var bar: Control = _bars[id]
+		bar.position = Vector2(x, 299)
+		bar.size = Vector2(SETUP_WIDTHS[id], 38)
 		bar.z_index = 2   # its flags go over the lifted roster tiles
+		add_child(bar)
+		x += SETUP_WIDTHS[id] - 6.0
 	_backdrop.show_stage(_stage_ids()[_stage_panel.stage])
 
 	var cinema := Cinema.new()
@@ -168,20 +177,8 @@ func _build() -> void:
 	over.layer = 3
 	add_child(over)
 	_over = over
-	_controls = Control.new()
-	_controls.size = VIEW_SIZE
-	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.visible = false
+	_controls = ControlsPanel.overlay(VIEW_SIZE)
 	over.add_child(_controls)
-	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.08, 0.7)
-	shade.size = VIEW_SIZE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.add_child(shade)
-	var table := ControlsPanel.new()
-	_controls.add_child(table)
-	table.position = (VIEW_SIZE - table.get_combined_minimum_size() * 1.6) / 2.0
-	table.scale = Vector2.ONE * 1.6
 
 
 ## The title bar along the top (it doubles as the "what now" line), and the keys along the bottom.
@@ -207,29 +204,69 @@ func _draw_header() -> void:
 	_draw_hints(ci)
 
 
+## What the keys do right now for whoever pressed something last (or how to join), with their own keys.
 func _draw_hints(ci: Control) -> void:
+	var p := _lead
+	if not _joined[p] or _cpu[p]:
+		p = range(MAX_PLAYERS).find_custom(func(q: int) -> bool: return _joined[q] and not _cpu[q])
+	var y := 352.0
+	if p < 0:
+		MenuArt.key_hints(ci, VIEW_SIZE.x / 2.0, y, [["%s / %s" % [_keys(0).punch, _keys(1).punch], "Join"],
+				["Enter / Start", "Quick fight"], ["%s / %s" % [_keys(0).kick, _keys(1).kick], "Title screen"],
+				["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]])
+		return
+	var keys := _keys(p)
+	var hints := []
+	var help := ""
+	if _focus[p] in SETUP:
+		hints = [[keys.sides, "Move"]]
+		match _focus[p]:
+			"cpu":
+				hints += [[keys.punch, "Add"], [keys.pickup, "Remove"]]
+			"rules":
+				hints.append([keys.punch, "Open"])
+			"fight":
+				hints.append([keys.punch, "Fight!"])
+			_:
+				hints += [[keys.punch, "Next"], [keys.pickup, "Previous"]]
+		hints.append([keys.kick, "Back"])
+		help = _stage_panel.blurb() if _focus[p] == "stage" else SETUP_HELP[_focus[p]]
+	elif _focus[p] == "team":
+		hints = [[keys.sides, "Switch team"], [keys.down, "Your fighter"]]
+	elif _focus[p].begins_with("pick"):
+		hints = [[keys.sides, "Pick the computer's fighter"], [keys.punch, "Done"]]
+	elif _focus[p].begins_with("seat"):
+		hints = [[keys.sides, "Other seat"], [keys.punch, "Pick its fighter" if _cpu[_seat_of(p)] else "Add a computer player"]]
+		if _cpu[_seat_of(p)]:
+			hints.append([keys.pickup, "Remove"])
+		hints.append([keys.kick, "Back"])
+	else:
+		if _locked_in[p]:
+			hints = [[keys.kick, "Change fighter"]]
+		else:
+			hints = [[keys.sides, "Pick fighter"], [keys.punch, "Ready"], [keys.kick, "Leave"]]
+		if Settings.teams and not _locked_in[p]:
+			hints.append([keys.up, "Team"])
+		elif range(MAX_PLAYERS).any(_is_open_seat):
+			hints.append([keys.up, "Computer players"])
+		hints.append([keys.down, "Match setup"])
+		var pad := InputManager.using_pad(p)
+		hints += [["Stick click" if pad else "Tab", "Controls"], ["Select" if pad else "Esc", "Settings"]]
 	var font := SuburbArt.heading_font()
-	var hints := [["Directions", "Choose"], ["Punch / A", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
-			["E / L / RT", "Rules"], ["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
-	var fs := 8
-	var total := -14.0
+	var flag := Rect2(12, 342, 20, 12)
+	MenuArt.panel(ci, flag, MenuArt.INK, Game.player_color(p), 1.0)
+	ci.draw_string_outline(font, Vector2(12, y - 0.5), "P%d" % (p + 1), HORIZONTAL_ALIGNMENT_CENTER, 20, 8, 3, MenuArt.INK)
+	ci.draw_string(font, Vector2(12, y - 0.5), "P%d" % (p + 1), HORIZONTAL_ALIGNMENT_CENTER, 20, 8, Color.WHITE)
+	var x := 40.0
 	for h: Array in hints:
-		total += _width(font, h[0], fs) + _width(font, h[1], fs) + 26.0
-	var x := (VIEW_SIZE.x - total) / 2.0
-	for h: Array in hints:
-		var w := _width(font, h[0], fs) + 8.0
-		var cap := Rect2(x, 343, w, 11)
-		ci.draw_rect(Rect2(cap.position + Vector2(0, 1.5), cap.size), Color("6a7490"))
-		ci.draw_rect(cap, Color("e4e8f4"))
-		ci.draw_string(font, Vector2(x + 4, 351.5), h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, MenuArt.INK)
-		x += w + 4.0
-		ci.draw_string_outline(font, Vector2(x, 351.5), h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, MenuArt.INK)
-		ci.draw_string(font, Vector2(x, 351.5), h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-		x += _width(font, h[1], fs) + 14.0
+		x += MenuArt.key_hint(ci, Vector2(x, y), h[0], h[1]) + 12.0
+	if help != "":
+		ci.draw_string_outline(font, Vector2(x, y), help, HORIZONTAL_ALIGNMENT_RIGHT, 628.0 - x, 8, 3, MenuArt.INK)
+		ci.draw_string(font, Vector2(x, y), help, HORIZONTAL_ALIGNMENT_RIGHT, 628.0 - x, 8, Color("a8d8ff"))
 
 
-static func _width(font: Font, text: String, fs: int) -> float:
-	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+func _keys(p: int) -> Dictionary:
+	return InputManager.keys_for(p)
 
 
 func _set_title(text: String) -> void:
@@ -254,8 +291,8 @@ func _cycle_stage(step: int) -> void:
 # --- Input ------------------------------------------------------------------
 
 ## Enter / Space / Start skips the lock-in: everyone who joined fights with their current pick.
-## With fewer than 2 joined, P1 and P2 are added so two keyboard players can start right away. In a 2 vs 2 the computer
-## takes the empty seats.
+## With nobody there P1 and P2 are added, so two keyboard players can start right away; somebody on their own gets a
+## computer player to fight. In a 2 vs 2 the computer takes the empty seats.
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings:
 		return
@@ -276,18 +313,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var start_key := key and key.pressed and not key.echo and not key.alt_pressed and \
-			key.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+			key.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not InputManager.is_menu_key(key.physical_keycode)
 	var start_button := button and button.pressed and button.button_index == JOY_BUTTON_START
-	if not (start_key or start_button):
-		return
+	if (start_key or start_button) and not _controls.visible:
+		_fight_now()
+
+
+func _fight_now() -> void:
 	if Settings.teams:
 		if _joined.count(true) == 0:
 			_joined[0] = true
 		while _joined.has(false):
 			_add_cpu()
-	elif _joined.count(true) < MIN_PLAYERS:
+	elif _joined.count(true) == 0:
 		_joined[0] = true
 		_joined[1] = true
+	elif _joined.count(true) < MIN_PLAYERS:
+		_add_cpu()
 	for p in MAX_PLAYERS:
 		if _joined[p] and Game.ROSTER[_cursor[p]].get("locked", false):
 			_cursor[p] = p % _unlocked_count()   # can't fight as a locked fighter yet
@@ -296,46 +338,65 @@ func _unhandled_input(event: InputEvent) -> void:
 	_start()
 
 
-## Clicking the stage panel changes the stage: the left half goes back, the right half forward
-## (right-click always goes back). The buttons beside it and the computer players' panels work the same way. In _input, as the screen's Controls would swallow the click.
+## The mouse: the left half of a bar of the match setup goes back, the right half forward (right-click always goes
+## back), and so do the computer players' panels. An empty panel gets a computer player. The roster picks P1's fighter;
+## a second click locks it in. In _input, as the screen's Controls would swallow the click.
 func _input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if _settings or not click or not click.pressed \
 			or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
-	if Rect2(_mode_button.position, _mode_button.size).has_point(click.position):
-		_switch_mode()
-		_refresh()
-		get_viewport().set_input_as_handled()
+	var view := get_viewport()   # FIGHT! leaves this scene at once
+	if _controls.visible:
+		_controls.visible = false
+		Audio.play("ui_back")
+	elif not _click(click.position, click.button_index == MOUSE_BUTTON_RIGHT):
 		return
-	var silly_rect := Rect2(_silly_button.position, _silly_button.size)
-	if silly_rect.has_point(click.position):
-		_change_silly(-1 if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < silly_rect.get_center().x else 1)
-		_refresh()
-		get_viewport().set_input_as_handled()
-		return
-	var cpu_rect := Rect2(_cpu_button.position, _cpu_button.size)
-	if cpu_rect.has_point(click.position):
-		if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < cpu_rect.get_center().x:
-			_drop_cpu()
-		elif _people() > 0:
-			_add_cpu()
-		_refresh()
-		get_viewport().set_input_as_handled()
-		return
+	view.set_input_as_handled()
+
+
+func _click(at: Vector2, right_button: bool) -> bool:
+	for id: String in SETUP:
+		var bar: Control = _bars[id]
+		if bar.has_point_on(at - bar.position):
+			_change_setup(id, -1 if right_button or at.x < bar.position.x + bar.size.x / 2.0 else 1)
+			if id != "fight":
+				_refresh()
+			return true
+	for i in _tiles.size():
+		if Rect2(_tiles[i].position, _tiles[i].size).has_point(at):
+			_click_fighter(i)
+			_refresh()
+			return true
 	for p in MAX_PLAYERS:
 		var seat := Rect2(_slots[p].position, _slots[p].size)
-		if _cpu[p] and seat.has_point(click.position):
-			_change_cpu_fighter(p, -1 if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < seat.get_center().x else 1)
-			_refresh()
-			get_viewport().set_input_as_handled()
-			return
-	var rect := Rect2(_stage_panel.position, _stage_panel.size)
-	if not rect.has_point(click.position):
+		if not seat.has_point(at) or not _is_open_seat(p):
+			continue
+		if _cpu[p]:
+			_change_cpu_fighter(p, -1 if right_button or at.x < seat.get_center().x else 1)
+		elif _people() > 0:
+			_add_cpu(p)
+		else:
+			_joined[0] = true
+			Audio.play("ui_join")
+		_refresh()
+		return true
+	return false
+
+
+func _click_fighter(i: int) -> void:
+	if _cpu[0]:
+		_remove_cpu(0)
+	_lead = 0
+	_focus[0] = "fighter"
+	if _joined[0] and _cursor[0] == i and not _locked_in[0]:
+		_lock_in(0)
 		return
-	var back := click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < rect.get_center().x
-	_cycle_stage(-1 if back else 1)
-	get_viewport().set_input_as_handled()
+	_joined[0] = true
+	_locked_in[0] = false
+	_cursor[0] = i
+	_tiles[i].bump()
+	Audio.play("ui_move")
 
 
 func _open_settings(menu: Control = SettingsMenu.new()) -> void:
@@ -356,23 +417,29 @@ func _process(delta: float) -> void:
 	_t += delta
 	_title_bump = maxf(_title_bump - delta * 4.0, 0.0)
 	_header.queue_redraw()
+	_name_keys()
 	# While the settings are open (and on the frame they close) the players' presses belong to them.
-	if _settings or Engine.get_process_frames() == _settings_closed_frame:
+	if _settings or _starting or Engine.get_process_frames() == _settings_closed_frame:
+		return
+	if _controls.visible:   # so nobody changes anything behind it
+		if InputManager.anyone_confirmed() or range(MAX_PLAYERS).any(func(p: int) -> bool:
+				return Input.is_action_just_pressed(InputManager.menu_action(p, "kick"))):
+			_controls.visible = false
+			Audio.play("ui_back")
 		return
 	# Any player can open the match rules, joined or not: Taunt (E, L, RT).
 	for p in MAX_PLAYERS:
-		if _available(p) and Input.is_action_just_pressed(InputManager.action_for(p, "taunt")):
+		if _available(p) and Input.is_action_just_pressed(InputManager.menu_action(p, "taunt")):
 			_open_settings(RulesMenu.new())
 			return
-	# Any player can change the stage, joined or not: Pickup (R , Y) or RB goes forward, LB goes back.
+	# A shortcut on the gamepads, joined or not: RB and LB change the stage.
 	for p in MAX_PLAYERS:
-		if not _available(p):
+		if not _available(p) or not InputManager.using_pad(p):
 			continue
 		var step := 0
-		if Input.is_action_just_pressed(InputManager.action_for(p, "special")):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, "special")):
 			step = -1
-		elif Input.is_action_just_pressed(InputManager.action_for(p, "pickup")) \
-				or Input.is_action_just_pressed(InputManager.action_for(p, "block")):
+		elif Input.is_action_just_pressed(InputManager.menu_action(p, "block")):
 			step = 1
 		if step != 0:
 			_cycle_stage(step)
@@ -383,10 +450,15 @@ func _process(delta: float) -> void:
 			if _available(p) and InputManager.confirm_pressed(p):
 				_remove_cpu(p)   # a person takes the seat
 				_joined[p] = true
+				_lead = p
 				Audio.play("ui_join")
 				changed = true
 		elif _available(p):
-			changed = _handle_player(p) or changed
+			if _handle_player(p):
+				_lead = p
+				changed = true
+			if _settings or _starting:
+				return   # they opened the rules or started the match
 		elif _joined[p]:
 			_joined[p] = false   # their gamepad was unplugged
 			_locked_in[p] = false
@@ -402,12 +474,16 @@ func _process(delta: float) -> void:
 
 func _handle_player(p: int) -> bool:
 	var pressed := func(action: String) -> bool:
-		return Input.is_action_just_pressed(InputManager.action_for(p, action))
+		return Input.is_action_just_pressed(InputManager.menu_action(p, action))
 	if not _joined[p]:
 		if pressed.call("attack") or pressed.call("jump"):
 			_joined[p] = true
 			Audio.play("ui_join")
 			return true
+		if pressed.call("kick") and _people() == 0 and _t > 0.3:
+			_starting = true
+			Audio.play("ui_back")
+			Game.go_to_title()
 		return false
 	# (Before the jump check: on the keyboard Up is also Jump.)
 	if pressed.call("up"):
@@ -421,23 +497,36 @@ func _handle_player(p: int) -> bool:
 			return _move_seat(p, 1)
 		if pressed.call("attack") or pressed.call("jump"):
 			return _activate_seat(p)
+		var seat := _seat_of(p)
+		if pressed.call("pickup") and _cpu[seat] and not _focus.has("pick%d" % seat):
+			_remove_cpu(seat)
+			Audio.play("ui_back")
+			return true
 	if _focus[p].begins_with("pick") and pressed.call("kick"):
 		_focus[p] = "seat%d" % _seat_of(p)
 		Audio.play("ui_back")
 		return true
+	if _focus[p] in SETUP:
+		if pressed.call("left") or pressed.call("right"):
+			var step := 1 if pressed.call("right") else -1
+			_focus[p] = SETUP[wrapi(SETUP.find(_focus[p]) + step, 0, SETUP.size())]
+			Audio.play("ui_move", 0.0, 0.9)
+			return true
+		if pressed.call("attack") or pressed.call("jump"):
+			_change_setup(_focus[p], 1)
+			return true
+		if pressed.call("pickup") and _focus[p] not in ["rules", "fight"]:
+			_change_setup(_focus[p], -1)
+			return true
+	elif _focus[p] != "fighter":   # their team, or a computer player's fighter
+		if pressed.call("left") or pressed.call("right"):
+			if _focus[p] == "team":
+				return _switch_team(p)
+			_change_cpu_fighter(_seat_of(p), 1 if pressed.call("right") else -1)
+			return true
 	if _focus[p] != "fighter":
-		if pressed.call("left"):
-			return _change_row(p, -1)
-		if pressed.call("right"):
-			return _change_row(p, 1)
 		if pressed.call("attack") or pressed.call("jump") or pressed.call("kick"):
-			var next := -1
-			if _focus[p] == "cpu":
-				_touring[p] = not pressed.call("kick")
-				next = _next_cpu(-1) if _touring[p] else -1
-			elif _touring[p] and _seat_of(p) >= 0:
-				next = _next_cpu(_seat_of(p))
-			_focus[p] = "pick%d" % next if next >= 0 else "fighter"   # done here
+			_focus[p] = "fighter"   # done here
 			Audio.play("ui_confirm")
 			return true
 		return false
@@ -466,10 +555,7 @@ func _handle_player(p: int) -> bool:
 			_slots[p].shake()
 			Audio.play("ui_back", 0.0, 0.7)
 			return false
-		_locked_in[p] = true
-		_podium.flourish(p)
-		_tiles[_cursor[p]].bump()
-		Audio.play("ui_confirm")
+		_lock_in(p)
 		return true
 	if pressed.call("kick"):
 		_joined[p] = false
@@ -478,55 +564,57 @@ func _handle_player(p: int) -> bool:
 	return false
 
 
-## Up or down a row. Only somebody who is still choosing can go to their team.
+func _lock_in(p: int) -> void:
+	_locked_in[p] = true
+	_podium.flourish(p)
+	_tiles[_cursor[p]].bump()
+	Audio.play("ui_confirm")
+
+
+## Up or down a row, in the order they are on the screen. Only somebody who is still choosing can go to their team.
 func _move_focus(p: int, dir: int) -> bool:
-	var rows := ["fighter", "cpu", "stage", "mode", "silly"]
-	if range(MAX_PLAYERS).any(_is_open_seat):
-		rows.insert(1, "seats")
+	var rows := ["fighter", "setup"]
 	if Settings.teams and not _locked_in[p]:
 		rows.push_front("team")
-	var from := "seats" if _seat_of(p) >= 0 else _focus[p]
+	if range(MAX_PLAYERS).any(_is_open_seat):
+		rows.push_front("seats")
+	var from := "seats" if _seat_of(p) >= 0 else ("setup" if _focus[p] in SETUP else _focus[p])
 	var to: String = rows[clampi(rows.find(from) + dir, 0, rows.size() - 1)]
-	if to == from and dir < 0 and "seats" in rows:
-		to = "seats"   # the panels are at the top of the screen, so Up from the top row goes there too
 	if to == from:
 		return false
 	if to == "seats":
 		return _move_seat(p, 1)
+	if to == "setup":   # straight to FIGHT! when everybody is ready
+		to = "fight" if _everybody_ready() else "cpu"
 	_focus[p] = to
 	Audio.play("ui_move", 0.0, 0.9)
 	return true
 
 
-## Left or right on any row but the fighter's.
-func _change_row(p: int, step: int) -> bool:
-	match _focus[p]:
-		"team":
-			return _switch_team(p)
+## Change one of the match setup's bars, a step on or back.
+func _change_setup(id: String, step: int) -> void:
+	match id:
 		"cpu":
-			return _add_cpu() if step > 0 else _drop_cpu()
+			if step < 0:
+				_drop_cpu()
+			elif _people() == 0 or not _add_cpu():
+				_cpu_button.shake()
+				Audio.play("ui_back", 0.0, 0.7)
 		"stage":
 			_cycle_stage(step)
 		"mode":
 			_switch_mode()
 		"silly":
 			_change_silly(step)
-		_:
-			_change_cpu_fighter(_seat_of(p), step)
-	return true
+		"rules":
+			_open_settings(RulesMenu.new())
+		"fight":
+			_fight_now()
 
 
 ## A panel without a person: a computer player's or an empty one.
 func _is_open_seat(q: int) -> bool:
 	return _cpu[q] or not _joined[q]
-
-
-## The first computer player after slot `after` whose fighter nobody is choosing, or -1.
-func _next_cpu(after: int) -> int:
-	for q in range(after + 1, MAX_PLAYERS):
-		if _cpu[q] and not _focus.has("pick%d" % q):
-			return q
-	return -1
 
 
 ## The slot whose panel player `p` is at or choosing for, or -1.
@@ -560,7 +648,6 @@ func _activate_seat(p: int) -> bool:
 	else:
 		_add_cpu(q)
 	_focus[p] = "pick%d" % q
-	_touring[p] = false
 	return true
 
 
@@ -672,13 +759,10 @@ func _refresh() -> void:
 		elif seat >= 0 and not _cpu[seat]:
 			_focus[p] = "seat%d" % seat   # the computer player left
 	_cpu_button.value = str(_cpu.count(true))
-	_cpu_button.focus = _players_on("cpu")
-	_stage_panel.focus = _players_on("stage")
+	for id: String in SETUP:
+		_bars[id].focus = _players_on(id)
 	_mode_button.value = "2 VS 2" if Settings.teams else "FREE FOR ALL"
-	_mode_button.focus = _players_on("mode")
 	_silly_button.value = Settings.SILLY_NAMES[Settings.silly_rounds].to_upper()
-	_silly_button.note = "Wobbly heads & more!" if Settings.silly_rounds == "off" else "Expect the unexpected"
-	_silly_button.focus = _players_on("silly")
 	for i in _tiles.size():
 		var tags: Array[Vector2i] = []   # (player, locked in)
 		for p in MAX_PLAYERS:
@@ -691,7 +775,6 @@ func _refresh() -> void:
 		slot.is_cpu = _cpu[p]
 		slot.choosing = _focus.has("pick%d" % p)
 		slot.seat_focus = _players_on(("pick%d" if slot.choosing else "seat%d") % p)
-		slot.cpu_hint = not _players_on("cpu").is_empty()
 		slot.team = Game.teams[p] if Settings.teams else -1
 		slot.team_focus = _focus[p] == "team"
 		slot.offer_cpu = _people() > 0
@@ -700,18 +783,17 @@ func _refresh() -> void:
 		slot.entry = Game.ROSTER[_cursor[p]]
 		_podium.present(p, Game.ROSTER[_cursor[p]].stats if _joined[p] else null)
 
+	_name_keys()
+
 	var joined := _joined.count(true)
 	var needed := Game.TEAM_PLAYERS if Settings.teams else MIN_PLAYERS
-	var all_ready := joined >= needed and _people() > 0
-	for p in MAX_PLAYERS:
-		if _joined[p] and not _locked_in[p]:
-			all_ready = false
-	if all_ready and _focus.any(func(row: String) -> bool: return row != "fighter"):
+	var all_ready := _everybody_ready()
+	_bars.fight.glow = all_ready
+	var busy := _focus.find_custom(func(row: String) -> bool: return row != "fighter")
+	if all_ready and busy >= 0:
 		_countdown = -1.0   # somebody is still setting things up
-		# On these Punch goes on to choosing a computer player's fighter.
-		var punch_chooses := _focus.any(func(row: String) -> bool:
-			return row.begins_with("seat") or (row == "cpu" and _cpu.has(true)))
-		_set_title("[KICK] WHEN YOU'RE DONE" if punch_chooses else "[PUNCH] WHEN YOU'RE DONE")
+		_set_title("READY WHEN YOU ARE!" if _focus[busy] in SETUP
+				else "PRESS [%s] WHEN YOU'RE DONE" % _keys(busy)["punch" if _focus[busy].begins_with("pick") else "kick"])
 		return
 	if all_ready:
 		if _countdown < 0.0:
@@ -719,24 +801,34 @@ func _refresh() -> void:
 		_set_title("GET READY!")
 		return
 	_countdown = -1.0
-	# Tell everyone what's still missing, with the actual keys to press.
+	# Tell everyone what's still missing. Each panel shows its player's own keys.
 	var waiting := PackedStringArray()
 	for p in MAX_PLAYERS:
 		if _joined[p] and not _locked_in[p]:
-			waiting.append("P%d [%s]" % [p + 1, KEY_HINTS[p].punch])
-	if _people() == 0:
+			waiting.append("P%d" % (p + 1))
+	if _people() == 0 or not _person_locked_in():
 		_set_title("2 VS 2:  " + TITLE if Settings.teams else TITLE)
-	elif joined < needed and Settings.teams:
-		var to_go := "2 VS 2:  %d MORE TO JOIN" % (needed - joined)
-		_set_title(to_go + ",  OR [DOWN] ADDS A CPU" if _person_locked_in() else to_go)
-	elif joined < MIN_PLAYERS:
-		var other := 1 if _joined[0] else 0
-		if _person_locked_in():
-			_set_title("P%d: [%s] JOINS,  OR [DOWN] ADDS A CPU" % [other + 1, KEY_HINTS[other].punch])
-		else:
-			_set_title("P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch])
+	elif joined < needed:
+		_set_title("2 VS 2:  %d MORE!  UP ADDS A CPU" % (needed - joined) if Settings.teams else "WHO JOINS?  UP ADDS A CPU")
 	else:
-		_set_title("LOCK IN: " + "  ".join(waiting))
+		_set_title("WAITING FOR " + " & ".join(waiting))
+
+
+## Enough players, at least one of them a person, and everybody has locked in.
+func _everybody_ready() -> bool:
+	return _joined.count(true) >= (Game.TEAM_PLAYERS if Settings.teams else MIN_PLAYERS) and _people() > 0 \
+			and range(MAX_PLAYERS).all(func(p: int) -> bool: return _locked_in[p] or not _joined[p])
+
+
+## The players' own keys on the panels and bars. They change when somebody swaps the keyboard for a gamepad.
+func _name_keys() -> void:
+	for slot in _slots:
+		slot.keys = _keys(slot.player_index)
+		if slot.seat_focus:
+			slot.seat_keys = _keys(slot.seat_focus[0])
+	for bar: Control in _bars.values():
+		if bar.focus:
+			bar.focus_key = _keys(bar.focus[0]).punch
 
 
 func _players_on(row: String) -> Array[int]:
@@ -762,6 +854,9 @@ func _person_locked_in() -> bool:
 
 
 func _start() -> void:
+	if _starting:
+		return
+	_starting = true
 	Audio.play("ui_start")
 	var picks := {}
 	for p in MAX_PLAYERS:
@@ -924,12 +1019,15 @@ class RosterTile extends Control:
 
 # --- Computer players and mode ----------------------------------------------
 
-## A leaning button beside the stage picker with a setting on it. A player who has moved down to it changes it with
-## Left/Right; clicking works too.
+## A leaning button in the match setup. It says which key changes it for the player who is on it; under the mouse it
+## shows an arrow for each half that can be clicked.
 class SettingBar extends Control:
 	const LEAN := 10.0
 	var title := ""
-	var note := ""
+	var verb := "Next"             # what Punch does here
+	var cycles := true              # has a value to go through; else it just does something
+	var glow := false
+	var focus_key := ""             # what the first player on it presses
 	var value := "":
 		set(v):
 			if v != value:
@@ -938,10 +1036,18 @@ class SettingBar extends Control:
 	var color := Color.WHITE
 	var focus: Array[int] = []      # the players who are on it
 	var _bump := 0.0
+	var _shake := 0.0
 	var _t := 0.0
+
+	func shake() -> void:
+		_shake = 0.25
+
+	func has_point_on(at: Vector2) -> bool:
+		return Geometry2D.is_point_in_polygon(at, _slab(0.0))
 
 	func _process(delta: float) -> void:
 		_t += delta
+		_shake = maxf(_shake - delta, 0.0)
 		_bump = maxf(_bump - delta * 4.0, 0.0)
 		queue_redraw()
 
@@ -950,24 +1056,34 @@ class SettingBar extends Control:
 				Vector2(size.x - LEAN + grow, size.y + grow), Vector2(-grow, size.y + grow)])
 
 	func _draw() -> void:
-		var hover := Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
-		draw_colored_polygon(_slab(4.5 if focus else 2.5), MenuArt.INK)
-		draw_colored_polygon(_slab(3.0 if focus else 1.0), Color.WHITE if hover and not focus else focus_edge(focus, _t))
+		var hover := has_point_on(get_local_mouse_position())
+		draw_set_transform(Vector2(sin(_shake * 80.0) * 10.0 * _shake, 0.0))
+		if glow:
+			SuburbArt.soft(self, size / 2.0, size * Vector2(0.8, 1.1), Color(MenuArt.GOLD_LIGHT, 0.5 + 0.3 * sin(_t * 5.0)))
+		draw_colored_polygon(_slab(5.5 if focus else 2.5), MenuArt.INK)
+		draw_colored_polygon(_slab(4.0 if focus else 1.0), Color.WHITE if hover and not focus else focus_edge(focus, _t))
 		var c := color.lightened(0.12 if hover or focus else 0.0)
 		draw_polygon(_slab(0.0), PackedColorArray([c.lightened(0.08), c, c.darkened(0.45), c.darkened(0.4)]))
 		_text(Vector2(0, 10), title, 7, Color("ffe6d8"), 3)
-		var fs := 14
-		while fs > 8 and SuburbArt.heading_font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 38.0:
-			fs -= 1   # clear of the arrows
-		_text(Vector2(0, 25), value, fs + roundi(2.0 * _bump), MenuArt.GOLD, 5)
-		_text(Vector2(0, 34.5), note, 7, Color.WHITE, 3)
-		var nudge := sin(_t * 5.0) * 1.5 if focus else 0.0
-		for dir: float in [-1.0, 1.0]:
-			var tip := Vector2(size.x / 2.0 + dir * (size.x / 2.0 - 10.0 + nudge), size.y / 2.0)
-			draw_colored_polygon(PackedVector2Array([tip + Vector2(dir * 1.5, 0), tip + Vector2(-dir * 7, -6),
-					tip + Vector2(-dir * 7, 6)]), MenuArt.INK)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * 6, -4), tip + Vector2(-dir * 6, 4)]), MenuArt.GOLD)
+		var room := size.x - (38.0 if hover and cycles else 20.0)
+		var fs := 15 if cycles else 17
+		while fs > 8 and SuburbArt.heading_font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs -= 1
+		_text(Vector2(0, 24.5), value, fs + roundi(2.0 * _bump), MenuArt.GOLD, 5)
+		if focus:
+			draw_key(self, focus_key, verb, size.x / 2.0)
+		if hover and cycles:
+			for dir: float in [-1.0, 1.0]:
+				var tip := Vector2(size.x / 2.0 + dir * (size.x / 2.0 - 10.0), size.y / 2.0)
+				draw_colored_polygon(PackedVector2Array([tip + Vector2(dir * 1.5, 0), tip + Vector2(-dir * 7, -6),
+						tip + Vector2(-dir * 7, 6)]), MenuArt.INK)
+				draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * 6, -4), tip + Vector2(-dir * 6, 4)]), MenuArt.GOLD)
 		draw_flags(self, focus)
+		draw_set_transform(Vector2.ZERO)
+
+	## The key to press, along the bottom of a bar.
+	static func draw_key(ci: Control, key: String, text: String, center_x: float) -> void:
+		MenuArt.key_hints(ci, center_x, 35.0, [[key, text]], 7)
 
 	func _text(at: Vector2, text: String, fs: int, col: Color, outline: int) -> void:
 		var font := SuburbArt.heading_font()
@@ -994,18 +1110,27 @@ class SettingBar extends Control:
 
 # --- Stage picker -----------------------------------------------------------
 
-## The stage picker: a leaning bar with the stage's picture, name and blurb, an arrow at each end and the keys that
-## change it. The pictures come from scripts/debug/stage_thumb.gd.
+## The stage picker: a leaning bar with the stage's picture and name, that works like a SettingBar. The pictures come from scripts/debug/stage_thumb.gd.
 class StagePanel extends Control:
 	const LEAN := 10.0
 	var stage := 0
 	var focus: Array[int] = []      # the players who are on it
+	var focus_key := ""
 	var _pictures := {}   # stage id -> Texture2D
 	var _bump := 0.0
 	var _t := 0.0
 
 	func bump() -> void:
 		_bump = 1.0
+
+	func has_point_on(at: Vector2) -> bool:
+		return Geometry2D.is_point_in_polygon(at, _slab(0, size.x - LEAN))
+
+	func blurb() -> String:
+		for e: Dictionary in Game.LEVELS:
+			if e.id == Game.stage_ids()[stage]:
+				return e.blurb
+		return "A surprise every match!"
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -1021,34 +1146,35 @@ class StagePanel extends Control:
 		var ids: Array = Game.stage_ids()
 		var id: String = ids[clampi(stage, 0, ids.size() - 1)]
 		var w := size.x - LEAN
-		draw_colored_polygon(_slab(0, w, 4.5 if focus else 2.5), MenuArt.INK)
-		draw_colored_polygon(_slab(0, w, 3.0 if focus else 1.0), SettingBar.focus_edge(focus, _t))
+		draw_colored_polygon(_slab(0, w, 5.5 if focus else 2.5), MenuArt.INK)
+		var hover := has_point_on(get_local_mouse_position())
+		draw_colored_polygon(_slab(0, w, 4.0 if focus else 1.0), Color.WHITE if hover and not focus else SettingBar.focus_edge(focus, _t))
 		var blue := Color(0.12, 0.2, 0.5)
 		draw_polygon(_slab(0, w), PackedColorArray([blue.lightened(0.08), blue.darkened(0.2), blue.darkened(0.6), blue.darkened(0.5)]))
 		# The picture in a leaning window.
-		var pic := _slab(24, 24 + 72)
+		var pic := _slab(0, 72)
 		var uvs := PackedVector2Array([Vector2(0.09, 0.32), Vector2(0.77, 0.32), Vector2(0.68, 0.94), Vector2(0.0, 0.94)])
 		var picture := _picture(id)
 		if picture:
 			draw_polygon(pic, PackedColorArray([Color.WHITE.lerp(Color(1.6, 1.6, 1.6), _bump)]), uvs, picture)
 		else:
 			draw_colored_polygon(pic, Color("3a4a9a"))
-			_text(font, Vector2(24, 29), "?", 72 + LEAN, 30, MenuArt.GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(font, Vector2(0, 29), "?", 72 + LEAN, 30, MenuArt.GOLD, 8, HORIZONTAL_ALIGNMENT_CENTER)
 		draw_line(pic[0], pic[3], MenuArt.GOLD, 1.5)
 		draw_line(pic[1], pic[2], MenuArt.GOLD, 1.5)
-		var blurb := "A surprise every match!"
-		for e: Dictionary in Game.LEVELS:
-			if e.id == id:
-				blurb = e.blurb
-		var tx := 114.0 + 8.0 * _bump
+		var tx := 86.0
+		var room := size.x - tx - 14.0
+		var text := Game.level_name(id).to_upper()
+		var fs := 15
+		while fs > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs -= 1
 		_text(font, Vector2(tx, 10), "STAGE  %d / %d" % [stage + 1, ids.size()], -1, 7, Color("a8d8ff"), 3)
-		_text(font, Vector2(tx, 24), Game.level_name(id).to_upper(), -1, 15, MenuArt.GOLD, 5)
-		_text(font, Vector2(tx, 34), blurb, -1, 8, Color.WHITE, 3)
-		_text(font, Vector2(0, 10), "R, LB / RB", size.x - 34.0, 7, Color(1, 1, 1, 0.7), 3, HORIZONTAL_ALIGNMENT_RIGHT)
-		var nudge := sin(_t * 5.0) * 1.5
-		var mid := size.y / 2.0
-		_arrow(Vector2(10 - nudge, mid), -1.0)
-		_arrow(Vector2(size.x - 12 + nudge, mid), 1.0)
+		_text(font, Vector2(tx + 6.0 * _bump, 24.5), text, -1, fs, MenuArt.GOLD, 5)
+		if focus:
+			SettingBar.draw_key(self, focus_key, "Next", tx + 50.0)
+		if hover:
+			_arrow(Vector2(12, size.y / 2.0), -1.0)
+			_arrow(Vector2(size.x - 9, size.y / 2.0), 1.0)
 		SettingBar.draw_flags(self, focus)
 
 	func _arrow(tip: Vector2, dir: float) -> void:

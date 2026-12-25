@@ -108,6 +108,8 @@ func _load() -> void:
 		flashes = cfg.get_value("graphics", "flashes", flashes)
 		shake = clampf(cfg.get_value("graphics", "shake", shake), 0.0, 1.0)
 		rumble = cfg.get_value("input", "rumble", rumble)
+		var controls: Variant = cfg.get_value("input", "controls", {})
+		InputManager.load_controls(controls if controls is Dictionary else {})
 		if DisplayServer.get_name() != "headless":   # the sims always fight by the standard rules
 			_load_rules(cfg)
 		if fight_song != Audio.SHUFFLE and fight_song not in Audio.fight_songs:
@@ -152,6 +154,7 @@ func save() -> void:
 	cfg.set_value("graphics", "flashes", flashes)
 	cfg.set_value("graphics", "shake", shake)
 	cfg.set_value("input", "rumble", rumble)
+	cfg.set_value("input", "controls", InputManager.changed_controls())
 	cfg.set_value("match", "teams", teams)
 	cfg.set_value("match", "friendly_fire", friendly_fire)
 	cfg.set_value("match", "wins_to_win", wins_to_win)

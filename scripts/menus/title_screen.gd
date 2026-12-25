@@ -1,12 +1,12 @@
 extends Control
 ## The title screen: the suburb drifting by, a spinning sunburst behind the bouncing FAM FIGHT logo,
-## the family brawling in the street underneath (AttractBrawl) and the main menu: FIGHT!, the stage, SETTINGS and QUIT.
-## Up/Down (any player, arrows or stick) picks an item, Left/Right changes the stage, Enter / Space /
-## Punch / A / Start chooses. The mouse works too: hover to pick, click to choose (click the stage's
-## left or right half to go back or forward). Esc / Tab / Select opens the settings.
+## the family brawling in the street underneath (AttractBrawl) and the main menu: FIGHT!, CONTROLS, SETTINGS and QUIT.
+## The stage is picked on the character select.
+## Up/Down (any player, arrows or stick) picks an item, Enter / Space / Punch / A / Start chooses. The mouse works too: hover to
+## pick, click to choose. Esc / Tab / Select opens the settings.
 
 const VIEW_SIZE := Vector2(640, 360)
-const ITEMS := ["fight", "stage", "settings", "quit"]
+const ITEMS := ["fight", "controls", "settings", "quit"]
 const ITEM_TOP := 190.0
 const ITEM_STEP := 19.0
 const WORLD_ZOOM := 1.6
@@ -20,6 +20,7 @@ var _world: CanvasLayer
 var _frames: Control
 var _menu: SettingsMenu
 var _menu_closed_frame := -1
+var _controls: Control      # the table of keys, from CONTROLS
 var _item := 0
 var _item_rects: Array[Rect2] = []
 var _quit_armed := false
@@ -52,6 +53,8 @@ func _ready() -> void:
 	_frames.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frames.draw.connect(_draw_frames.bind(_frames))
 	add_child(_frames)
+	_controls = ControlsPanel.overlay(VIEW_SIZE)
+	add_child(_controls)
 	Audio.play_music("menu")
 
 
@@ -106,7 +109,7 @@ func _draw_items(ci: Control, font: Font) -> void:
 	var appear := clampf((_t - 0.9) / 0.4, 0.0, 1.0)
 	for i in ITEMS.size():
 		var selected := i == _item
-		var text := _item_text(ITEMS[i], selected)
+		var text := _item_text(ITEMS[i])
 		var font_size := 17 if selected else 14
 		var y := ITEM_TOP + i * ITEM_STEP + (1.0 - appear) * 40.0
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
@@ -129,18 +132,15 @@ func _draw_items(ci: Control, font: Font) -> void:
 		ci.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, VIEW_SIZE.x, font_size, color)
 	ci.draw_set_transform(Vector2.ZERO)
 	if appear >= 1.0:
-		ci.draw_string(ThemeDB.fallback_font, Vector2(0, VIEW_SIZE.y - 4),
-				"Up/Down: choose   Left/Right: stage   Enter / Punch / A: select   Esc: settings   ",
-				HORIZONTAL_ALIGNMENT_RIGHT, VIEW_SIZE.x, 8, Color(1, 1, 1, 0.7))
+		MenuArt.key_hints(ci, VIEW_SIZE.x / 2.0, VIEW_SIZE.y - 6.0, [["Up / Down", "Choose"], ["Enter / A", "Pick"]], 9)
 
 
-func _item_text(item: String, selected: bool) -> String:
+func _item_text(item: String) -> String:
 	match item:
 		"fight":
 			return "FIGHT!"
-		"stage":
-			var stage_name := "STAGE: " + Game.level_name(Game.level_id).to_upper()
-			return ("<  %s  >" % stage_name) if selected else stage_name
+		"controls":
+			return "CONTROLS"
 		"settings":
 			return "SETTINGS"
 		_:
@@ -153,14 +153,13 @@ func _item_text(item: String, selected: bool) -> String:
 func _handle_keys() -> void:
 	if _leaving or _menu or _t < 0.9 or Engine.get_process_frames() == _menu_closed_frame:
 		return
-	if _pressed("ui_up", "up"):
+	if _controls.visible:
+		if _pressed("ui_cancel", "kick") or InputManager.anyone_confirmed():
+			_show_controls(false)
+	elif _pressed("ui_up", "up"):
 		_select(_item - 1)
 	elif _pressed("ui_down", "down"):
 		_select(_item + 1)
-	elif _pressed("ui_left", "left") and ITEMS[_item] == "stage":
-		_cycle_stage(-1)
-	elif _pressed("ui_right", "right") and ITEMS[_item] == "stage":
-		_cycle_stage(1)
 	elif InputManager.anyone_confirmed():
 		_choose()
 
@@ -170,13 +169,13 @@ func _pressed(ui_action: String, action: String) -> bool:
 	if Input.is_action_just_pressed(ui_action):
 		return true
 	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, action)):
 			return true
 	return false
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _leaving or _menu or _t < 0.9:
+	if _leaving or _menu or _controls.visible or _t < 0.9:
 		return
 	var key := event as InputEventKey
 	var button := event as InputEventJoypadButton
@@ -192,6 +191,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if _leaving or _menu or _t < 0.9:
 		return
+	if _controls.visible:
+		if event is InputEventMouseButton and event.pressed:
+			_show_controls(false)
+		return
 	if event is InputEventMouseMotion:
 		var hit := _item_at((event as InputEventMouseMotion).position)
 		if hit >= 0 and hit != _item:
@@ -199,13 +202,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var click := event as InputEventMouseButton
 		var hit := _item_at(click.position)
-		if hit < 0 or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-			return
-		_item = hit
-		if ITEMS[hit] == "stage":
-			var back := click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < VIEW_SIZE.x / 2.0
-			_cycle_stage(-1 if back else 1)
-		elif click.button_index == MOUSE_BUTTON_LEFT:
+		if hit >= 0 and click.button_index == MOUSE_BUTTON_LEFT:
+			_item = hit
 			_choose()
 
 
@@ -223,19 +221,17 @@ func _select(index: int) -> void:
 	Audio.play("ui_move")
 
 
-func _cycle_stage(step: int) -> void:
-	var ids := Game.stage_ids()
-	Game.level_id = ids[wrapi(maxi(ids.find(Game.level_id), 0) + step, 0, ids.size())]
-	_bump = 1.0
-	Audio.play("ui_move", 0.0, 1.2)
+func _show_controls(on: bool) -> void:
+	Audio.play("ui_confirm" if on else "ui_back")
+	_controls.visible = on
 
 
 func _choose() -> void:
 	match ITEMS[_item]:
 		"fight":
 			_start()
-		"stage":
-			_cycle_stage(1)
+		"controls":
+			_show_controls(true)
 		"settings":
 			_open_settings()
 		"quit":

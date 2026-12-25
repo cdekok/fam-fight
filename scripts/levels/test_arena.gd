@@ -226,7 +226,9 @@ func _build_hud() -> void:
 	_controls = ControlsPanel.new()
 	_controls.visible = false
 	layer.add_child(_controls)
-	_controls.position = (VIEW_SIZE - _controls.get_combined_minimum_size()) / 2.0
+	var center := func() -> void: _controls.position = (VIEW_SIZE - _controls.get_combined_minimum_size()) / 2.0
+	center.call()
+	_controls.resized.connect(center)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -69,3 +69,35 @@ static func panel(ci: CanvasItem, r: Rect2, border: Color, fill := Color(0.07, 0
 	style.shadow_offset = Vector2(0, 2)
 	style.draw(ci.get_canvas_item(), r)
 	ci.draw_rect(Rect2(r.position.x + 4, r.position.y + width, r.size.x - 8, 1), Color(1, 1, 1, 0.12))
+
+
+## A key cap with what it does behind it, for the hints. `at` is the left end of the text's baseline. Returns the width.
+static func key_hint(ci: CanvasItem, at: Vector2, key: String, text: String, fs := 8, color := Color.WHITE) -> float:
+	var font := SuburbArt.heading_font()
+	var cap := Rect2(at.x, at.y - fs - 0.5, maxf(_width(font, key, fs) + 8.0, fs + 5.0), fs + 3.0)
+	ci.draw_rect(Rect2(cap.position + Vector2(0, 1.5), cap.size), Color("6a7490"))
+	ci.draw_rect(cap, Color("e4e8f4"))
+	ci.draw_string(font, Vector2(cap.position.x, at.y), key, HORIZONTAL_ALIGNMENT_CENTER, cap.size.x, fs, INK)
+	var x := cap.end.x + 4.0
+	ci.draw_string_outline(font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, INK)
+	ci.draw_string(font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
+	return key_hint_width(key, text, fs)
+
+
+static func key_hint_width(key: String, text: String, fs := 8) -> float:
+	var font := SuburbArt.heading_font()
+	return maxf(_width(font, key, fs) + 8.0, fs + 5.0) + 4.0 + _width(font, text, fs)
+
+
+## A row of [key, text] hints centred on `center_x`.
+static func key_hints(ci: CanvasItem, center_x: float, y: float, hints: Array, fs := 8, gap := 14.0) -> void:
+	var total := -gap
+	for h: Array in hints:
+		total += key_hint_width(h[0], h[1], fs) + gap
+	var x := center_x - total / 2.0
+	for h: Array in hints:
+		x += key_hint(ci, Vector2(x, y), h[0], h[1], fs) + gap
+
+
+static func _width(font: Font, text: String, fs: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

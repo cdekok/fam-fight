@@ -2,7 +2,7 @@ class_name RulesMenu
 extends Control
 ## The match rules overlay on the character select and in the pause menu: 2 vs 2 or everybody for themselves, silly rounds, how many rounds win the match, the weapon drops, ultimates, sudden
 ## death and how good the computer players are. Any player can drive it: Up/Down picks a row, Left/Right (or Punch)
-## changes it, Kick, Taunt or Esc closes it. Changes are saved at once and count for the next match.
+## changes it, Kick, Taunt or Esc closes it. The mouse works too. Changes are saved at once and count for the next match.
 
 signal closed
 
@@ -60,9 +60,17 @@ func _ready() -> void:
 		_values.append(_label("", 11, Vector2(160, y), PANEL_SIZE.x - 184, HORIZONTAL_ALIGNMENT_CENTER))
 	_note = _label("", 8, Vector2(0, PANEL_SIZE.y - 33), PANEL_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
-	var hint := _label("Up/Down: choose   Left/Right: change   Kick / Esc: back", 8, Vector2(0, PANEL_SIZE.y - 19),
-			PANEL_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
-	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	_card.hints = [["Up / Down", "Choose"], ["Left / Right", "Change"], ["Esc / B", "Back"]]
+	_card.value_x = 160.0
+	for i in ROWS.size():
+		_card.rows.append(Rect2(14, ROW_TOP + i * ROW_STEP - 2.0, PANEL_SIZE.x - 28, ROW_STEP))
+	_card.row_hovered.connect(func(i: int) -> void:
+		if i != _row:
+			_move(i - _row))
+	_card.row_clicked.connect(func(i: int, dir: int) -> void:
+		if i != _row:
+			_move(i - _row)
+		_choose(dir))
 	_refresh()
 
 
@@ -92,17 +100,22 @@ func _process(_delta: float) -> void:
 	elif _pressed("ui_right", "right"):
 		_change(1)
 	elif InputManager.anyone_confirmed():
-		match ROWS[_row]:
-			"back":
-				_close()
-			"standard":
-				for key: String in STANDARD:
-					Settings.set(key, STANDARD[key])
-				Audio.play("ui_confirm")
-				Settings.save()
-				_refresh()
-			_:
-				_change(1)
+		_choose()
+
+
+## Punch / Enter / A or a click on the row.
+func _choose(dir := 1) -> void:
+	match ROWS[_row]:
+		"back":
+			_close()
+		"standard":
+			for key: String in STANDARD:
+				Settings.set(key, STANDARD[key])
+			Audio.play("ui_confirm")
+			Settings.save()
+			_refresh()
+		_:
+			_change(dir)
 
 
 ## True if the built-in UI action (if any) or any player's version of `action` was just pressed.
@@ -110,7 +123,7 @@ func _pressed(ui_action: String, action: String) -> bool:
 	if ui_action != "" and Input.is_action_just_pressed(ui_action):
 		return true
 	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, action)):
+		if Input.is_action_just_pressed(InputManager.menu_action(p, action)):
 			return true
 	return false
 
