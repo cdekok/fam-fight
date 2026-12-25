@@ -40,7 +40,8 @@ The line at the bottom always shows what your own keys do.
   LB and RB change the stage at any time.
 - **The mouse** works too: click a fighter for P1 and click again when you're ready, click an empty panel to add a computer player,
   and the left or right half of its panel to change its fighter.
-- Tab (or clicking a stick) shows the table of keys, Esc (or Select) the settings. Kick goes back to the title screen when nobody has joined.
+- Tab (or clicking a stick) shows the table of keys, Esc (or Select) a menu with the settings and the way back to the start menu.
+  Kick goes there too when nobody has joined.
 
 **Match rules:** pick Rules (or press Taunt: E, L or RT) on the character select, or Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,
 the comeback gift, sudden death and how good the computer players are. After a match you can go to the next stage, rematch or change fighters.

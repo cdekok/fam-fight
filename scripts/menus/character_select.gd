@@ -44,7 +44,7 @@ var _slots: Array[SelectPanel] = []
 var _podium: FighterPodium
 var _title := TITLE
 var _countdown := -1.0
-var _settings: Control           # the open overlay: the SettingsMenu or the RulesMenu
+var _settings: Control           # the open overlay: the menu (PauseMenu) or the RulesMenu
 var _settings_closed_frame := -1
 var _over: CanvasLayer           # on top of everything: the open overlay and the table of keys
 var _stage_panel: StagePanel
@@ -213,7 +213,7 @@ func _draw_hints(ci: Control) -> void:
 	if p < 0:
 		MenuArt.key_hints(ci, VIEW_SIZE.x / 2.0, y, [["%s / %s" % [_keys(0).punch, _keys(1).punch], "Join"],
 				["Enter / Start", "Quick fight"], ["%s / %s" % [_keys(0).kick, _keys(1).kick], "Title screen"],
-				["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]])
+				["Tab / Stick click", "Controls"], ["Esc / Select", "Menu"]])
 		return
 	var keys := _keys(p)
 	var hints := []
@@ -251,7 +251,7 @@ func _draw_hints(ci: Control) -> void:
 			hints.append([keys.up, "Computer players"])
 		hints.append([keys.down, "Match setup"])
 		var pad := InputManager.using_pad(p)
-		hints += [["Stick click" if pad else "Tab", "Controls"], ["Select" if pad else "Esc", "Settings"]]
+		hints += [["Stick click" if pad else "Tab", "Controls"], ["Select" if pad else "Esc", "Menu"]]
 	var font := SuburbArt.heading_font()
 	var flag := Rect2(12, 342, 20, 12)
 	MenuArt.panel(ci, flag, MenuArt.INK, Game.player_color(p), 1.0)
@@ -309,7 +309,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var settings_key := key and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE
 	var settings_button := button and button.pressed and button.button_index == JOY_BUTTON_BACK
 	if settings_key or settings_button:
-		_open_settings()
+		var menu := PauseMenu.new()
+		menu.on_select = true
+		_open_settings(menu)
 		get_viewport().set_input_as_handled()
 		return
 	var start_key := key and key.pressed and not key.echo and not key.alt_pressed and \
@@ -399,7 +401,7 @@ func _click_fighter(i: int) -> void:
 	Audio.play("ui_move")
 
 
-func _open_settings(menu: Control = SettingsMenu.new()) -> void:
+func _open_settings(menu: Control) -> void:
 	_countdown = -1.0
 	_controls.visible = false
 	Audio.play("ui_confirm")
