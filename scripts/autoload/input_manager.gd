@@ -22,6 +22,9 @@ const PAD_BUTTONS := {
 	"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN,
 }
 
+## Picks things in the menus, next to Punch: A on a gamepad. An action of its own, as Jump is also Up on the keyboard.
+const MENU_ACTION := "confirm"
+
 const PAD_AXES := {
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 	"up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0],
@@ -58,6 +61,13 @@ func _ready() -> void:
 				motion.axis_value = PAD_AXES[action][1]
 				motion.device = -2
 				InputMap.action_add_event(action_name, motion)
+		var confirm := action_for(p, MENU_ACTION)
+		if not InputMap.has_action(confirm):
+			InputMap.add_action(confirm)
+		var confirm_button := InputEventJoypadButton.new()
+		confirm_button.button_index = JOY_BUTTON_A
+		confirm_button.device = -2
+		InputMap.action_add_event(confirm, confirm_button)
 	for p in range(MAX_PLAYERS, MAX_PLAYERS + BOT_SLOTS):
 		for action: String in ACTIONS:
 			if not InputMap.has_action(action_for(p, action)):
@@ -88,7 +98,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 ## Points the player's gamepad events at the device in their slot (-2 matches nothing).
 func _apply_pad(slot: int) -> void:
 	var device := _slot_device[slot] if _slot_device[slot] != -1 else -2
-	for action: String in ACTIONS:
+	for action: String in ACTIONS + [MENU_ACTION]:
 		for event in InputMap.action_get_events(action_for(slot, action)):
 			if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 				event.device = device
@@ -103,6 +113,17 @@ func has_pad(player_index: int) -> bool:
 func rumble(player_index: int, weak: float, strong: float, time: float) -> void:
 	if Settings.rumble and player_index < MAX_PLAYERS and has_pad(player_index):
 		Input.start_joy_vibration(_slot_device[player_index], clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), time)
+
+
+## Whether this player just picked something in a menu: Punch, or A on their gamepad.
+func confirm_pressed(player_index: int) -> bool:
+	return Input.is_action_just_pressed(action_for(player_index, "attack")) \
+			or Input.is_action_just_pressed(action_for(player_index, MENU_ACTION))
+
+
+## The same for anybody, with Enter / Space too.
+func anyone_confirmed() -> bool:
+	return Input.is_action_just_pressed("ui_accept") or range(MAX_PLAYERS).any(confirm_pressed)
 
 
 static func action_for(player_index: int, action: String) -> String:

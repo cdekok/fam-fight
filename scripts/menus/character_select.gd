@@ -27,8 +27,8 @@ const TITLE := "CHOOSE YOUR FIGHTER"
 const KEY_HINTS := [
 	{"punch": "F", "kick": "G", "move": "A D"},
 	{"punch": ".", "kick": "/", "move": "Left Right"},
-	{"punch": "X", "kick": "B", "move": "Stick"},
-	{"punch": "X", "kick": "B", "move": "Stick"},
+	{"punch": "A", "kick": "B", "move": "Stick"},
+	{"punch": "A", "kick": "B", "move": "Stick"},
 ]
 
 var _cursor: Array[int] = []
@@ -209,7 +209,7 @@ func _draw_header() -> void:
 
 func _draw_hints(ci: Control) -> void:
 	var font := SuburbArt.heading_font()
-	var hints := [["Directions", "Choose"], ["Punch", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
+	var hints := [["Directions", "Choose"], ["Punch / A", "Join / lock in"], ["Kick", "Back"], ["Enter / Start", "Fight now"],
 			["E / L / RT", "Rules"], ["Tab / Stick click", "Controls"], ["Esc / Select", "Settings"]]
 	var fs := 8
 	var total := -14.0
@@ -380,7 +380,7 @@ func _process(delta: float) -> void:
 	var changed := false
 	for p in MAX_PLAYERS:
 		if _cpu[p]:
-			if _available(p) and Input.is_action_just_pressed(InputManager.action_for(p, "attack")):
+			if _available(p) and InputManager.confirm_pressed(p):
 				_remove_cpu(p)   # a person takes the seat
 				_joined[p] = true
 				Audio.play("ui_join")

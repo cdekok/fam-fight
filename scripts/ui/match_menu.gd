@@ -82,7 +82,7 @@ func _process(delta: float) -> void:
 		_move(-1)
 	elif _pressed("ui_down", "down"):
 		_move(1)
-	elif _pressed("ui_accept", "attack"):
+	elif InputManager.anyone_confirmed():
 		_choose()
 
 

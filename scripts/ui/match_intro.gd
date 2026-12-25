@@ -68,12 +68,7 @@ func _process(delta: float) -> void:
 
 
 func _skip_pressed() -> bool:
-	if Input.is_action_just_pressed("ui_accept"):
-		return true
-	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, "attack")):
-			return true
-	return false
+	return InputManager.anyone_confirmed()
 
 
 func _draw() -> void:

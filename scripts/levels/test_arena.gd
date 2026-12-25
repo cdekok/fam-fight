@@ -628,7 +628,7 @@ func _match_won(winners: Array[Fighter]) -> void:
 	finale.create_tween().tween_method(func(v: float) -> void:
 		t[0] = v
 		finale.queue_redraw(), 0.0, 12.0, 12.0)
-	# Leave time to read the awards. Punch or Enter goes on sooner.
+	# Leave time to read the awards. Punch, A or Enter goes on sooner.
 	var wait := awards_at + 2.3 + 0.7 * awards.size()
 	var waited := 0.0
 	while waited < wait and not (waited > podium.reveal_time() and _go_on_pressed()):
@@ -649,12 +649,7 @@ func _match_won(winners: Array[Fighter]) -> void:
 func _go_on_pressed() -> bool:
 	if get_tree().paused:
 		return false
-	if Input.is_action_just_pressed("ui_accept"):
-		return true
-	for p in InputManager.MAX_PLAYERS:
-		if Input.is_action_just_pressed(InputManager.action_for(p, "attack")):
-			return true
-	return false
+	return InputManager.anyone_confirmed()
 
 
 ## What the finale lists (MAX_AWARDS at most): a silly award for everyone, then the achievements earned this match, new

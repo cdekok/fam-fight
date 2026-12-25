@@ -97,7 +97,7 @@ func _process(_delta: float) -> void:
 		_change(-1)
 	elif _pressed("ui_right", "right"):
 		_change(1)
-	elif _pressed("ui_accept", "attack"):
+	elif InputManager.anyone_confirmed():
 		if ROWS[_row] == "back":
 			_close()
 		elif ROWS[_row] == "quit":

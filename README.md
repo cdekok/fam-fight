@@ -24,6 +24,7 @@ for Windows, macOS, Linux and the Steam Deck.
 | P3, P4 | – | Gamepads 3 and 4 |
 
 On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taunt (E and L on the keyboard).
+In the menus A picks things too, just like X, and Start works like Enter.
 
 **Character select:** Up/Down moves between your fighter, the computer players, the stage and the mode; Left/Right changes
 the one you are on, Punch goes back to your fighter. The mouse works too.

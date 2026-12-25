@@ -235,10 +235,10 @@ func _draw_empty(player: Color, font: Font) -> void:
 	if available:
 		_text(font, Vector2(0, 108), "PRESS", size.x, 11, Color.WHITE, 4)
 		var bounce := -absf(sin(_t * 3.6 + player_index * 0.8)) * 4.0
-		_key(font, Vector2(size.x * 0.5, 128.0 + bounce), String(keys.get("punch", "X")), player.lerp(Color.WHITE, 0.15 * pulse), 13.0, 16)
+		_key(font, Vector2(size.x * 0.5, 128.0 + bounce), String(keys.get("punch", "A")), player.lerp(Color.WHITE, 0.15 * pulse), 13.0, 16)
 		_text(font, Vector2(0, 160), "TO JOIN", size.x, 14, MenuArt.GOLD.lerp(Color.WHITE, pulse * 0.4), 5)
 		if player_index < 2:
-			_text(font, Vector2(0, 174), "or X on a gamepad", size.x, 8, Color(1, 1, 1, 0.65), 3)
+			_text(font, Vector2(0, 174), "or A on a gamepad", size.x, 8, Color(1, 1, 1, 0.65), 3)
 	if offer_cpu:
 		var y := 190.0 if available else 122.0
 		_text(font, Vector2(0, y), "OR DOWN: ADD A CPU" if available else "DOWN: ADD A CPU", size.x, 9 if available else 11, player.lightened(0.35 + 0.35 * pulse), 4)

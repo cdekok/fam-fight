@@ -105,7 +105,7 @@ func _process(_delta: float) -> void:
 	if _settings or frame == _opened_frame or frame == _settings_closed_frame:
 		return   # the settings menu has the input, or this press opened / closed something
 	if _controls.visible:
-		if _pressed("ui_cancel", "kick") or _pressed("ui_accept", "attack"):
+		if _pressed("ui_cancel", "kick") or InputManager.anyone_confirmed():
 			_show_controls(false)
 		return
 	if _pressed("ui_cancel", "kick"):
@@ -114,7 +114,7 @@ func _process(_delta: float) -> void:
 		_move(-1)
 	elif _pressed("ui_down", "down"):
 		_move(1)
-	elif _pressed("ui_accept", "attack"):
+	elif InputManager.anyone_confirmed():
 		_choose()
 
 

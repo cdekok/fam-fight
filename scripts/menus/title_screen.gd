@@ -130,7 +130,7 @@ func _draw_items(ci: Control, font: Font) -> void:
 	ci.draw_set_transform(Vector2.ZERO)
 	if appear >= 1.0:
 		ci.draw_string(ThemeDB.fallback_font, Vector2(0, VIEW_SIZE.y - 4),
-				"Up/Down: choose   Left/Right: stage   Enter / Punch: select   Esc: settings   ",
+				"Up/Down: choose   Left/Right: stage   Enter / Punch / A: select   Esc: settings   ",
 				HORIZONTAL_ALIGNMENT_RIGHT, VIEW_SIZE.x, 8, Color(1, 1, 1, 0.7))
 
 
@@ -161,7 +161,7 @@ func _handle_keys() -> void:
 		_cycle_stage(-1)
 	elif _pressed("ui_right", "right") and ITEMS[_item] == "stage":
 		_cycle_stage(1)
-	elif _pressed("ui_accept", "attack"):
+	elif InputManager.anyone_confirmed():
 		_choose()
 
 
