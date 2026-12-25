@@ -53,7 +53,7 @@ func pick() -> void:
 	if not _forced.is_empty():
 		active.assign(Array(_forced).filter(func(id: String) -> bool: return LIST.has(id)))
 	else:
-		var count: int = {"some": 1, "every": 1, "double": 2}.get(Settings.silly_rounds, 0)
+		var count: int = {"some": 1, "every": 1, "double": 2, "triple": 3}.get(Settings.silly_rounds, 0)
 		if Settings.silly_rounds == "some" and not _plain and randf() < 0.5:
 			count = 0
 		_plain = count == 0
@@ -133,13 +133,21 @@ func dress(f: Fighter) -> void:
 	f.knockback_scale = product("knockback")
 
 
-## The banner's two lines.
+## The banner's two lines. Three names don't fit in big letters, so then they go underneath.
 func title() -> String:
+	return names() if active.size() < 3 else "TRIPLE TROUBLE!"
+
+
+## What is on, all of it (also for the reminder in the corner).
+func names() -> String:
 	return " + ".join(active.map(func(id: String) -> String: return LIST[id].title.trim_suffix("!"))) + "!"
 
 
 func line() -> String:
-	return LIST[active[0]].text if active.size() == 1 else "Both at once. Good luck!"
+	match active.size():
+		1: return LIST[active[0]].text
+		2: return "Both at once. Good luck!"
+	return names()
 
 
 func _physics_process(delta: float) -> void:

@@ -37,7 +37,7 @@ extends SceneTree
 ## mode "comeback": P2 gets Grandma's present, opens it and uses what's in it (`--gift <golden_pan|golden_slipper|mega_soaker>`)
 ## on P1; saves a burst of frames.
 ## mode "throw" (`--who kai,chris`): P1 picks up a dazed P2, who wriggles, and throws them (`--ko`: P2 is knocked out); saves a burst of frames.
-## mode "soup": P1 picks up Grandma's soup, drinks it and runs at P2; saves a burst of frames. `--moms`: it's Mom's UNOX soup. `--close`: zoomed in on P1.
+## mode "soup": P1 picks up Grandma's soup, drinks it and runs at P2; saves a burst of frames. `--moms`: it's Mom's UNOX soup. `--coffee`: Oma's Irish coffee. `--close`: zoomed in on P1.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
 ## ultimate at 1.5 s; saves a burst of frames. Add --full-meter after the mode so the meters start full:
@@ -199,7 +199,7 @@ func _process(delta: float) -> bool:
 			_frame = 1
 			var p1 = _scene.fighters[0]
 			load("res://scripts/weapons/soup.gd").moms_chance = 1.0 if "--moms" in OS.get_cmdline_user_args() else 0.0
-			_scene.spawn_weapon(load("res://scripts/weapons/soup.gd"), p1.torso.global_position + Vector2(18, -10))
+			_scene.spawn_weapon(load("res://scripts/weapons/%s.gd" % ("irish_coffee" if "--coffee" in OS.get_cmdline_user_args() else "soup")), p1.torso.global_position + Vector2(18, -10))
 			var by: Vector2 = p1.torso.global_position + Vector2(150, -6) - _scene.fighters[1].torso.global_position
 			for part in _scene.fighters[1].parts.values():
 				part.global_position += by

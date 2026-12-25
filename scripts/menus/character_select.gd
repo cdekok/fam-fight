@@ -580,7 +580,7 @@ func _switch_mode() -> void:
 	Audio.play("ui_confirm")
 
 
-## Rounds with a random daft effect: never, now and then, always, or two at a time (see SillyRounds).
+## Rounds with a random daft effect: never, now and then, always, or two or three at a time (see SillyRounds).
 func _change_silly(step: int) -> void:
 	var choices := Settings.SILLY_CHOICES
 	Settings.silly_rounds = choices[wrapi(choices.find(Settings.silly_rounds) + step, 0, choices.size())]

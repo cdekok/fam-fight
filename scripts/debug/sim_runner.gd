@@ -10,7 +10,7 @@ extends SceneTree
 ## `-- throw`: P1 picks P2 up and throws them, see _throw_scenario.
 ## `-- soup`: P1 drinks Grandma's soup, runs at P2 and punches (`-- soup dry`: the same without the drink, to compare;
 ## `-- soup spill`: throws it at P2; `-- soup hit`: gets hit while drinking, so the pan should drop, still full;
-## `-- soup moms`: it's Mom's UNOX soup, so P1 loses HP and is slower).
+## `-- soup moms`: it's Mom's UNOX soup, so P1 loses HP and is slower; `-- soup coffee`: Oma's Irish coffee).
 ## Super Soaker: `-- soaker --level padland`: P1 sprays P2 from 90 px away until the tank is empty (pushed, soaked), dribbles and
 ## throws it; add `block` for P2 to guard, `walk` for P2 to walk into it, `close` for P2 to start in P1's face. `ice` (`--level ijsbaan`, `far`: further left): both on
 ## the rink, P2 freezes; add `smash` for a heavy hit on the block. `walker=snowball`: two cats. `low`: P1 ducks and sprays along the floor. `-- soaker hover`: P1 jumps and sprays down.
@@ -37,7 +37,7 @@ extends SceneTree
 ## `teams=0,0,1,1` (four fighters): a 2 vs 2 with these teams; `ff`: with friendly fire. It checks that teammates never
 ## hurt each other without it. Also works with the specials (`-- ult_kai teams=0,0,1,1`).
 ## Comeback gifts are off here, unless you add `comeback`.
-## `silly=some|every|double`: with random silly rounds (it prints which). `--silly big_heads,tiny`: always these (SillyRounds.LIST).
+## `silly=some|every|double|triple`: with random silly rounds (it prints which). `--silly big_heads,tiny`: always these (SillyRounds.LIST).
 ## Comeback gift: `-- comeback [what=golden_pan|golden_slipper|mega_soaker]`: P2 loses until Grandma sends a present, fetches it and
 ## uses it on P1 (who gets all their HP back every time). `soon`: one lost round is enough. Works with `teams=` too.
 ## Run it with `--fixed-fps 60` to go as fast as the machine can.
@@ -303,7 +303,7 @@ func _bots_scenario() -> bool:
 		_bot_round = _arena._round
 		_bot_start = _t
 		if not _arena._daft.active.is_empty():
-			print("round %d: %s" % [_bot_round, _arena._daft.title()])
+			print("round %d: %s" % [_bot_round, _arena._daft.names()])
 		_arena.wins = [0, 0, 0, 0]   # so the match never ends
 		var gift := _option("gift", "")
 		for f in _arena.fighters:
@@ -508,7 +508,7 @@ func _soup_scenario() -> void:
 			prop.damage(999.0, Vector2.RIGHT)
 		_shift(p2, p1.torso.global_position + Vector2(170, -6))
 		load("res://scripts/weapons/soup.gd").moms_chance = 1.0 if "moms" in args else 0.0
-		_arena.spawn_weapon(load("res://scripts/weapons/soup.gd"), p1.torso.global_position + Vector2(0, -10))
+		_arena.spawn_weapon(load("res://scripts/weapons/%s.gd" % ("irish_coffee" if "coffee" in args else "soup")), p1.torso.global_position + Vector2(0, -10))
 	var gap: float = p2.torso.global_position.x - p1.torso.global_position.x
 	_hold("p1_pickup", (_t > 1.2 and _t < 1.25) or ("spill" in args and _t > 1.8 and _t < 1.85))
 	_hold("p1_attack", ("dry" not in args and "spill" not in args and _t > 1.8 and _t < 1.85)
@@ -519,8 +519,8 @@ func _soup_scenario() -> void:
 	_hold("p1_right", "hit" not in args and "spill" not in args and _t > 3.0 and _t < 4.0 and gap > 26.0)
 	if _t >= _next_print and _t > 1.0:
 		_next_print = _t + 0.1
-		var line := "t=%.1f  Kai x=%.0f v=%.0f hp=%.0f soup=%.1f holding=%s  |  Chris x=%.0f hp=%.1f" % [_t,
-				p1.torso.global_position.x, p1.torso.linear_velocity.x, p1.hp, p1._soup_time,
+		var line := "t=%.1f  Kai x=%.0f v=%.0f hp=%.0f soup=%.1f coffee=%.1f holding=%s  |  Chris x=%.0f hp=%.1f" % [_t,
+				p1.torso.global_position.x, p1.torso.linear_velocity.x, p1.hp, p1._soup_time, p1._coffee_time,
 				p1.weapon.weapon_name if p1.weapon else "-", p2.torso.global_position.x, p2.hp]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f) rot=%.2f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.global_rotation]

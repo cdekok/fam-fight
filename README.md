@@ -53,11 +53,14 @@ while you drink knocks it out of your hands. Or throw it at somebody, but then i
 But look before you drink: sometimes it's secretly Mom's UNOX soup from a tin, and that costs you health and makes you slower for 6 seconds. It's a duller orange, without
 Grandma's leaf of basil on top.
 
+**Oma's Irish coffee:** a glass with whipped cream drops from the sky now and then too. Drink it the same way: for 9 seconds you
+run even faster, jump higher and hardly get knocked back, with a hic now and then. It goes together with the soup, if you can get both.
+
 **2 vs 2:** set Mode to *2 vs 2* on the character select (or in the match rules). Press Up, then Left/Right, to switch teams (before locking in),
 and Enter / Start fills the empty seats with computer players. The last team standing wins the round. Hits, shots and
 ultimates go straight through your teammate, unless you turn Friendly Fire on.
 
-**Silly rounds:** set Silly Rounds on the character select (the purple button, or in the match rules) to *Now and Then*, *Every Round* or *Two at Once*, and rounds get a random
+**Silly rounds:** set Silly Rounds on the character select (the purple button, or in the match rules) to *Now and Then*, *Every Round*, *Two at Once* or *Three at Once*, and rounds get a random
 effect for everybody: wobbly heads, a shrunken family, moon gravity, frozen floors, hiccups, pinball knockback, too much
 coffee or a slipper storm. They are a line each in `scripts/levels/silly_rounds.gd`; add `-- --silly big_heads,tiny` on the command line to try some out.
 

@@ -79,6 +79,11 @@ func _soup_color() -> Color:
 	return MOMS_SOUP if moms else SOUP
 
 
+## The bits that fly when it breaks.
+func _pot_color() -> Color:
+	return ENAMEL
+
+
 func grab_point() -> Vector2:
 	return global_position
 
@@ -110,19 +115,22 @@ func _attack_step() -> void:
 	holder = null
 	_attack_t = -1.0
 	eater.weapon = null
-	var at := eater.face_point()
+	_drunk(eater, eater.face_point())
+	queue_free()
+
+
+## It's down the hatch: what it does to them.
+func _drunk(eater: Fighter, at: Vector2) -> void:
 	if moms:
 		eater.sicken(MOMS_DAMAGE)
 		Vfx.sparks(get_parent(), at, MOMS_SOUP, 14, 150.0, Vector2(eater.facing, -0.3))   # spat right out
 		Vfx.smoke(get_parent(), at, 4, SICK)
 		Vfx.comic_word(get_parent(), at + Vector2(0, -12), "BLEH! MOM'S UNOX SOUP!", SICK, true)
-		queue_free()
 		return
 	eater.soup_up()
 	Vfx.sparks(get_parent(), at, SOUP_LIGHT, 14, 170.0, Vector2.UP)
 	Vfx.shockwave(get_parent(), eater.torso.global_position, 0.8)
 	Vfx.comic_word(get_parent(), at + Vector2(0, -12), "SOUPER!", SOUP_LIGHT, true)
-	queue_free()
 
 
 # --- Thrown: wherever it ends up, the soup is wasted --------------------------
@@ -156,7 +164,7 @@ func _spill() -> void:
 	_gone = true
 	remove_from_group("weapons")
 	Vfx.sparks(get_parent(), global_position, _soup_color(), 16, 170.0, Vector2.UP)
-	Vfx.sparks(get_parent(), global_position, ENAMEL, 4, 120.0)
+	Vfx.sparks(get_parent(), global_position, _pot_color(), 4, 120.0)
 	Vfx.smoke(get_parent(), global_position, 3)
 	Audio.play_at("paint_splat", global_position, -3.0)
 	Audio.play_at("clatter", global_position, -6.0)

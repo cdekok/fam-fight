@@ -112,6 +112,12 @@ const SOUP_TIME := 9.0
 const SOUP_SPEED := 1.4
 const SOUP_DAMAGE := 1.4
 const SOUP_KNOCKBACK := 1.35
+# Oma's Irish coffee (IrishCoffee): for a while you run faster, jump higher and hardly get knocked back. It has its own
+# glow and ring, and goes together with the soup (the fastest of the two counts).
+const COFFEE_TIME := 9.0
+const COFFEE_SPEED := 1.55
+const COFFEE_JUMP := 1.2
+const COFFEE_KNOCKBACK := 0.65   # the share of a knockback that still gets through
 # Mom's UNOX soup: slower for a while, with a green burp now and then.
 const SICK_TIME := 6.0
 const SICK_SPEED := 0.6
@@ -261,6 +267,8 @@ var _freeze_immune := 0.0
 var _frozen_pose := {}            # part name -> its rotation relative to the torso
 var _ice: Node2D
 var _soup_time := 0.0             # > 0: running on tomato soup
+var _coffee_time := 0.0           # > 0: running on Irish coffee
+var _hic := 0.0                   # the next hic
 var _sick_time := 0.0             # > 0: slowed down by Mom's UNOX soup
 var _burp := 0.0                  # the next green puff
 var _soup_glow: Node2D
@@ -1099,7 +1107,11 @@ func _apply_balance() -> void:
 
 func _move(move: float, delta: float) -> void:
 	var grip := traction()
-	var boost := SOUP_SPEED if is_souped() else (SICK_SPEED if _sick_time > 0.0 else 1.0)
+	var boost := SICK_SPEED if _sick_time > 0.0 else 1.0
+	if is_souped():
+		boost = SOUP_SPEED
+	if is_caffeinated():
+		boost = maxf(boost, COFFEE_SPEED)
 	if carrying:
 		boost *= clampf(1.0 - 0.3 * carrying.victim.stats.weight / stats.weight, 0.5, 0.9)
 	var accel := (stats.ground_accel * grip if grounded else stats.air_accel) * boost
@@ -1217,7 +1229,7 @@ func _try_jump() -> void:
 	_jump_lock = 0.15
 	grounded = false
 	for part: RigidBody2D in parts.values():
-		part.linear_velocity = Vector2(part.linear_velocity.x, -stats.jump_speed)
+		part.linear_velocity = Vector2(part.linear_velocity.x, -stats.jump_speed * (COFFEE_JUMP if is_caffeinated() else 1.0))
 
 
 ## Bounced straight up by the level (a trampoline): like a jump, but it works even while knocked down,
@@ -1983,6 +1995,8 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 		damage *= SOUP_DAMAGE
 		knockback *= SOUP_KNOCKBACK
 	knockback *= knockback_scale
+	if is_caffeinated():
+		knockback *= COFFEE_KNOCKBACK
 	if blocking and guard != Guard.NONE and _faces_hit(knockback, attacker):
 		if guard == Guard.NORMAL:
 			_block_hit(damage, knockback, attacker)
@@ -2073,12 +2087,13 @@ func heal(amount: float) -> float:
 
 
 ## Something that went down the wrong way (Mom's UNOX soup): lose some HP, but never the last one, and be slower
-## for a while. Any boost from Grandma's soup is gone.
+## for a while. Any boost from Grandma's soup or coffee is gone.
 func sicken(amount: float) -> void:
 	if not alive:
 		return
 	hp = maxf(minf(hp, 1.0), hp - amount)
 	_soup_time = 0.0
+	_coffee_time = 0.0
 	_sick_time = SICK_TIME
 	_burp = 1.0
 	health_changed.emit(self)
@@ -2099,6 +2114,17 @@ func soup_up() -> void:
 	_set_face("shout", 0.4)
 
 
+## A glass of Oma's Irish coffee: faster, higher and hard to knock over for a while. Another glass starts the time again.
+func coffee_up() -> void:
+	if not alive:
+		return
+	_coffee_time = COFFEE_TIME
+	_sick_time = 0.0   # so does her coffee
+	_hic = randf_range(1.5, 2.5)
+	Audio.play_at("ult_ready", torso.global_position, -3.0, 1.45)
+	_set_face("shout", 0.4)
+
+
 ## How sick Mom's soup makes them look, 0 to 1 (the green face, the hunch and the queasy sway).
 func sickness() -> float:
 	return clampf((SICK_TIME - _sick_time) / 0.4, 0.0, 1.0) * clampf(_sick_time / 0.6, 0.0, 1.0)
@@ -2111,6 +2137,10 @@ func heave() -> float:
 
 func is_souped() -> bool:
 	return _soup_time > 0.0
+
+
+func is_caffeinated() -> bool:
+	return _coffee_time > 0.0
 
 
 ## The soup is in the fists, feet and weapons, not in an ultimate (those are strong enough).
@@ -2689,6 +2719,7 @@ func kill() -> void:
 		_last_attacker.add_meter(KO_METER)
 	alive = false
 	_soup_time = 0.0
+	_coffee_time = 0.0
 	_sick_time = 0.0
 	stiffness = 0.0
 	drop_weapon()
@@ -2819,7 +2850,7 @@ func _paint_aura() -> void:
 	_aura.draw_arc(Vector2.ZERO, r, 0.0, TAU, 28, Color(stats.vfx_color.lightened(0.3), 0.35 + 0.3 * pulse), 1.0)
 
 
-## Running on soup: a hot glow, afterimages at speed, and a blink and a puff as it wears off.
+## Running on soup or coffee: a glow, afterimages at speed, and a blink and a puff as it wears off.
 func _update_soup(delta: float) -> void:
 	if _sick_time > 0.0:
 		_sick_time -= delta
@@ -2832,23 +2863,44 @@ func _update_soup(delta: float) -> void:
 		if _soup_time <= 0.0:
 			Vfx.smoke(get_parent(), torso.global_position, 4)
 			Audio.play_at("soaker_empty", torso.global_position, -6.0)
-	_soup_glow.visible = is_souped() and (_soup_time > SOUP_WARNING or fmod(_soup_time, 0.24) > 0.09)
-	if not is_souped():
+	if _coffee_time > 0.0:
+		_coffee_time -= delta
+		_hic -= delta
+		if _hic <= 0.0:   # only the sound of it: no hop, like in a hiccup round
+			_hic = randf_range(2.0, 3.5)
+			Vfx.comic_word(get_parent(), face_point() + Vector2(0, -14), "HIC!", IrishCoffee.COFFEE_LIGHT)
+			Audio.voice(fighter_id(), torso.global_position, false, -8.0, 1.45 * voice_pitch)
+		if _coffee_time <= 0.0:
+			Vfx.smoke(get_parent(), torso.global_position, 4)
+			Audio.play_at("soaker_empty", torso.global_position, -6.0)
+	_soup_glow.visible = _boost_shows(_soup_time) or _boost_shows(_coffee_time)
+	if not is_souped() and not is_caffeinated():
 		return
 	_soup_glow.global_position = torso.global_position.round()
 	_soup_glow.queue_redraw()
 	_soup_ghost -= delta
 	if _soup_ghost <= 0.0 and absf(torso.linear_velocity.x) > 90.0:
 		_soup_ghost = 0.07
-		Vfx.afterimage(get_parent(), self, Soup.SOUP_LIGHT)
+		Vfx.afterimage(get_parent(), self, Soup.SOUP_LIGHT if is_souped() else IrishCoffee.COFFEE_LIGHT)
+
+
+## A boost with this many seconds left: it blinks at the end.
+func _boost_shows(left: float) -> bool:
+	return left > SOUP_WARNING or (left > 0.0 and fmod(left, 0.24) > 0.09)
 
 
 func _paint_soup_glow() -> void:
+	if _boost_shows(_soup_time):
+		_paint_boost(25.0 * _s, Soup.SOUP, Soup.SOUP_LIGHT, _soup_time / SOUP_TIME)
+	if _boost_shows(_coffee_time):   # outside the soup's ring, for whoever had both
+		_paint_boost((29.0 if is_souped() else 25.0) * _s, IrishCoffee.COFFEE_LIGHT, IrishCoffee.CREAM, _coffee_time / COFFEE_TIME)
+
+
+func _paint_boost(r: float, col: Color, light: Color, left: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
-	var r := 25.0 * _s
-	_soup_glow.draw_circle(Vector2.ZERO, r, Color(Soup.SOUP, 0.16 + 0.08 * pulse))
-	_soup_glow.draw_circle(Vector2.ZERO, r * 0.7, Color(Soup.SOUP_LIGHT, 0.16 + 0.08 * pulse))
-	_soup_glow.draw_arc(Vector2.ZERO, r, -PI / 2.0, -PI / 2.0 + TAU * _soup_time / SOUP_TIME, 32, Soup.SOUP_LIGHT, 2.0)
+	_soup_glow.draw_circle(Vector2.ZERO, r, Color(col, 0.16 + 0.08 * pulse))
+	_soup_glow.draw_circle(Vector2.ZERO, r * 0.7, Color(light, 0.16 + 0.08 * pulse))
+	_soup_glow.draw_arc(Vector2.ZERO, r, -PI / 2.0, -PI / 2.0 + TAU * left, 32, light, 2.0)
 
 
 ## The lightning skeleton: dark bones along every body part, a skull with hollow eyes.

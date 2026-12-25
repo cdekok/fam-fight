@@ -31,6 +31,10 @@ const SUSHI_INTERVAL := Vector2(25.0, 40.0)
 const SOUP := preload("res://scripts/weapons/soup.gd")
 const SOUP_INTERVAL := Vector2(25.0, 40.0)
 const SOUP_ROUND_DELAY := 6.0
+# And a glass of Oma's Irish coffee (faster, higher, hard to knock back), which waits in the same way.
+const COFFEE := preload("res://scripts/weapons/irish_coffee.gd")
+const COFFEE_INTERVAL := Vector2(30.0, 45.0)
+const COFFEE_ROUND_DELAY := 9.0
 
 # Keep losing and Grandma drops a present with one of these in it (Settings.comeback_gift).
 const GIFT_TYPES := [
@@ -81,6 +85,7 @@ var _kick_v := Vector2.ZERO
 var _weapon_timer := 0.0
 var _sushi_timer := 0.0
 var _soup_timer := randf_range(SOUP_INTERVAL.x, SOUP_INTERVAL.y) * 0.6   # the first one comes sooner
+var _coffee_timer := randf_range(COFFEE_INTERVAL.x, COFFEE_INTERVAL.y) * 0.6
 var _flash_rect: ColorRect
 var _flash_tween: Tween
 var _zoom_kick := 0.0
@@ -262,10 +267,11 @@ func _start_round() -> void:
 	_weapon_timer = FIRST_WEAPON_DELAY
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 	_soup_timer = maxf(_soup_timer, SOUP_ROUND_DELAY)
+	_coffee_timer = maxf(_coffee_timer, COFFEE_ROUND_DELAY)
 	level.reset_round()
 	_daft.pick()
 	_cinema.look("frozen" if "ice" in _daft.active else level.mood)
-	_daft_label.text = "" if _daft.active.is_empty() else _daft.title()
+	_daft_label.text = "" if _daft.active.is_empty() else _daft.names()
 	round_over = false
 	_round_time = 0.0
 	_sudden = false
@@ -500,7 +506,7 @@ func _update_weapons(delta: float) -> void:
 		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < most:
 			spawn_weapon(only if only else WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 	if _sudden:
-		return   # no more healing (or soup)
+		return   # no more healing (or soup, or coffee)
 	_sushi_timer -= delta
 	if _sushi_timer <= 0.0:
 		_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
@@ -509,9 +515,15 @@ func _update_weapons(delta: float) -> void:
 	_soup_timer -= delta
 	if _soup_timer <= 0.0:
 		_soup_timer = randf_range(SOUP_INTERVAL.x, SOUP_INTERVAL.y)
-		if not weapons.any(func(w: Weapon) -> bool: return w is Soup and not w.is_queued_for_deletion()):
+		if not weapons.any(func(w: Weapon) -> bool: return w is Soup and w is not IrishCoffee and not w.is_queued_for_deletion()):
 			spawn_weapon(SOUP, Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 			_show_banner("GRANDMA'S SOUP!", Soup.SOUP.darkened(0.1), 0.9, "First come, first served")
+	_coffee_timer -= delta
+	if _coffee_timer <= 0.0:
+		_coffee_timer = randf_range(COFFEE_INTERVAL.x, COFFEE_INTERVAL.y)
+		if not weapons.any(func(w: Weapon) -> bool: return w is IrishCoffee and not w.is_queued_for_deletion()):
+			spawn_weapon(COFFEE, Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+			_show_banner("OMA'S IRISH COFFEE!", IrishCoffee.COFFEE_LIGHT.darkened(0.2), 0.9, "It puts hair on your chest")
 
 
 func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:

@@ -62,9 +62,9 @@ var ultimates := true
 ## A golden weapon for whoever keeps losing (see ComebackGift).
 var comeback_gift := true
 var sudden_death := 60
-## Rounds with a random daft effect (see SillyRounds): none, about every other one, all of them, or two effects at a time.
-const SILLY_CHOICES := ["off", "some", "every", "double"]
-const SILLY_NAMES := {"off": "Off", "some": "Now and Then", "every": "Every Round", "double": "Two at Once"}
+## Rounds with a random daft effect (see SillyRounds): none, about every other one, all of them, or two or three effects at a time.
+const SILLY_CHOICES := ["off", "some", "every", "double", "triple"]
+const SILLY_NAMES := {"off": "Off", "some": "Now and Then", "every": "Every Round", "double": "Two at Once", "triple": "Three at Once"}
 var silly_rounds := "off"
 var cpu_level := "normal"
 ## Volumes, 0..1, and the fight music ("shuffle" or a song file); these live on the Audio autoload.
