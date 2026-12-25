@@ -7,6 +7,8 @@ extends SceneTree
 ## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
+## `-- soup`: P1 drinks Grandma's soup, runs at P2 and punches (`-- soup dry`: the same without the drink, to compare;
+## `-- soup spill`: throws it at P2; `-- soup hit`: gets hit while drinking, so the pan should drop, still full).
 ## Super Soaker: `-- soaker --level padland`: P1 sprays P2 from 90 px away until the tank is empty (pushed, soaked), dribbles and
 ## throws it; add `block` for P2 to guard, `walk` for P2 to walk into it, `close` for P2 to start in P1's face. `ice` (`--level ijsbaan`, `far`: further left): both on
 ## the rink, P2 freezes; add `smash` for a heavy hit on the block. `walker=snowball`: two cats. `low`: P1 ducks and sprays along the floor. `-- soaker hover`: P1 jumps and sprays down.
@@ -108,6 +110,9 @@ func _physics_process(delta: float) -> bool:
 			return _t > float({"ult_snowball": 16.0, "ult_jan": 10.0, "ult_janna": 12.0}.get(arg, 6.0))
 	if "bots" in args:
 		return _bots_scenario()
+	if "soup" in args:
+		_soup_scenario()
+		return _t > 6.0
 	if "comeback" in args:
 		return _comeback_scenario()
 	if "sudden" in args:
@@ -436,6 +441,35 @@ func _combat_scenario(scenario: String) -> void:
 			chris.stiffness, chris.alive, chris.meter]
 		for w in _arena.get_tree().get_nodes_in_group("weapons"):
 			line += "  | %s at (%.0f,%.0f) v=%.0f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.linear_velocity.length()]
+		print(line)
+
+
+func _soup_scenario() -> void:
+	_arena.spawn_weapons = false
+	var args := OS.get_cmdline_user_args()
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	if not _spawned and _t > 0.7:
+		_spawned = true
+		for prop in _arena.level.props:
+			prop.damage(999.0, Vector2.RIGHT)
+		_shift(p2, p1.torso.global_position + Vector2(170, -6))
+		_arena.spawn_weapon(load("res://scripts/weapons/soup.gd"), p1.torso.global_position + Vector2(0, -10))
+	var gap: float = p2.torso.global_position.x - p1.torso.global_position.x
+	_hold("p1_pickup", (_t > 1.2 and _t < 1.25) or ("spill" in args and _t > 1.8 and _t < 1.85))
+	_hold("p1_attack", ("dry" not in args and "spill" not in args and _t > 1.8 and _t < 1.85)
+			or (_t > 4.0 and fmod(_t, 0.4) < 0.05))
+	if "hit" in args and _t > 2.2 and not _pressed.has("soup_hit"):
+		_pressed["soup_hit"] = true
+		p1.take_hit(5.0, Vector2(-300, -100), p1.torso, true, p2)
+	_hold("p1_right", "hit" not in args and "spill" not in args and _t > 3.0 and _t < 4.0 and gap > 26.0)
+	if _t >= _next_print and _t > 1.0:
+		_next_print = _t + 0.1
+		var line := "t=%.1f  Kai x=%.0f v=%.0f hp=%.0f soup=%.1f holding=%s  |  Chris x=%.0f hp=%.1f" % [_t,
+				p1.torso.global_position.x, p1.torso.linear_velocity.x, p1.hp, p1._soup_time,
+				p1.weapon.weapon_name if p1.weapon else "-", p2.torso.global_position.x, p2.hp]
+		for w in _arena.get_tree().get_nodes_in_group("weapons"):
+			line += "  | %s at (%.0f,%.0f) rot=%.2f" % [w.weapon_name, w.global_position.x, w.global_position.y, w.global_rotation]
 		print(line)
 
 

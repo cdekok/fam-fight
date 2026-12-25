@@ -26,6 +26,11 @@ const FIRST_WEAPON_DELAY := 1.5
 # Now and then a piece of sushi drops too: eat it for HP, or throw it. At most one at a time.
 const SUSHI := preload("res://scripts/weapons/sushi.gd")
 const SUSHI_INTERVAL := Vector2(25.0, 40.0)
+# And a pan of Grandma's tomato soup: drink it and you're faster and stronger for a while. The wait carries on into the
+# next round (rounds are often over sooner than this), but it never comes right at the start of one.
+const SOUP := preload("res://scripts/weapons/soup.gd")
+const SOUP_INTERVAL := Vector2(25.0, 40.0)
+const SOUP_ROUND_DELAY := 6.0
 
 # Keep losing and Grandma drops a present with one of these in it (Settings.comeback_gift).
 const GIFT_TYPES := [
@@ -71,6 +76,7 @@ var _kick := Vector2.ZERO         # a shove of the camera along a hit, springing
 var _kick_v := Vector2.ZERO
 var _weapon_timer := 0.0
 var _sushi_timer := 0.0
+var _soup_timer := randf_range(SOUP_INTERVAL.x, SOUP_INTERVAL.y) * 0.6   # the first one comes sooner
 var _flash_rect: ColorRect
 var _flash_tween: Tween
 var _zoom_kick := 0.0
@@ -237,6 +243,7 @@ func _start_round() -> void:
 	_first_out.clear()
 	_weapon_timer = FIRST_WEAPON_DELAY
 	_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
+	_soup_timer = maxf(_soup_timer, SOUP_ROUND_DELAY)
 	level.reset_round()
 	round_over = false
 	_round_time = 0.0
@@ -459,12 +466,18 @@ func _update_weapons(delta: float) -> void:
 		if weapons.filter(func(w: Weapon) -> bool: return w.counts_as_drop).size() < most:
 			spawn_weapon(WEAPON_TYPES.pick_random(), Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
 	if _sudden:
-		return   # no more healing
+		return   # no more healing (or soup)
 	_sushi_timer -= delta
 	if _sushi_timer <= 0.0:
 		_sushi_timer = randf_range(SUSHI_INTERVAL.x, SUSHI_INTERVAL.y)
 		if not weapons.any(func(w: Weapon) -> bool: return w is Sushi and not w.is_queued_for_deletion()):
 			spawn_weapon(SUSHI, Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+	_soup_timer -= delta
+	if _soup_timer <= 0.0:
+		_soup_timer = randf_range(SOUP_INTERVAL.x, SOUP_INTERVAL.y)
+		if not weapons.any(func(w: Weapon) -> bool: return w is Soup and not w.is_queued_for_deletion()):
+			spawn_weapon(SOUP, Vector2(randf_range(level.drop_range.x, level.drop_range.y), -200))
+			_show_banner("GRANDMA'S SOUP!", Soup.SOUP.darkened(0.1), 0.9, "First come, first served")
 
 
 func spawn_weapon(type: GDScript, at: Vector2) -> Weapon:

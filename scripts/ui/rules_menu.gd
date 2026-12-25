@@ -21,7 +21,7 @@ const NOTES := {
 	"teams": "2 vs 2: press Up on the character select to switch teams",
 	"friendly_fire": "2 vs 2 only. On: you can hit your own teammate too",
 	"wins_to_win": "Win this many rounds to win the match",
-	"weapon_drops": "How often weapons (and sushi) fall from the sky",
+	"weapon_drops": "How often weapons (and food) fall from the sky",
 	"ultimates": "Off: fists, feet and slippers only",
 	"comeback_gift": "Keep losing and Grandma sends you a golden weapon",
 	"sudden_death": "Then it rains weapons, everyone flies further and gets hungry",

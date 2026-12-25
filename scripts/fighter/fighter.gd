@@ -105,6 +105,13 @@ const FREEZE_IMMUNITY := 4.0
 const FREEZE_GLIDE := 0.1       # how much of the usual braking a sliding block gets
 const FREEZE_STIFFNESS := 0.95
 const FREEZE_MAX_SLIDE := 160.0 # px/s: the stream can't push a block (or a tumbling body) faster than this
+# Grandma's tomato soup (Soup): for a while you run faster and hit harder, with a hot glow around you and a ring that
+# runs out as it wears off.
+const SOUP_TIME := 9.0
+const SOUP_SPEED := 1.4
+const SOUP_DAMAGE := 1.4
+const SOUP_KNOCKBACK := 1.35
+const SOUP_WARNING := 2.0       # it blinks for the last seconds
 # The FAM meter: a full meter + the Special button fires the fighter's ultimate.
 const RECOIL_TIME := 0.3        # a light hit: the flinch pose (leaning away, hands up)
 const LAUNCH_SPEED := 380.0     # a knockback this strong sends the fighter flailing through the air
@@ -239,6 +246,9 @@ var _frozen_time := 0.0           # > 0: frozen solid in a block of ice
 var _freeze_immune := 0.0
 var _frozen_pose := {}            # part name -> its rotation relative to the torso
 var _ice: Node2D
+var _soup_time := 0.0             # > 0: running on tomato soup
+var _soup_glow: Node2D
+var _soup_ghost := 0.0            # the next afterimage
 var _welt_time := 0.0
 var _steam_timer := 0.0           # the next puff of steam off a freshly snapped butt
 var _trails := {}                 # limb name (ArmL / ArmR / LegR) -> SwingTrail
@@ -462,6 +472,12 @@ func _build_overlays() -> void:
 	_aura.visible = false
 	_aura.draw.connect(_paint_aura)
 	add_child(_aura)
+	_soup_glow = Node2D.new()
+	_soup_glow.top_level = true
+	_soup_glow.z_index = -1
+	_soup_glow.visible = false
+	_soup_glow.draw.connect(_paint_soup_glow)
+	add_child(_soup_glow)
 	_xray = Node2D.new()
 	_xray.top_level = true
 	_xray.z_index = 36
@@ -1033,10 +1049,11 @@ func _apply_balance() -> void:
 
 func _move(move: float, delta: float) -> void:
 	var grip := traction()
-	var accel := stats.ground_accel * grip if grounded else stats.air_accel
+	var boost := SOUP_SPEED if is_souped() else 1.0
+	var accel := (stats.ground_accel * grip if grounded else stats.air_accel) * boost
 	var icy := floor_grip() < 1.0
 	var drift := floor_speed() + _spray_push
-	var target := move * stats.move_speed * (ICE_GLIDE if icy else 1.0) + drift
+	var target := move * stats.move_speed * boost * (ICE_GLIDE if icy else 1.0) + drift
 	if grounded and move != 0.0:
 		# Stop at arm's length, starting to brake early enough to not slide into them.
 		var braking := torso.linear_velocity.x * torso.linear_velocity.x / (2.0 * accel)
@@ -1840,6 +1857,9 @@ func take_hit(damage: float, knockback: Vector2, part: RigidBody2D, heavy := tru
 		return false
 	if attacker and attacker.spares(self):
 		return true
+	if attacker and attacker != self and guard == Guard.NORMAL and attacker.hits_harder():
+		damage *= SOUP_DAMAGE
+		knockback *= SOUP_KNOCKBACK
 	knockback *= knockback_scale
 	if blocking and guard != Guard.NONE and _faces_hit(knockback, attacker):
 		if guard == Guard.NORMAL:
@@ -1928,6 +1948,24 @@ func heal(amount: float) -> float:
 	hp = minf(stats.max_hp, hp + amount)
 	health_changed.emit(self)
 	return hp - before
+
+
+## A pan of Grandma's soup: faster and stronger for a while. Another pan starts the time again.
+func soup_up() -> void:
+	if not alive:
+		return
+	_soup_time = SOUP_TIME
+	Audio.play_at("ult_ready", torso.global_position, -3.0, 1.2)
+	_set_face("shout", 0.4)
+
+
+func is_souped() -> bool:
+	return _soup_time > 0.0
+
+
+## The soup is in the fists, feet and weapons, not in an ultimate (those are strong enough).
+func hits_harder() -> bool:
+	return is_souped() and not (ultimate and ultimate.is_running())
 
 
 ## True if a hit with this knockback (or else from this attacker) comes from the side we face.
@@ -2498,6 +2536,7 @@ func kill() -> void:
 			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:
 		_last_attacker.add_meter(KO_METER)
 	alive = false
+	_soup_time = 0.0
 	stiffness = 0.0
 	drop_weapon()
 	_marker.visible = false
@@ -2566,6 +2605,7 @@ func _update_visuals(delta: float) -> void:
 		_dizzy.queue_redraw()
 	_update_shadow()
 	_update_aura(delta)
+	_update_soup(delta)
 	if _xray_time > 0.0:
 		_xray_time -= delta
 	_xray.visible = _xray_time > 0.0 and fmod(_xray_time, 0.1) > 0.04
@@ -2624,6 +2664,32 @@ func _paint_aura() -> void:
 	_aura.draw_circle(Vector2.ZERO, r, Color(stats.vfx_color, 0.10 + 0.08 * pulse))
 	_aura.draw_circle(Vector2.ZERO, r * 0.7, Color(stats.vfx_color.lightened(0.4), 0.10 + 0.06 * pulse))
 	_aura.draw_arc(Vector2.ZERO, r, 0.0, TAU, 28, Color(stats.vfx_color.lightened(0.3), 0.35 + 0.3 * pulse), 1.0)
+
+
+## Running on soup: a hot glow, afterimages at speed, and a blink and a puff as it wears off.
+func _update_soup(delta: float) -> void:
+	if _soup_time > 0.0:
+		_soup_time -= delta
+		if _soup_time <= 0.0:
+			Vfx.smoke(get_parent(), torso.global_position, 4)
+			Audio.play_at("soaker_empty", torso.global_position, -6.0)
+	_soup_glow.visible = is_souped() and (_soup_time > SOUP_WARNING or fmod(_soup_time, 0.24) > 0.09)
+	if not is_souped():
+		return
+	_soup_glow.global_position = torso.global_position.round()
+	_soup_glow.queue_redraw()
+	_soup_ghost -= delta
+	if _soup_ghost <= 0.0 and absf(torso.linear_velocity.x) > 90.0:
+		_soup_ghost = 0.07
+		Vfx.afterimage(get_parent(), self, Soup.SOUP_LIGHT)
+
+
+func _paint_soup_glow() -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
+	var r := 25.0 * _s
+	_soup_glow.draw_circle(Vector2.ZERO, r, Color(Soup.SOUP, 0.16 + 0.08 * pulse))
+	_soup_glow.draw_circle(Vector2.ZERO, r * 0.7, Color(Soup.SOUP_LIGHT, 0.16 + 0.08 * pulse))
+	_soup_glow.draw_arc(Vector2.ZERO, r, -PI / 2.0, -PI / 2.0 + TAU * _soup_time / SOUP_TIME, 32, Soup.SOUP_LIGHT, 2.0)
 
 
 ## The lightning skeleton: dark bones along every body part, a skull with hollow eyes.

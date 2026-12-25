@@ -182,7 +182,7 @@ func flashing() -> bool:
 
 ## A fighter's punch or kick landed on it (the same hook Kai's BOOM crate uses).
 func struck(by: Fighter, dir: Vector2, move: Dictionary) -> void:
-	damage(by.stats.punch_damage * float(move.get("damage", 1.0)), dir, by)
+	damage(by.stats.punch_damage * float(move.get("damage", 1.0)) * (Fighter.SOUP_DAMAGE if by.hits_harder() else 1.0), dir, by)
 
 
 ## `dir` is the direction of the blow (it decides which way the bits fly).

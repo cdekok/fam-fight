@@ -15,6 +15,7 @@
     python3 tools/audio/gen_audio.py ivar     # only Ivar's voice and football sounds
     python3 tools/audio/gen_audio.py playground  # only the playground's zipline and swing sounds
     python3 tools/audio/gen_audio.py home        # only Thuis's reversing beeper and duck quacks
+    python3 tools/audio/gen_audio.py soup     # only the soup slurp
     python3 tools/audio/gen_audio.py win      # only the win fanfare
 
 Writes 16-bit mono WAVs to assets/audio/sfx/ and assets/audio/music/. Re-run it after tweaking a
@@ -973,6 +974,26 @@ def nerf_sounds():
         sfx(f"dart_hit_{i}", dart_hit(i), 0.6)
 
 
+def slurp():
+    """Three wet gulps: a rising, fluttering slurp, each with a low swallow at the end."""
+    global rng
+    saved, rng = rng, np.random.default_rng(31)   # own seed, so the other sounds' noise stays the same
+    out = np.zeros(int(SR * 0.8))
+    for k in range(3):
+        d = 0.2
+        t = secs(d)
+        suck = lp(noise(d), 1100) * (1 - t / d) + hp(lp(noise(d), 3200), 900) * (t / d)
+        suck *= (0.6 + 0.4 * np.sin(2 * np.pi * (28 + 6 * k) * t)) * np.sin(np.pi * t / d) ** 0.7
+        at = int(SR * k * 0.26)
+        out[at:at + len(suck)] += suck
+        g = secs(0.07)
+        gulp = np.sin(2 * np.pi * (300 * g - 1300 * g ** 2)) * np.sin(np.pi * g / 0.07)
+        at += int(SR * 0.17)
+        out[at:at + len(gulp)] += 0.8 * gulp
+    rng = saved
+    return fade_tail(out)
+
+
 def soaker_spray(variant):
     """A slice of a water gun's stream: a pressurised hiss that fades in and out, so slices overlap into one."""
     d = 0.36
@@ -1696,6 +1717,7 @@ def main():
     home_sounds()
     taunt_sounds()
     soaker_sounds()
+    sfx("slurp", slurp(), 0.6)
     print("wrote", len(os.listdir(SFX_DIR)), "sfx and", len(os.listdir(MUSIC_DIR)), "music loops")
 
 
@@ -1730,6 +1752,8 @@ if __name__ == "__main__":
         playground_sounds()
     elif sys.argv[1:] == ["home"]:
         home_sounds()
+    elif sys.argv[1:] == ["soup"]:
+        sfx("slurp", slurp(), 0.6)
     elif sys.argv[1:] == ["win"]:
         sfx("win", win_fanfare(), 0.85)
     else:

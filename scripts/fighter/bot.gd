@@ -179,7 +179,7 @@ func _mate_in_the_way(to: Vector2) -> bool:
 
 func _use_weapon(to: Vector2, side: float) -> bool:
 	var level_with := absf(to.y) < 26.0
-	if fighter.weapon is Sushi:
+	if fighter.weapon is Sushi or fighter.weapon is Soup:
 		_press("attack")   # hungry
 		return true
 	if fighter.weapon is NerfGun:

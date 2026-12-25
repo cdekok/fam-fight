@@ -230,6 +230,7 @@ ammo or durability. Every weapon can also be **thrown** for damage when empty.
 | Item | Behaviour |
 |---|---|
 | Slipper ✅ | The attack button throws it. Fast, knocks the target down, then lies on the floor to pick up again |
+| Tomato soup ✅ | A steaming pan from Grandma (`Soup`), every 25–40 s of fighting, announced with a banner. Attack drinks it (0.8 s, a big hit knocks it out of your hands): 9 s of 1.4x speed, 1.4x damage and 1.35x knockback with fists, feet and weapons, not ultimates (`Fighter.soup_up`). Thrown it's a hot SPLOSH! (10 dmg) and the soup is gone. None in sudden death |
 | Garden gnome | Heavy, bounces |
 | Water balloon | Splash area push |
 | Rubber duck | Squeaks. Does nothing but is hilarious |
