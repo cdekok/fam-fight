@@ -30,14 +30,24 @@ func _init() -> void:
 	ram_color = Color("8fe08a")
 
 
-func _ready() -> void:
-	super._ready()
-	z_index = 4   # in front of the rider: you sit inside it
+## In front of the rider, who sits inside it. Empty it stands behind everybody, or it would hide a small fighter's body.
+func _process(_delta: float) -> void:
+	z_index = 4 if rider else -2
 
 
 func reset() -> void:
 	super.reset()
 	_sinking = 0.0
+
+
+func replay_state() -> Array:
+	return super() + [_sinking]
+
+
+func show_replay(state: Array) -> void:
+	super(state)
+	_sinking = state[4]
+	z_index = 4 if rider else -2
 
 
 func _physics_process(delta: float) -> void:

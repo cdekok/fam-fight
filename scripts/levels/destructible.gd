@@ -323,6 +323,28 @@ func restore() -> void:
 	restored.emit()
 
 
+## For the replay (see Replay): what the drawing needs, so a crate that got smashed is whole again until the hit.
+## (A prop the level draws itself isn't in it: the level knows how that one falls.)
+func replay_state() -> Array:
+	return [broken, hp, _shake, _flash, _chunks.duplicate(true)]
+
+
+func show_replay(state: Array) -> void:
+	if SPECS[kind].get("custom", false):
+		return
+	var redraw: bool = hp != state[1] or _shake != state[2] or _flash != state[3]
+	broken = state[0]
+	hp = state[1]
+	_shake = state[2]
+	_flash = state[3]
+	_art.visible = not broken
+	if redraw:
+		_art.queue_redraw()
+	if not _chunks.is_empty() or not state[4].is_empty():
+		_chunks.assign(state[4].duplicate(true))
+		_debris.queue_redraw()
+
+
 ## A fighter flung into it smashes it, and flies on through if it breaks. Sideways speed always counts; a fall
 ## only while ragdolled (so landing on a crate from a double jump doesn't break it).
 func _physics_process(delta: float) -> void:

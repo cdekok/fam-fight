@@ -374,6 +374,11 @@ class Motorbike extends Node2D:
 		turning = -1.0
 		if grounded:
 			hop(200.0)
+		_crash_fx.call_deferred()   # deferred: this can happen while the arena is being torn down
+
+	func _crash_fx() -> void:
+		if not is_inside_tree() or get_parent().is_queued_for_deletion():
+			return
 		Vfx.smoke(get_parent(), global_position + Vector2(0, -14), 8, Color("6a6470"))
 		Vfx.comic_word(get_parent(), global_position + Vector2(0, -40), "CRASH!", Color("ff9a3c"), true)
 		Audio.play_at("clatter", global_position, 0.0, 0.8)

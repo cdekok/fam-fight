@@ -164,7 +164,7 @@ func _on_end() -> void:
 		_circle.fade()
 	_circle = null
 	if _wand and is_instance_valid(_wand):
-		if fizzled and fighter.alive and fighter.is_inside_tree() and not fighter.is_queued_for_deletion():
+		if fizzled and fighter.alive and not leaving:
 			Vfx.smoke(arena(), _wand.tip(), 4, Color("d8d0e8"))
 			Vfx.comic_word(arena(), _wand.tip() + Vector2(0, -12), "poof", Color("c8c4d0"), false)
 		_wand.put_away()

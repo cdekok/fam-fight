@@ -191,7 +191,7 @@ func _on_end() -> void:
 	_restore_body()
 	if is_instance_valid(_crate):
 		# Knocked out mid-fuse (a ring-out in the box): the crate fizzles out in a puff.
-		if _crate.is_inside_tree() and not fighter.is_queued_for_deletion():
+		if not leaving:
 			Vfx.smoke(_crate.get_parent(), _crate.global_position, 6)
 		_crate.queue_free()
 	_crate = null

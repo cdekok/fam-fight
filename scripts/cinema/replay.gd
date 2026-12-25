@@ -6,7 +6,8 @@ extends CanvasLayer
 ## all back and moves it from pose to pose, slower around the hit, with the camera close up. As it is the real scene that
 ## gets drawn, it is as sharp as the fight, and the recording costs next to nothing on the graphics card.
 ## Things that are gone by then (a crate that blew up) are only in it if they were let go with Replay.retire().
-## Not recorded: what a stage does (its smashed props stay smashed).
+## Of the stage it records what physics moves, whatever is in the group "replayed", and everything with these two methods
+## (the rides and the props): replay_state() returns what it takes to draw it, show_replay(state) draws that.
 
 signal began
 signal ended
@@ -160,7 +161,8 @@ func _note() -> void:
 func _note_actor(actor: Node2D) -> Array:
 	var id := actor.get_instance_id()
 	var known: Array = _lists.get(id, [-1, []])
-	if known[0] != actor.get_child_count():
+	# (Snowball gets a whole new body when she turns into the tiger and back, with as many parts as the old one.)
+	if known[0] != actor.get_child_count() or not known[1].all(func(n: Variant) -> bool: return is_instance_valid(n)):
 		var found: Array[Node2D] = []
 		if actor == _level:
 			_find_movers(actor, found)
@@ -184,6 +186,8 @@ func _note_actor(actor: Node2D) -> Array:
 			extras[i] = (node as Puppet3D).snapshot()
 		elif node is SwingTrail and not (node as SwingTrail)._points.is_empty():
 			extras[i] = [(node as SwingTrail)._points.duplicate(), (node as SwingTrail)._ages.duplicate()]
+		elif node.has_method("replay_state"):
+			extras[i] = node.call("replay_state")
 	return [nodes, places, shown, extras]
 
 
@@ -198,10 +202,10 @@ func _find_nodes(node: Node, into: Array[Node2D]) -> void:
 		_find_nodes(child, into)
 
 
-## In a stage only what physics moves about: the rest would be hundreds of nodes standing still.
+## In a stage only what moves about or can be smashed: the rest would be hundreds of nodes standing still.
 func _find_movers(node: Node, into: Array[Node2D]) -> void:
 	for child in node.get_children():
-		if child is RigidBody2D or child is AnimatableBody2D:
+		if child is RigidBody2D or child is AnimatableBody2D or child.has_method("replay_state") or child.is_in_group("replayed"):
 			into.append(child)
 		else:
 			_find_movers(child, into)
@@ -247,8 +251,12 @@ func play(loser: Fighter, out: float, flew: bool, title: String, color: Color) -
 	await _run(loser, attacker, minf(_shots[-1].time, out + (0.1 if flew else AFTER)))
 	if not is_inside_tree():
 		return
-	# Everything back to how it was.
-	_show(_shots[-1].time)
+	# Everything back to exactly how it was (_note() was called just before it started).
+	for node: Variant in _held:
+		if is_instance_valid(node):
+			var now_: Array = _shots[-1].actors.get(node.get_instance_id(), [])
+			if not now_.is_empty():
+				_show_actor(now_, now_, 1.0)
 	_let_go()
 	_panel.visible = false
 	ended.emit()
@@ -366,6 +374,8 @@ func _show_actor(a: Array, b: Array, k: float) -> void:
 				trail._points.assign(ribbon[0] if ribbon else [])
 				trail._ages.assign(ribbon[1] if ribbon else [])
 				trail.queue_redraw()
+		elif a[3].has(i):
+			node.call("show_replay", a[3][i])
 
 
 ## Turning round and jumps from one place to another are not smoothed out.

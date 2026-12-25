@@ -87,7 +87,8 @@ func _attack_step() -> void:
 	Audio.play_at("sparkle", at, -6.0)
 	Vfx.sparks(get_parent(), at, HEAL_COLOR, 10, 110.0, Vector2.UP)
 	Vfx.comic_word(get_parent(), at + Vector2(0, -12), "NOM!", HEAL_COLOR, false)
-	queue_free()
+	remove_from_group("weapons")
+	Replay.retire(self)
 
 
 ## It falls apart on whoever it hits.

@@ -186,7 +186,7 @@ func _on_end() -> void:
 	# Knocked out of the run-up: the ball just rolls away.
 	if _ball and is_instance_valid(_ball) and _ball.held:
 		_ball.launch(Vector2(fighter.facing * 90.0, -120.0), false)
-		if fighter.alive and fighter.is_inside_tree() and not fighter.is_queued_for_deletion():
+		if fighter.alive and not leaving:
 			Vfx.comic_word(arena(), _ball.global_position + Vector2(0, -18), "whoops", Color("c8c4d0"), false)
 	_ball = null
 

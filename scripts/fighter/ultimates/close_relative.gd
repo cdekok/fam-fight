@@ -107,8 +107,8 @@ func _wind_down_step(_delta: float) -> void:
 
 
 func _on_end() -> void:
-	# Freed with the fighter at the end of a round: only put the stats back, no new body.
-	_revert(fighter.is_inside_tree() and not fighter.is_queued_for_deletion())
+	# Freed with the fighter at the end of a round or a match: only put the stats back, no new body.
+	_revert(not leaving)
 
 
 ## Back to plain Snowball, with the HP she had before.

@@ -116,7 +116,8 @@ func _attack_step() -> void:
 	_attack_t = -1.0
 	eater.weapon = null
 	_drunk(eater, eater.face_point())
-	queue_free()
+	remove_from_group("weapons")
+	Replay.retire(self)
 
 
 ## It's down the hatch: what it does to them.
@@ -168,7 +169,7 @@ func _spill() -> void:
 	Vfx.smoke(get_parent(), global_position, 3)
 	Audio.play_at("paint_splat", global_position, -3.0)
 	Audio.play_at("clatter", global_position, -6.0)
-	queue_free()
+	Replay.retire(self)
 
 
 func _process(delta: float) -> void:

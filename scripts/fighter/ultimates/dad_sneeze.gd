@@ -178,7 +178,7 @@ func pose_overrides() -> Dictionary:
 func _on_end() -> void:
 	_done.clear()
 	# Punched during the wind-up: the sneeze is lost.
-	if not _sneezed and fighter.alive and fighter.is_inside_tree() and not fighter.is_queued_for_deletion():
+	if not _sneezed and fighter.alive and not leaving:
 		Vfx.comic_word(arena(), _head() + Vector2(0, -22), "...nope", Color("c8c4d0"), false)
 	_sneezed = true
 

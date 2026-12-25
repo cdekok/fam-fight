@@ -101,6 +101,18 @@ func reset() -> void:
 	_idle = 0.0
 
 
+## For the replay (see Replay): what the drawing needs.
+func replay_state() -> Array:
+	return [s, swing, rider]
+
+
+func show_replay(state: Array) -> void:
+	s = state[0]
+	swing = state[1]
+	rider = state[2] if is_instance_valid(state[2]) else null
+	_art.queue_redraw()
+
+
 func trolley() -> Vector2:
 	return top + _dir * s
 

@@ -30,6 +30,9 @@ var keeps_control := false
 var hp_bar_color := Color.TRANSPARENT
 
 var fighter: Fighter
+## The fighter is being freed, or the whole match is (on to the next stage): _on_end() may only put values back and free
+## things. Nothing can be added to the arena then, and rebuilding the body would wreck the scene that is being taken down.
+var leaving := false
 var phase := Phase.IDLE
 ## Seconds since the current phase started (game time; the freeze uses real time instead).
 var t := 0.0
@@ -95,6 +98,7 @@ func interrupt() -> void:
 
 ## The fighter is being freed mid-move (a new round): still clean up the helper nodes in the arena.
 func _exit_tree() -> void:
+	leaving = true
 	if phase != Phase.IDLE:
 		phase = Phase.IDLE
 		_on_end()

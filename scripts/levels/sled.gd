@@ -251,6 +251,21 @@ func pose_overrides(f: Fighter) -> Dictionary:
 	return pose
 
 
+# --- The replay (see Replay) ----------------------------------------------------------
+
+## What the drawing needs besides the place.
+func replay_state() -> Array:
+	return [dir, speed, grounded, rider]
+
+
+func show_replay(state: Array) -> void:
+	dir = state[0]
+	speed = state[1]
+	grounded = state[2]
+	rider = state[3] if is_instance_valid(state[3]) else null
+	_art.queue_redraw()
+
+
 # --- Physics -----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:

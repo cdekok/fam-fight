@@ -384,6 +384,7 @@ func _draw_ducks(ci) -> void:
 func _build_car() -> void:
 	_car = Node2D.new()
 	_car.z_index = -3
+	_car.add_to_group("replayed")
 	add_child(_car)
 	_car_art = Node2D.new()
 	_car_art.draw.connect(_paint_car.bind(_car_art))

@@ -122,6 +122,7 @@ func build() -> void:
 	add_child(_sled)
 	_droppie = Droppie.new()
 	_droppie.level = self
+	_droppie.add_to_group("replayed")
 	# Her spots: [left end, right end, a high safe spot to flee to].
 	_droppie.perches = [
 		[Vector2(FLOWER_BOX.position.x + 4, FLOWER_BOX.position.y), Vector2(FLOWER_BOX.end.x - 4, FLOWER_BOX.position.y), false],

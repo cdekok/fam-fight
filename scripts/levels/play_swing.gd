@@ -77,6 +77,16 @@ func seat() -> Vector2:
 	return pivot + Vector2(sin(angle), cos(angle)) * length
 
 
+## For the replay (see Replay): what the drawing needs.
+func replay_state() -> Array:
+	return [angle]
+
+
+func show_replay(state: Array) -> void:
+	angle = state[0]
+	_art.queue_redraw()
+
+
 ## How fast the seat is moving.
 func seat_velocity() -> Vector2:
 	return Vector2(cos(angle), -sin(angle)) * angular * length
