@@ -1,8 +1,9 @@
 extends Node
 ## Player settings (display mode, resolution, vsync, music and volume), saved to user://settings.cfg and applied at startup.
 ## The game always lays out at 640x360 and renders at the window's native size (stretch mode
-## canvas_items), so "resolution" is the window size in windowed mode. Fullscreen uses the monitor's own
-## resolution. F11 or Alt+Enter toggles fullscreen from anywhere.
+## canvas_items), so "resolution" is the window size in windowed mode. Fullscreen fills the monitor, but can draw
+## fewer pixels than it has (render_height), stretched to fit: a 4K laptop screen is a lot for a small graphics chip.
+## F11 or Alt+Enter toggles fullscreen from anywhere.
 ## Godot 4.8 has its own Alt+Enter toggle, which doesn't save the choice. It is turned off in the project settings
 ## (enable_toggle_fullscreen_shortcut) so that one press doesn't toggle twice.
 
@@ -21,6 +22,16 @@ const RESOLUTIONS: Array[Vector2i] = [
 
 var display_mode := "windowed"
 var resolution := Vector2i(1280, 720)
+## How many lines fullscreen is drawn with: RENDER_AUTO (the monitor's own, or AUTO_HEIGHT when that turns out too slow),
+## RENDER_FULL (always the monitor's own) or the height of one of the RESOLUTIONS.
+var render_height := RENDER_AUTO
+const RENDER_AUTO := 0
+const RENDER_FULL := -1
+const AUTO_HEIGHT := 1080
+const LAYOUT := Vector2(640, 360)
+## The part of the screen's pixels (per side) the game is drawn with now. 1 = all of them.
+var render_scale := 1.0
+var _auto_lowered := false
 var vsync := true
 ## "auto" (the default) starts on high and steps down by itself when the game can't hold 60 fps; or a fixed level.
 var effects_pick := "auto"
@@ -81,6 +92,7 @@ var fight_song: String:
 
 func _ready() -> void:
 	_load()
+	get_window().size_changed.connect(_apply_render_size)
 	if "--2d-fighters" in OS.get_cmdline_user_args():   # debug renders: compare with the 2D sprites
 		fighters_3d = false
 
@@ -107,6 +119,7 @@ func _load() -> void:
 	if display_mode not in DISPLAY_MODES:
 		display_mode = "windowed"
 	resolution = cfg.get_value("display", "resolution", resolution)
+	set_render_height(cfg.get_value("display", "render_height", render_height))
 	vsync = cfg.get_value("display", "vsync", vsync)
 	fighters_3d = cfg.get_value("graphics", "fighters_3d", fighters_3d)
 	apply.call_deferred()
@@ -132,6 +145,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("display", "mode", display_mode)
 	cfg.set_value("display", "resolution", resolution)
+	cfg.set_value("display", "render_height", render_height)
 	cfg.set_value("display", "vsync", vsync)
 	cfg.set_value("graphics", "fighters_3d", fighters_3d)
 	cfg.set_value("graphics", "effects", effects_pick)
@@ -164,7 +178,7 @@ func _use_effects(level: String) -> void:
 	graphics_changed.emit()
 
 
-# --- Automatic effects level ----------------------------------------------------
+# --- Automatic resolution and effects level ----------------------------------------------------
 
 const SLOW_FRAME := 1.0 / 52.0     # slower than this misses 60 fps
 const SLOW_LIMIT := 2.5            # seconds' worth of slow frames (they drain away while it runs well)
@@ -172,16 +186,25 @@ var _slow := 0.0
 var _last_us := 0
 
 
-## On "auto", steps the effects down a level when the game keeps missing 60 fps. It only ever steps down (until the
-## next start), so it can't flip back and forth. A single hitch (loading, dragging the window) hardly counts.
+## When the game keeps missing 60 fps: on an automatic resolution, first draws a big screen at AUTO_HEIGHT. After that, on
+## "auto" effects, steps those down a level at a time. It only ever steps down (until the next start), so it can't flip
+## back and forth. A single hitch (loading, dragging the window) hardly counts.
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var frame := (now - _last_us) / 1000000.0
 	_last_us = now
-	if effects_pick != "auto" or effects == "low" or frame > 0.25 or get_tree().paused:
+	var can_lower := _can_lower_resolution()
+	var can_step := effects_pick == "auto" and effects != "low"
+	if not (can_lower or can_step) or frame > 0.25 or get_tree().paused:
 		return
 	_slow = maxf(_slow + (frame if frame > _slow_frame() else -frame * 0.5), 0.0)
-	if _slow > SLOW_LIMIT:
+	if _slow <= SLOW_LIMIT:
+		return
+	if can_lower:
+		_slow = 0.0
+		_auto_lowered = true
+		_apply_render_size()
+	else:
 		_use_effects("medium" if effects == "high" else "low")
 
 
@@ -208,6 +231,67 @@ func apply() -> void:
 			await get_tree().process_frame
 			window.size = _fit(resolution)
 			window.move_to_center()
+	_apply_render_size()
+
+
+# --- Drawing fewer pixels than the screen has -------------------------------------
+
+func set_render_height(height: Variant) -> void:
+	render_height = height if height is int and height in _render_heights() else RENDER_AUTO
+	_auto_lowered = false
+	_slow = 0.0
+
+
+func _render_heights() -> Array[int]:
+	var list: Array[int] = [RENDER_AUTO, RENDER_FULL]
+	for i in range(RESOLUTIONS.size() - 1, -1, -1):
+		list.append(RESOLUTIONS[i].y)
+	return list
+
+
+## What render_height can be on this monitor: automatic, everything, and then the lower ones from high to low.
+func render_choices() -> Array[int]:
+	var full := full_size().y
+	return _render_heights().filter(func(h: int) -> bool: return h < full)
+
+
+## The pixels of the window the game covers (without the black bars of a screen that isn't 16:9).
+func full_size() -> Vector2i:
+	var window := Vector2(get_window().size)
+	return Vector2i((LAYOUT * minf(window.x / LAYOUT.x, window.y / LAYOUT.y)).round())
+
+
+## A window is as big as you make it, so there only the automatic part counts.
+func _is_auto_resolution() -> bool:
+	return render_height == RENDER_AUTO or not is_fullscreen()
+
+
+func _can_lower_resolution() -> bool:
+	return _is_auto_resolution() and not _auto_lowered and full_size().y > AUTO_HEIGHT
+
+
+## Godot can only do this for 3D (scaling_3d_scale), so it goes around the Window: only the renderer hears that the picture is
+## smaller. The nodes, the layout and the mouse keep working in the window's own size, and the renderer stretches the
+## picture over the window. The Window sets the full size again whenever its own size changes, right before size_changed.
+func _apply_render_size() -> void:
+	var window := get_window()
+	var full := full_size()
+	if full.x < 1 or full.y < 1:   # minimized
+		return
+	var height := full.y
+	if not _is_auto_resolution():
+		height = full.y if render_height == RENDER_FULL else mini(render_height, full.y)
+	elif _auto_lowered:
+		height = mini(AUTO_HEIGHT, full.y)
+	var was := render_scale
+	render_scale = float(height) / full.y
+	if render_scale == 1.0 and was == 1.0:
+		return
+	var drawn := current_size()
+	window.oversampling_override = drawn.y / LAYOUT.y if render_scale < 1.0 else 0.0   # letters as big as they are drawn
+	var view := window.get_viewport_rid()
+	RenderingServer.viewport_set_size(view, drawn.x, drawn.y)
+	RenderingServer.viewport_set_global_canvas_transform(view, Transform2D().scaled(Vector2(drawn) / LAYOUT))
 
 
 ## The window sizes that fit on the monitor the game is on, plus the current one if it's custom.
@@ -229,9 +313,9 @@ func is_fullscreen() -> bool:
 	return display_mode != "windowed"
 
 
-## The size the game is actually drawn at right now (the monitor's resolution in fullscreen).
+## The size the game is actually drawn at right now.
 func current_size() -> Vector2i:
-	return get_window().size
+	return Vector2i((Vector2(full_size()) * render_scale).round())
 
 
 func _fit(r: Vector2i) -> Vector2i:

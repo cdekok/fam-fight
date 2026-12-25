@@ -244,6 +244,8 @@ func _crop(reach: Rect2) -> void:
 ## so a smooth camera zoom only rarely resizes the render: grows as soon as it is needed, shrinks lazily.
 func _update_resolution() -> void:
 	var px := (get_viewport().get_final_transform() * get_canvas_transform()).get_scale().x
+	if get_viewport() == get_window():
+		px *= Settings.render_scale
 	var want := px * (SUPERSAMPLE if Settings.effects == "high" else 1.0)
 	var cap := MAX_TEXELS / EXTENT
 	var level := clampf(pow(2.0, ceilf(log(maxf(want, 0.01)) / log(2.0) * 4.0) / 4.0), MIN_DENSITY, cap)

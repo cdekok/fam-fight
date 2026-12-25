@@ -122,6 +122,9 @@ godot --path . --quit-after 3000 --script res://scripts/debug/steam_art.gd
 
 ### Effects levels
 
+Settings → Resolution also works in fullscreen, where it draws fewer pixels than the screen has and stretches them. On *Auto*
+(the default) a screen above 1080p drops to 1080p when the game can't hold 60 fps, before the effects are turned down.
+
 Settings → Effects is *Auto* by default: it starts on High and steps down to Medium (no glow, cheaper fighter
 outlines) and Low (no screen effects) when the game can't hold 60 fps. Measure with `scripts/debug/bench.gd`. After
 changing a stage's art, refresh its picture on the character select with `scripts/debug/stage_thumb.gd`.

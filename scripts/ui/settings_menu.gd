@@ -104,9 +104,6 @@ func _process(_delta: float) -> void:
 			_quit()
 		else:
 			_change(1)
-	elif _row == ROWS.find("resolution") and Settings.is_fullscreen():
-		_row += 1   # went fullscreen (F11) with the resolution row selected
-		_refresh()
 	# The window can be resized or toggled with F11 while the menu is open.
 	if Engine.get_process_frames() % 15 == 0:
 		_refresh()
@@ -125,9 +122,6 @@ func _pressed(ui_action: String, action: String) -> bool:
 func _move(dir: int) -> void:
 	_quit_armed = false
 	_row = wrapi(_row + dir, 0, ROWS.size())
-	# Resolution only applies to a window; skip it in fullscreen.
-	if ROWS[_row] == "resolution" and Settings.is_fullscreen():
-		_row = wrapi(_row + dir, 0, ROWS.size())
 	Audio.play("ui_move")
 	_refresh()
 
@@ -144,6 +138,12 @@ func _change(dir: int) -> void:
 		"display":
 			var i := Settings.DISPLAY_MODES.find(Settings.display_mode)
 			Settings.display_mode = Settings.DISPLAY_MODES[wrapi(i + dir, 0, Settings.DISPLAY_MODES.size())]
+		"resolution" when Settings.is_fullscreen():
+			var list := Settings.render_choices()
+			var i := list.find(Settings.render_height)
+			if i == -1:   # picked on a bigger monitor: the same as everything here
+				i = list.find(Settings.RENDER_FULL)
+			Settings.set_render_height(list[wrapi(i + dir, 0, list.size())])
 		"resolution":
 			var list := Settings.resolutions()
 			var i := list.find(Settings.resolution)
@@ -217,11 +217,11 @@ func _close() -> void:
 
 func _refresh() -> void:
 	var fullscreen := Settings.is_fullscreen()
-	var native := Settings.current_size()
+	var drawn := Settings.current_size()
 	var texts := {
 		"stage": Game.level_name(Game.level_id),
 		"display": Settings.DISPLAY_NAMES[Settings.display_mode],
-		"resolution": "%d x %d" % [native.x, native.y] if fullscreen
+		"resolution": ("Auto (%d x %d)" if Settings.render_height == Settings.RENDER_AUTO else "%d x %d") % [drawn.x, drawn.y] if fullscreen
 				else "%d x %d" % [Settings.resolution.x, Settings.resolution.y],
 		"vsync": "On" if Settings.vsync else "Off",
 		"effects": Settings.effects_pick.capitalize(),
@@ -236,14 +236,13 @@ func _refresh() -> void:
 	}
 	for i in ROWS.size():
 		var selected: bool = i == _row
-		var enabled: bool = not (ROWS[i] == "resolution" and fullscreen)
 		var value: String = texts[ROWS[i]]
 		var cycles: bool = ROWS[i] not in ["quit", "back"]
 		_values[i].text = ("<  %s  >" % value) if selected and cycles and value != "" else value
 		_values[i].add_theme_color_override("font_color",
-				GOLD if selected else (Color("a8d8ff") if enabled else DIM))
+				GOLD if selected else Color("a8d8ff"))
 		_names[i].add_theme_color_override("font_color",
-				GOLD if selected else (Color.WHITE if enabled else DIM))
+				GOLD if selected else Color.WHITE)
 	_card.selected = Rect2(14, ROW_TOP + _row * ROW_STEP - 1.0, PANEL_SIZE.x - 28, ROW_STEP - 1.0)
 	if ROWS[_row] in ["music", "music_volume", "sfx_volume"]:
 		_note.text = ("Fights rotate through all %d songs" % Audio.fight_songs.size()) \
@@ -254,5 +253,8 @@ func _refresh() -> void:
 				"flashes": "Turn off if bright flashes bother you", "shake": "How hard the camera shakes on big hits",
 				"rumble": "Gamepads shake when you hit or get hit"}[ROWS[_row]]
 		return
-	_note.text = "Fullscreen uses the monitor's resolution (F11 toggles)" if fullscreen \
+	if ROWS[_row] == "resolution" and fullscreen:
+		_note.text = "Lower is faster. Auto drops to 1080p if the game can't hold 60 fps"
+		return
+	_note.text = "F11 or Alt+Enter: back to a window" if fullscreen \
 			else "Window size. F11 or Alt+Enter: fullscreen"
