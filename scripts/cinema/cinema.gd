@@ -19,6 +19,8 @@ const LOOKS := {
 			"saturation": 1.22, "bloom": 0.2, "bloom_threshold": 0.78, "vignette": 0.38},
 	"winter": {"shadow_tint": Color(0.86, 0.92, 1.16), "light_tint": Color(0.97, 0.98, 1.02), "contrast": 0.4,
 			"saturation": 1.3, "bloom": 0.12, "bloom_threshold": 0.86, "vignette": 0.42},
+	"frozen": {"shadow_tint": Color(0.68, 0.88, 1.3), "light_tint": Color(0.78, 0.93, 1.1), "contrast": 0.3,
+			"saturation": 0.72, "bloom": 0.12, "bloom_threshold": 0.86, "vignette": 0.45},   # an ice round (SillyRounds)
 	"cosy": {"shadow_tint": Color(0.96, 0.9, 1.06), "light_tint": Color(1.03, 1.0, 0.95), "contrast": 0.32,
 			"saturation": 1.14, "bloom": 0.4, "bloom_threshold": 0.7, "vignette": 0.48},
 	"menu": {"shadow_tint": Color(0.92, 0.92, 1.1), "light_tint": Color(1.05, 1.01, 0.92), "contrast": 0.3,

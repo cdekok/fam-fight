@@ -255,6 +255,7 @@ func _start_round() -> void:
 	_soup_timer = maxf(_soup_timer, SOUP_ROUND_DELAY)
 	level.reset_round()
 	_daft.pick()
+	_cinema.look("frozen" if "ice" in _daft.active else level.mood)
 	_daft_label.text = "" if _daft.active.is_empty() else _daft.title()
 	round_over = false
 	_round_time = 0.0

@@ -1,7 +1,7 @@
 class_name SillyRounds
 extends Node
 ## Silly rounds (Settings.silly_rounds): every round, or some of them, gets a random daft effect that counts for
-## everybody: wobbly heads, no grip, hiccups... The arena asks it to `pick` at the start of a round and to `dress` every
+## everybody: wobbly heads, ice, hiccups... The arena asks it to `pick` at the start of a round and to `dress` every
 ## new fighter. The effects only turn knobs that Fighter, FighterStats and the arena have anyway.
 ## Debug: `-- --silly big_heads,tiny` (after the scene args) forces these effects every round.
 
@@ -14,7 +14,7 @@ const LIST := {
 	"big_heads": {"title": "WOBBLY HEADS!", "text": "Somebody's been told they're clever too often", "head": 2.1, "voice": 0.8},
 	"tiny": {"title": "SHRUNK IN THE WASH!", "text": "Who put the family on 90 degrees?", "size": 0.62, "voice": 1.5},
 	"moon": {"title": "MOON GRAVITY!", "text": "What goes up takes its time", "gravity": 0.45, "jump": 0.85},
-	"slippery": {"title": "FRESHLY MOPPED!", "text": "Grandma just did the floors", "grip": 0.15},
+	"ice": {"title": "ICE AGE!", "text": "Somebody left the freezer open", "grip": 0.15},
 	"hiccups": {"title": "HICCUPS!", "text": "Drink some water upside down", "hiccups": Vector2(1.6, 3.6)},
 	"pinball": {"title": "PINBALL!", "text": "Everybody bounces", "knockback": 1.8, "bounce": 0.7},
 	"coffee": {"title": "TOO MUCH COFFEE!", "text": "Nobody is sleeping tonight", "speed": 1.65, "jump": 1.08, "voice": 1.2},
@@ -31,6 +31,7 @@ var arena: Node2D
 var _bag: Array = []              # what is still to come, so that everything gets a turn
 var _plain := false               # the last round was an ordinary one
 var _next_hic := {}               # fighter -> seconds until the next one
+var _coat: IceCoat                # the frozen floors of an ice round
 var _forced: PackedStringArray = []
 
 
@@ -61,6 +62,13 @@ func pick() -> void:
 			if id != "":
 				active.append(id)
 	_set_gravity(product("gravity"))
+	if _coat:
+		_coat.queue_free()
+		_coat = null
+	if "ice" in active:
+		_coat = IceCoat.new()
+		_coat.level = arena.level
+		arena.add_child(_coat)
 
 
 ## The next effect from the bag that suits the rules, the stage and what is already on. "" if there is none.
@@ -81,7 +89,7 @@ func _suits(id: String) -> bool:
 		return false
 	if id == "slippers" and Settings.weapon_drops == "off":
 		return false
-	if id == "slippery" and Game.id_of_script(arena.level.get_script()) == "ijsbaan":
+	if id == "ice" and Game.id_of_script(arena.level.get_script()) == "ijsbaan":
 		return false   # it already is
 	return not NEVER_BOTH.any(func(pair: Array) -> bool:
 		return id in pair and active.any(func(other: String) -> bool: return other in pair))
