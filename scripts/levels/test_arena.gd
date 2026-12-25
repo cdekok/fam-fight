@@ -150,7 +150,8 @@ func _ready() -> void:
 	_dim = Node2D.new()
 	_dim.z_index = 28
 	_dim.draw.connect(func() -> void:
-		_dim.draw_rect(Rect2(-2000, -2000, 4000, 4000), Color(0.03, 0.02, 0.1, _dim_alpha)))
+		if _dim_alpha > 0.0:   # (a clear one would still be blended over every pixel)
+			_dim.draw_rect(Rect2(-2000, -2000, 4000, 4000), Color(0.03, 0.02, 0.1, _dim_alpha)))
 	add_child(_dim)
 	# Debug: start every fighter with a full meter (the screenshot / sim tools use this).
 	if "--full-meter" in OS.get_cmdline_user_args():
@@ -181,10 +182,12 @@ func _build_hud() -> void:
 	layer.layer = 2   # over the film pass (Cinema)
 	add_child(layer)
 	_hud_layer = layer
+	_cinema.share_layer(layer)
 	_flash_rect = ColorRect.new()
 	_flash_rect.size = VIEW_SIZE
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_rect.visible = false
 	layer.add_child(_flash_rect)
 	var seats := Game.seat_order()
 	for i in 4:
@@ -587,7 +590,7 @@ func _on_replay_began() -> void:
 	_base_zoom = _replay.zoom   # a cut, not a pan
 	_camera.position = _replay.focus
 	for item: CanvasItem in _hud_layer.get_children():
-		if item.visible and item is not PauseMenu:
+		if item.visible and item is not PauseMenu and not _cinema.is_pass(item):
 			item.visible = false
 			_hidden.append(item)
 
@@ -876,8 +879,10 @@ func flash(col: Color, alpha: float, time := 0.18) -> void:
 	if _flash_tween:
 		_flash_tween.kill()
 	_flash_rect.color = Color(col, alpha)
+	_flash_rect.visible = not _replay.playing   # (only while it flashes: a clear one still costs a full screen of blending)
 	_flash_tween = _flash_rect.create_tween().set_ignore_time_scale()
 	_flash_tween.tween_property(_flash_rect, "color:a", 0.0, time)
+	_flash_tween.tween_callback(_flash_rect.hide)
 
 
 func _confetti(tint: Color) -> void:

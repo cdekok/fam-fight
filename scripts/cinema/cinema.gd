@@ -10,6 +10,8 @@ extends CanvasLayer
 ## "low" drops the pass altogether; Settings.flashes off drops the impact frame.
 
 const SHADER := preload("res://scripts/cinema/cinema.gdshader")
+## Godot copies the screen's whole mipmap chain for a shader that asks for it, even while the bloom that reads it is off.
+static var _plain_shader: Shader     # the same without mipmaps, for when there is no bloom
 const MAX_RIPPLES := 4
 const RIPPLE_TIME := 0.5
 
@@ -57,9 +59,30 @@ func _ready() -> void:
 	_apply_quality()
 
 
+## Moves the pass to the bottom of the layer that comes right over it. It looks the same, but every CanvasLayer with
+## something on it is a render pass of its own that loads and resolves the whole anti-aliased screen: about a
+## fifth of what the graphics card does in a frame.
+func share_layer(over: CanvasLayer) -> void:
+	_rect.reparent(over, false)
+	over.move_child(_rect, 0)
+
+
+## Whether `item` is the film pass itself (which stays when the rest of a shared layer is hidden).
+func is_pass(item: CanvasItem) -> bool:
+	return item == _rect
+
+
 func _apply_quality() -> void:
-	visible = Settings.effects != "low"
+	_rect.visible = Settings.effects != "low"
+	_mat.shader = SHADER if Settings.effects == "high" else _without_mipmaps()
 	_send("bloom", _look.get("bloom", 0.3) if Settings.effects == "high" else 0.0)
+
+
+static func _without_mipmaps() -> Shader:
+	if _plain_shader == null:
+		_plain_shader = Shader.new()
+		_plain_shader.code = SHADER.code.replace("filter_linear_mipmap", "filter_linear")
+	return _plain_shader
 
 
 var _look: Dictionary = LOOKS.sunny
@@ -75,7 +98,7 @@ func look(mood: String) -> void:
 
 ## A shockwave spreading from a world position. `power` 1 is a solid hit, 3 an explosion.
 func ripple(at: Vector2, power := 1.0) -> void:
-	if not visible:
+	if not _rect.visible:
 		return
 	if _ripples.size() >= MAX_RIPPLES:
 		_ripples.pop_front()
@@ -106,7 +129,7 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var real := clampf((now - _last_us) / 1000000.0, 0.0, 0.05)
 	_last_us = now
-	if not visible or get_tree().paused:
+	if not _rect.visible or get_tree().paused:
 		return
 	_clock += real
 	var view := get_viewport()

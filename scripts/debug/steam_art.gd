@@ -140,6 +140,7 @@ func _cut_out(names: Array) -> void:
 	paused = true
 	lanes.canvas_transform = Transform2D(0.0, Vector2.ONE * DETAIL, 0.0, Vector2.ZERO)
 	for f: Node2D in fighters.values():
+		f.puppet.tight = false
 		f.puppet._sync(0.0)   # picks up the new resolution
 	await process_frame
 	await RenderingServer.frame_post_draw

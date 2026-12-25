@@ -20,6 +20,9 @@ const OUTLINE := 0.45      # the outer ink outline, in game units
 const HALO := 0.55         # the light edge outside it, in the player's colour
 const INK_UNITS := 0.32    # each part's own ink edge, in game units per unit of a material's "ink"
 const CROP_MARGIN := 27.0  # how far hair, ears, hands and shoes stick out from the parts' centres, at body scale 1
+const VIEW_STEP := 15.0     # the render's size goes in steps of this many game units ...
+const VIEW_PAD := 2.0       # ... with room for the outline shader to look around
+const SHRINK_MSEC := 1000   # ... and get smaller only when this long didn't need them
 const TURN := 0.6          # radians: how far each part turns toward the camera
 const HEAD_TURN := 0.9     # ... and the head a bit more, so both eyes show
 const INK := Color("18141c")
@@ -39,6 +42,12 @@ var _camera: Camera3D
 var _sprite: Sprite2D
 var _pixels: ShaderMaterial
 var _density := 3.0
+var _texels := 1.0          # per game unit: _density, rounded so that EXTENT is a whole number of them
+var _view := Vector2.ZERO   # the size of the part of EXTENT that is rendered, in game units
+var _recent := Vector2.ZERO # the most it needed since _recent_from: what it shrinks to
+var _recent_from := 0
+## Off: always renders the whole EXTENT with the torso in the middle (for the tools that use the render itself).
+var tight := true
 var _nodes := {}                       # part name -> Node3D
 var _materials: Array[ShaderMaterial] = []
 var _mat_cache := {}
@@ -102,7 +111,6 @@ func _ready() -> void:
 	# Rendered at about the screen's resolution (see _update_resolution), anti-aliased.
 	_density = Fighter.SPRITE_DENSITY
 	_viewport = SubViewport.new()
-	_viewport.size = Vector2i.ONE * int(EXTENT * _density)
 	_viewport.transparent_bg = true
 	_viewport.own_world_3d = true
 	_viewport.msaa_3d = Viewport.MSAA_4X
@@ -228,16 +236,42 @@ func head_axes() -> Array:
 	return [across * reach.length(), down, b.x.dot(flat) / b.x.length()]
 
 
-## Shows only the part of the render the body is in. The outline shader takes dozens of samples for every pixel around
-## the figure, and most of the render is empty.
+## Renders only the surroundings of the body, and shows only the part it is in. The outline shader takes dozens of
+## samples for every pixel around the figure, and most of EXTENT is empty.
 func _crop(reach: Rect2) -> void:
 	var full := Rect2(Vector2.ONE * -EXTENT * 0.5, Vector2.ONE * EXTENT)
 	var r := reach.grow(CROP_MARGIN * maxf(fighter.stats.body_scale, fighter.stats.head_scale * fighter.head_boost)).intersection(full)
-	var px := float(_viewport.size.x) / EXTENT
+	var px := _texels
 	var from := ((r.position - full.position) * px).floor()
 	var to := ((r.end - full.position) * px).ceil()
-	_sprite.region_rect = Rect2(from, to - from)
+	var corner := _fit_view(from, to)
+	_sprite.region_rect = Rect2(from - corner, to - from)
 	_sprite.position = from / px + full.position
+
+
+## Makes the render big enough for the texels `from`..`to` of the whole EXTENT, and returns the texel it starts at. The
+## torso stays in the middle, as moving the camera would change the shading a little (the shader's VIEW), and what is
+## left off each side is an even number of texels, as fwidth() works on blocks of 2 x 2.
+func _fit_view(from: Vector2, to: Vector2) -> Vector2:
+	var whole := Vector2.ONE * roundf(EXTENT * _texels)
+	var need := Vector2.ONE * EXTENT
+	if tight:
+		var half := (whole * 0.5 - from).max(to - whole * 0.5) / _texels + Vector2.ONE * VIEW_PAD
+		need = ((half * 2.0 / VIEW_STEP).ceil() * VIEW_STEP).min(need)
+	# Changing the size makes new textures, so it grows at once but shrinks lazily.
+	var now := Time.get_ticks_msec()
+	_view = _view.max(need)
+	_recent = _recent.max(need)
+	if now - _recent_from > SHRINK_MSEC:
+		_view = _recent
+		_recent = need
+		_recent_from = now
+	var corner := (((whole - _view * _texels) / 4.0).floor() * 2.0).max(Vector2.ZERO)
+	var size := whole - corner * 2.0
+	if _viewport.size != Vector2i(size):
+		_viewport.size = Vector2i(size)
+	_camera.size = size.y / _texels   # (its height; the width follows)
+	return corner
 
 
 ## Follows how many screen pixels a game unit covers (window size times camera zoom), in quarter-octave steps
@@ -255,8 +289,8 @@ func _update_resolution() -> void:
 
 
 func _apply_density() -> void:
-	_viewport.size = Vector2i.ONE * int(ceilf(EXTENT * _density))
-	_sprite.scale = Vector2.ONE * (EXTENT / float(_viewport.size.x))
+	_texels = ceilf(EXTENT * _density / 2.0) * 2.0 / EXTENT   # (_crop sizes the render)
+	_sprite.scale = Vector2.ONE / _texels
 	_pixels.set_shader_parameter("width", OUTLINE * _density)
 	_pixels.set_shader_parameter("halo_width", (OUTLINE + HALO) * _density)
 	for m in _materials:
