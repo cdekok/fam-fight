@@ -7,6 +7,7 @@ extends SceneTree
 ## onto table B and should land on it.
 ## Attacks: `-- kick` (or punch / pan / slipper / towel / nerf / sushi / sushi_eat), plus `block` or `parry` to have P2 guard,
 ## or `duck` / `lie` to have P2 hold down (and `low` to have P1 hold down while attacking).
+## `-- throw`: P1 picks P2 up and throws them, see _throw_scenario.
 ## `-- soup`: P1 drinks Grandma's soup, runs at P2 and punches (`-- soup dry`: the same without the drink, to compare;
 ## `-- soup spill`: throws it at P2; `-- soup hit`: gets hit while drinking, so the pan should drop, still full;
 ## `-- soup moms`: it's Mom's UNOX soup, so P1 loses HP and is slower).
@@ -68,6 +69,12 @@ func _initialize() -> void:
 			root.get_node("Game").picks = picks
 	if "bots" in OS.get_cmdline_user_args():
 		_setup_bots()
+	if "throw" in OS.get_cmdline_user_args():
+		var who := _option("fighters", "kai,chris").split(",")
+		var picks := {}
+		for i in who.size():
+			picks[i] = load("res://data/fighters/%s.tres" % who[i])
+		root.get_node("Game").picks = picks
 	var teams := _option("teams", "")
 	if teams != "":
 		root.get_node("Game").team_match = true
@@ -112,6 +119,9 @@ func _physics_process(delta: float) -> bool:
 			return _t > float({"ult_snowball": 16.0, "ult_jan": 10.0, "ult_janna": 12.0}.get(arg, 6.0))
 	if "bots" in args:
 		return _bots_scenario()
+	if "throw" in args:
+		_throw_scenario()
+		return _t > 5.0
 	if "soup" in args:
 		_soup_scenario()
 		return _t > 6.0
@@ -396,6 +406,44 @@ func _cat_scenario() -> void:
 ## P1 (Kai) tests one attack on P2 (Chris), who stands still.
 ## kick: walk up and kick three times. Weapons: pick one up, walk up (or stay back for the slipper) and use it.
 var _spawned := false
+
+
+## `-- throw --level padland [mash|high|low|bowl|hit|ko] [fighters=kai,chris]`: P2 is dazed next to P1, who picks them up, walks and throws. `mash`: P2 hammers the
+## buttons and should get loose; `high` / `low`: the aim; `bowl`: P2 is thrown at P3 (give three fighters); `hit`: the carrier is hit;
+## `ko`: P2 is knocked out first (three fighters, or the round ends).
+func _throw_scenario() -> void:
+	_arena.spawn_weapons = false
+	var args := OS.get_cmdline_user_args()
+	var p1 = _arena.fighters[0]
+	var p2 = _arena.fighters[1]
+	if not _spawned and _t > 1.0:
+		_spawned = true
+		for prop in _arena.level.props:
+			prop.damage(999.0, Vector2.RIGHT)
+		_shift(p2, p1.torso.global_position + Vector2(24, p1._ride_height - p2._ride_height - 2.0))
+		if "bowl" in args:
+			_shift(_arena.fighters[2], p1.torso.global_position + Vector2(190, -8))
+		p2.stagger(1.0, Vector2.ZERO)
+		if "ko" in args:
+			p2.kill()
+	_hold("p1_pickup", _t > 1.3 and _t < 1.35)
+	_hold("p1_right", _t > 1.6 and _t < 1.9)
+	_hold("p2_jump", "mash" in args and _t > 1.4 and _t < 3.4 and fmod(_t, 0.12) < 0.05)
+	_hold("p1_up", "high" in args and _t > 1.9 and _t < 2.2)
+	_hold("p1_down", "low" in args and _t > 1.9 and _t < 2.2)
+	if "hit" in args and _t > 1.9 and not _pressed.has("throw_hit"):
+		_pressed["throw_hit"] = true
+		p1.take_hit(5.0, Vector2(-100, 0), p1.torso, false, null)
+	_hold("p1_attack", "mash" not in args and "hit" not in args and _t > 2.1 and _t < 2.15)
+	if _t >= _next_print and _t > 1.2:
+		_next_print = _t + 0.1
+		var line := "t=%.1f holding=%s" % [_t, p1.carrying != null]
+		for f in _arena.fighters:
+			line += " | P%d (%.0f,%.0f) rot=%.1f hp=%.0f stun=%.2f stiff=%.1f %s" % [f.player_index + 1, f.torso.global_position.x,
+					f.torso.global_position.y, f.torso.global_rotation, f.hp, maxf(f.stun_time, 0.0), f.stiffness, "" if f.alive else "KO"]
+		print(line)
+
+
 func _combat_scenario(scenario: String) -> void:
 	_arena.spawn_weapons = false
 	if scenario not in ["kick", "punch"] and not _spawned and _t > 0.5:

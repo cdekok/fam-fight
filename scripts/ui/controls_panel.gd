@@ -8,7 +8,7 @@ const ROWS := [
 	["Duck (hold = lie down)", "S", "Down", "Stick down"],
 	["Punch / use weapon", "F", ".", "X"],
 	["Kick", "G", "/", "B"],
-	["Pick up / throw", "R", ",", "Y"],
+	["Pick up / throw (dizzy people too)", "R", ",", "Y"],
 	["Block", "H", ";", "RB"],
 	["Special (full meter)", "T", "'", "LB"],
 	["Taunt", "E", "L", "RT"],

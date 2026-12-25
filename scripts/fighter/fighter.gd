@@ -188,6 +188,9 @@ var ground_body: Object = null
 ## controls, carries the body along each frame (carry()) and poses it (pose_overrides()); a heavy hit or a KO
 ## knocks the rider off (unseat()). A ride is one of the level's "usables": Pick up next to it climbs on.
 var ride: Node = null
+## Who this fighter is holding overhead (see Carry), or null.
+var carrying: Carry = null
+var _grab_immune := 0.0        # > 0: was only just carried, so not again yet
 var stiffness := 1.0
 var stun_time := 0.0
 var _stun_floor := 0.0         # stiffness held during a stun: 0 = full ragdoll, >0 = flinch
@@ -720,12 +723,13 @@ func _physics_process(delta: float) -> void:
 		can_act = false
 		ult_running = true
 		ult_blocks = true
-	_update_block(can_act)
+	var hands_free := can_act and carrying == null   # (with somebody overhead you can only walk, jump and throw)
+	_update_block(hands_free)
 	if can_act and not ult_running and Input.is_action_just_pressed(_act("down")):
 		_try_drop()
 	_update_drop()
-	_update_posture(can_act and not ult_running, vertical, delta)
-	_update_taunt(can_act and not ult_running, move, delta)
+	_update_posture(hands_free and not ult_running, vertical, delta)
+	_update_taunt(hands_free and not ult_running, move, delta)
 	if can_act and blocking:
 		_move(0.0, delta)   # planted: no walking or turning behind the guard
 	elif can_act and posture == Posture.LIE:
@@ -738,19 +742,24 @@ func _physics_process(delta: float) -> void:
 		_move(0.0 if posture == Posture.DUCK else move, delta)   # ducked: turn on the spot, attacks aim low
 		if Input.is_action_just_pressed(_act("jump")):
 			_try_jump()
-		var swing := Input.is_action_just_pressed(_act("attack")) or Input.is_action_just_pressed(_act("kick"))
+		if carrying:
+			for action: String in ["attack", "kick", "pickup"]:
+				if carrying and Input.is_action_just_pressed(_act(action)):
+					carrying.toss(vertical)
+			hands_free = false   # (also right after the throw: that press is used up)
+		var swing := hands_free and (Input.is_action_just_pressed(_act("attack")) or Input.is_action_just_pressed(_act("kick")))
 		if swing and _paint_time > 0.0 and not is_attacking() and randf() < 0.4:
 			facing = -facing   # swinging wildly at nothing
-		if Input.is_action_just_pressed(_act("attack")):
+		if hands_free and Input.is_action_just_pressed(_act("attack")):
 			if weapon:
 				if not is_attacking():
 					set_aim(vertical)
 					weapon.try_attack()
 			else:
 				_start_move("punch", vertical)
-		if Input.is_action_just_pressed(_act("kick")):
+		if hands_free and Input.is_action_just_pressed(_act("kick")):
 			_start_move("kick", vertical)
-		if Input.is_action_just_pressed(_act("pickup")):
+		if hands_free and Input.is_action_just_pressed(_act("pickup")):
 			if _paint_time > 0.0 and weapon == null:
 				pass   # can't see where the weapons are: just a fumble
 			else:
@@ -891,6 +900,8 @@ func _ultimate_pressed() -> bool:
 
 
 func _start_ultimate() -> void:
+	if carrying:
+		carrying.drop()
 	_move_name = ""
 	_attack_elapsed = -1.0
 	for trail: SwingTrail in _trails.values():
@@ -981,6 +992,7 @@ func _update_timers(delta: float) -> void:
 	_recoil_time -= delta
 	_flail_time -= delta
 	_getup_time -= delta
+	_grab_immune -= delta
 	_slip_cooldown -= delta
 	_spray_since += delta
 	if _spray_since > 0.05:
@@ -1088,6 +1100,8 @@ func _apply_balance() -> void:
 func _move(move: float, delta: float) -> void:
 	var grip := traction()
 	var boost := SOUP_SPEED if is_souped() else (SICK_SPEED if _sick_time > 0.0 else 1.0)
+	if carrying:
+		boost *= clampf(1.0 - 0.3 * carrying.victim.stats.weight / stats.weight, 0.5, 0.9)
 	var accel := (stats.ground_accel * grip if grounded else stats.air_accel) * boost
 	var icy := floor_grip() < 1.0
 	var drift := floor_speed() + _spray_push
@@ -1398,6 +1412,10 @@ func _apply_pose(delta: float) -> void:
 		var arm := weapon.arm_pose()   # (upper, lower, gain)
 		overrides["UpperArmR"] = [arm.x, arm.z]
 		overrides["LowerArmR"] = [arm.y, arm.z]
+	if carrying:
+		for side: String in ["L", "R"]:   # both hands up, under the load
+			overrides["UpperArm" + side] = [2.95 if side == "L" else 2.75, 40.0]
+			overrides["LowerArm" + side] = [0.2, 40.0]
 	if _recoil_time > 0.0 and alive:
 		# Hands fly up to cover the face (hit from the front) or out behind (hit in the back); a stagger step.
 		var arm := Vector2(2.1, 2.0) if _recoil_front else Vector2(-0.9, 0.3)
@@ -1808,7 +1826,7 @@ func _land_hit(other: Fighter, body: RigidBody2D, move: Dictionary) -> void:
 		var knockback := aim_dir() * stats.punch_knockback * FINISHER_KNOCKBACK + Vector2(0, -FINISHER_LIFT)
 		if other.take_hit(damage * 1.5, knockback, body, true, self):
 			return
-		other.daze(0.9)
+		other.daze(1.5)   # (the stars also say: pick me up)
 		hit_landed.emit(damage / 5.0, _limb_tip(), stats.vfx_color)
 		Audio.play_at("punch_heavy", _limb_tip())
 		Vfx.comic_word(get_parent(), _limb_tip(), _hit_word(true), stats.vfx_color, true)
@@ -1837,6 +1855,10 @@ func _pickup_or_throw(vertical: float) -> void:
 		set_aim(vertical)
 		throw_weapon()
 		return
+	var somebody := _grabbable()
+	if somebody:
+		Carry.start(self, somebody)
+		return
 	var best: Weapon = null
 	var best_dist := PICKUP_RANGE
 	var feet := torso.global_position + Vector2(0, 14)
@@ -1859,11 +1881,62 @@ func _pickup_or_throw(vertical: float) -> void:
 		if node.can_use(self):
 			node.use(self)
 			return
+	var mate := _grabbable(true)   # last of all: a teammate, who may only be standing there, or somebody knocked out
+	if mate:
+		Carry.start(self, mate)
+
+
+## The nearest fighter within reach who can be picked up: an opponent seeing stars, or with `others` a teammate
+## or anybody who is knocked out.
+func _grabbable(others := false) -> Fighter:
+	var best: Fighter = null
+	var best_dist := Carry.RANGE
+	for node in get_tree().get_nodes_in_group("fighters"):
+		var other := node as Fighter
+		if (is_ally(other) or not other.alive) != others or not other.can_be_grabbed(self):
+			continue
+		var dist := torso.global_position.distance_to(other.torso.global_position)
+		if dist < best_dist:
+			best = other
+			best_dist = dist
+	return best
+
+
+## Whether `by` could pick this fighter up: knocked down, seeing stars or clutching something (a teammate: any time),
+## or knocked out.
+func can_be_grabbed(by: Fighter) -> bool:
+	if by == self or torso == null or invulnerable or _grab_immune > 0.0 or _frozen_time > 0.0 \
+			or carrying or by.carrying or (ride and is_instance_valid(ride)) or (ultimate and ultimate.is_running()) \
+			or is_queued_for_deletion():
+		return false
+	if not alive:   # a body that is still on the stage
+		var level: Level = get_parent().get("level") if get_parent() else null
+		return level == null or level.kill_rect.has_point(torso.global_position)
+	return by.is_ally(self) or _dizzy_time > 0.0 or _knocked_down or _nut_time > 0.0
+
+
+## From the torso to where the hands hold somebody up.
+func carry_offset() -> Vector2:
+	return Vector2(facing * 2.0, -25.0 * _s - 12.0 * _hs * (head_boost - 1.0))
+
+
+## How far a carried fighter is tipped back: flat on their back.
+func carried_angle() -> float:
+	return PI / 2.0
+
+
+## Cut off a punch or kick halfway.
+func break_off_attack() -> void:
+	if _move_name == "":
+		return
+	(_trails[_attack_limb] as SwingTrail).emitting = false
+	_move_name = ""
+	_attack_elapsed = -1.0
 
 
 ## Whether its hands are free to take something right now (a held weapon it can let go of).
 func can_take() -> bool:
-	return alive and stun_time <= 0.0 and not is_attacking() and not (ride and is_instance_valid(ride)) \
+	return alive and stun_time <= 0.0 and carrying == null and not is_attacking() and not (ride and is_instance_valid(ride)) \
 			and not (ultimate and ultimate.is_running())
 
 
@@ -2608,6 +2681,8 @@ func kill() -> void:
 		ultimate.interrupt()
 	if ride and is_instance_valid(ride):
 		ride.unseat(self)
+	if carrying:
+		carrying.drop()
 	invulnerable = false
 	if _last_attacker and is_instance_valid(_last_attacker) and _last_attacker.alive and not is_ally(_last_attacker) \
 			and Time.get_ticks_msec() / 1000.0 - _last_hit_time <= KO_CREDIT_TIME:

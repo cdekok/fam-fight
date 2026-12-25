@@ -35,6 +35,7 @@ extends SceneTree
 ## `--teams` (with "four", "won --four", an ultimate, or the select): a 2 vs 2, P1 and P3 against P2 and P4.
 ## mode "comeback": P2 gets Grandma's present, opens it and uses what's in it (`--gift <golden_pan|golden_slipper|mega_soaker>`)
 ## on P1; saves a burst of frames.
+## mode "throw" (`--who kai,chris`): P1 picks up a dazed P2, who wriggles, and throws them (`--ko`: P2 is knocked out); saves a burst of frames.
 ## mode "soup": P1 picks up Grandma's soup, drinks it and runs at P2; saves a burst of frames. `--moms`: it's Mom's UNOX soup. `--close`: zoomed in on P1.
 ## mode "cat": P1 is Snowball, who walks up to P2 and scratches, scratches and bites.
 ## mode "ult_<id>" (ult_kai, ult_chris, ult_philas, ult_snowball, ult_grandma, ult_jan, ult_ivar, ult_janna, ult_johan): a 4-player match where P1 fires their
@@ -89,6 +90,11 @@ func _initialize() -> void:
 		root.get_node("Game").teams.assign([0, 1, 0, 1])
 	if _mode == "sudden":
 		root.get_node("Settings").sudden_death = 12
+	if _mode == "throw" and "--who" in args:
+		var who := args[args.find("--who") + 1].split(",")
+		root.get_node("Game").picks = {0: load("res://data/fighters/%s.tres" % who[0]), 1: load("res://data/fighters/%s.tres" % who[1])}
+		if who.size() > 2:
+			root.get_node("Game").picks[2] = load("res://data/fighters/%s.tres" % who[2])
 	if _mode == "cat":
 		root.get_node("Game").picks = {0: load("res://data/fighters/snowball.tres"),
 				1: load("res://data/fighters/chris.tres")}
@@ -184,6 +190,8 @@ func _process(delta: float) -> bool:
 			_next_frame = _t + (0.08 if "--still" in OS.get_cmdline_user_args() else 0.25)
 			_save("%s_%02d.png" % [_out, _frame])
 			_frame += 1
+	if _mode == "throw":
+		_throw_shots()
 	if _mode == "soup":
 		_scene.spawn_weapons = false
 		if _frame == 0 and _t > 0.5:
@@ -278,6 +286,32 @@ func _process(delta: float) -> bool:
 var _pressed := {}
 var _sled_placed := false
 var _gift_opened := 0.0
+
+
+## P2 is dazed next to P1, who picks them up and throws them.
+func _throw_shots() -> void:
+	var p1 = _scene.fighters[0]
+	var p2 = _scene.fighters[1]
+	if _frame == 0 and _t > 3.50:
+		_frame = 1
+		_scene.spawn_weapons = false
+		for prop in _scene.level.props:
+			prop.damage(999.0, Vector2.RIGHT)
+		var by: Vector2 = p1.torso.global_position + Vector2(24, p1._ride_height - p2._ride_height - 2.0) - p2.torso.global_position
+		for part: RigidBody2D in p2.parts.values():
+			part.global_position += by
+			PhysicsServer2D.body_set_state(part.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, part.global_transform)
+		p2.stagger(1.0, Vector2.ZERO)
+		if "--ko" in OS.get_cmdline_user_args():
+			p2.kill()
+	_hold("p1_pickup", _t > 3.80 and _t < 3.90)
+	_hold("p1_right", _t > 4.20 and _t < 4.60)
+	_hold("p2_jump", _t > 4.30 and _t < 4.70 and fmod(_t, 0.15) < 0.07)
+	_hold("p1_attack", _t > 4.80 and _t < 4.90)
+	if _t > 3.80 and _t >= _next_frame and _frame < 25:
+		_next_frame = _t + 0.08
+		_save("%s_%02d.png" % [_out, _frame])
+		_frame += 1
 
 
 func _comeback_shots() -> void:

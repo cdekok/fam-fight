@@ -864,7 +864,7 @@ func _pose_human(delta: float, acting: bool) -> void:
 	_own_legs = move_toward(_own_legs, 0.0 if _f.posture == Fighter.Posture.LIE else free, delta * 12.0)
 	for hand: String in ["L", "R"]:
 		var own := free
-		if (guarding and hurt < 0.05) or (kicking and hand == "L") or _f._attack_limb == "Arm" + hand and _f._move_name != "" or _f.posture != Fighter.Posture.STAND or (hand == "R" and _f.weapon):
+		if (guarding and hurt < 0.05) or (kicking and hand == "L") or _f._attack_limb == "Arm" + hand and _f._move_name != "" or _f.posture != Fighter.Posture.STAND or (hand == "R" and _f.weapon) or _f.carrying:
 			own = 0.0
 		_own_arms[hand] = move_toward(_own_arms[hand], own, delta * (30.0 if own == 0.0 else 8.0))
 

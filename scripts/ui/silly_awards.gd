@@ -23,6 +23,8 @@ const LIST := {
 	"taunt_close": {"title": "Living Dangerously", "text": "Taunted right in somebody's face", "min": 2, "usual": 0.5},
 	"gloats": {"title": "Sore Winner", "text": "Rubbed it in after the round was won", "min": 2, "usual": 0.4},
 	"sushi": {"title": "Here for the Food", "text": "Came for the fight, stayed for the sushi", "min": 2, "usual": 0.2},
+	"throws_family": {"title": "Removal Company", "text": "Threw the most family members", "min": 2, "usual": 0.5},
+	"carried": {"title": "Hand Luggage", "text": "Got carried around the most", "min": 2, "usual": 0.5},
 	"smashed": {"title": "Who's Paying for That?", "text": "Broke the most of somebody else's stuff", "min": 3, "usual": 1.5},
 	"away": {"title": "Social Distancing", "text": "Kept well away from the family", "min": 10, "usual": 5.0, "unit": " s"},
 }
@@ -250,6 +252,22 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, r: float, alpha :=
 			for x in [-3.0, 3.0]:
 				line.call([Vector2(x - 0.8, -2.7), Vector2(x + 0.6, 0.2)], Sushi.SALMON_STRIPE, 0.9)
 			line.call([Vector2(0, -3.5), Vector2(0, 4.5)], Sushi.NORI, 2.0)
+		"throws_family":   # somebody sailing off, arms and legs out
+			for y in [-3.0, 0.5, 4.0]:
+				line.call([Vector2(-7.5, y + 1.5), Vector2(-4, y)], Color.WHITE, 0.9)
+			line.call([Vector2(-2, 3), Vector2(3, -1.5)], RED, 3.6)
+			line.call([Vector2(3, -1.5), Vector2(3, -6)], SKIN, 1.5)
+			line.call([Vector2(3, -1.5), Vector2(6.5, 1.5)], SKIN, 1.5)
+			line.call([Vector2(-2, 3), Vector2(-4, 6)], BLUE, 1.7)
+			line.call([Vector2(-2, 3), Vector2(1.5, 6)], BLUE, 1.7)
+			dot.call(5.5, -4, 2.2, SKIN)
+		"carried":   # a suitcase with a face
+			line.call([Vector2(-2.5, -3), Vector2(-2.5, -6), Vector2(2.5, -6), Vector2(2.5, -3)], INK, 1.5)
+			shape.call([Vector2(-7, -3.5), Vector2(7, -3.5), Vector2(7, 6), Vector2(-7, 6)], WOOD)
+			for x in [-2.5, 2.5]:
+				dot.call(x, 0, 1.3, Color.WHITE)
+				dot.call(x, 0.3, 0.6, INK)
+			line.call([Vector2(-2, 4), Vector2(0, 3), Vector2(2, 4)], INK, 0.9)
 		"smashed":   # a vase in two halves
 			shape.call([Vector2(-3, -6.5), Vector2(0, -6.5), Vector2(-1.5, -3), Vector2(0, 0), Vector2(-1.5, 3), Vector2(-0.5, 6),
 					Vector2(-3.5, 6), Vector2(-6, 1), Vector2(-3.5, -3.5)], BLUE)

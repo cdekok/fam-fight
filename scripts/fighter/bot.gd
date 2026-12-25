@@ -77,6 +77,13 @@ func _habit() -> float:
 
 func _decide() -> void:
 	var me := fighter.torso.global_position
+	if fighter.ride is Carry:   # put me down!
+		if randf() < 0.35 + 0.6 * skill:
+			_press(["jump", "attack", "left", "right"].pick_random(), 0.04)
+		return
+	if fighter.carrying:
+		_throw_somebody(me)
+		return
 	if fighter.ride:
 		_steer(signf(sin(Time.get_ticks_msec() / 900.0)))
 		if randf() < 0.12:
@@ -125,9 +132,43 @@ func _decide() -> void:
 	elif fighter.weapon and _use_weapon(to, side):
 		return
 
+	if fighter.weapon == null and dist < Carry.RANGE - 3.0 and not fighter.is_attacking() \
+			and _target.can_be_grabbed(fighter) and randf() < 0.25 + 0.6 * skill:
+		_steer(0.0)
+		_press("pickup")
+		return
+	# Somebody knocked out lying here, and an opponent further off: something to throw.
+	if fighter.weapon == null and dist > 60.0 and dist < 220.0 and randf() < 0.05 + 0.15 * skill:
+		var body := fighter._grabbable(true)
+		if body and not body.alive:
+			_steer(0.0)
+			_press("pickup")
+			return
 	if goal == to and _fight(to, side):
 		return
 	_travel(goal, me)
+
+
+## Somebody overhead: off the edge with them if there is one near, else at the next opponent, else just away.
+func _throw_somebody(me: Vector2) -> void:
+	var side := float(fighter.facing)
+	var sure := false
+	for dir: float in [side, -side]:
+		if not _floor_ahead(me + Vector2(dir * 90.0, 0.0), dir):
+			side = dir
+			sure = true
+			break
+	if not sure:
+		for node in get_tree().get_nodes_in_group("fighters"):
+			var f := node as Fighter
+			if f != fighter and f != fighter.carrying.victim and f.alive and f.torso and not fighter.is_ally(f) \
+					and absf(f.torso.global_position.y - me.y) < 50.0:
+				side = signf(f.torso.global_position.x - me.x)
+				sure = true
+	if side != float(fighter.facing):
+		_face(side)
+	elif randf() < (0.3 + 0.5 * skill if sure else 0.25):
+		_press("attack")
 
 
 ## A punch lands before anybody can react, so a sharp player keeps swinging through those and saves the guard for what

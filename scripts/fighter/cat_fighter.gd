@@ -734,6 +734,16 @@ func hand_offset() -> Vector2:
 	return Vector2(0, 3) * _s
 
 
+## On her back, whoever it is.
+func carry_offset() -> Vector2:
+	return Vector2(facing * 3.0, -11.0 * _s - 8.0 * _s * (head_boost - 1.0))
+
+
+## Belly up, paws in the air.
+func carried_angle() -> float:
+	return PI
+
+
 func face_radius() -> float:
 	return 8.0 * _s * head_boost
 

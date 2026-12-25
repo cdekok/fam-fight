@@ -39,6 +39,13 @@ the comeback gift, sudden death and how good the computer players are. After a m
 walking into it. There is a golden weapon inside for this round: a frying pan that breaks after 3 hits, a slipper that flies back
 to you, or a Mega Soaker. But anybody can knock it out of your hands and take it.
 
+**Picking each other up:** when somebody is seeing stars (after a combo, a knockdown or a parry), stand next to them with empty
+hands and press Pick up to lift them over your head. Attack, Kick or Pick up throws them; hold up for a high lob, down for a low
+throw. Throw them into somebody else and both go down. Being carried? Hammer the buttons to wriggle free, and whoever
+is holding you stumbles. Any hit makes them drop you. Somebody who is knocked out can be picked up too, and makes a fine
+missile. In 2 vs 2 you can pick up your teammate any time, and use them as a
+bowling ball. They don't get hurt by it.
+
 **Grandma's tomato soup:** now and then a steaming pan of soup drops from the sky, for whoever gets there first. Pick it up and
 press attack to drink it: for 9 seconds you run faster and hit harder. The ring around you shows how long it lasts. A big hit
 while you drink knocks it out of your hands. Or throw it at somebody, but then it's gone.
