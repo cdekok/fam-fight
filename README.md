@@ -4,6 +4,17 @@ A chaotic local party fighter for 2–4 players, made with Godot 4.8. Physics-dr
 fighters brawl across a pixel-art suburb and grab weapons that drop from the sky. See
 [PLAN.md](PLAN.md) for the full game design.
 
+**[▶ Play it in your browser](https://cdekok.github.io/fam-fight/)**, or [download it](https://github.com/cdekok/fam-fight/releases/latest)
+for Windows, macOS, Linux and the Steam Deck.
+
+![The title screen: the family fighting in the street](docs/screenshots/title.jpg)
+
+| | |
+|---|---|
+| ![Choosing a fighter](docs/screenshots/character-select.jpg) Nine fighters to choose from | ![A grand piano falling out of the sky at Thuis](docs/screenshots/grand-finale.jpg) Johan drops a grand piano |
+| ![Kai starting his ultimate, BOOM!](docs/screenshots/ultimate.jpg) Everybody has their own ultimate | ![A sneeze blowing through a frozen restaurant](docs/screenshots/ice-age.jpg) A Dad Sneeze in an Ice Age round |
+| ![Kai and Chris with giant heads](docs/screenshots/wobbly-heads.jpg) Silly rounds: Wobbly Heads | |
+
 ## Controls
 
 | Player | Keyboard | Gamepad |
