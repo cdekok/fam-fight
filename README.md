@@ -16,6 +16,9 @@ On a gamepad: A jump, X attack, B kick, Y pick up, RB block, LB special, RT taun
 
 **Character select:** Up/Down moves between your fighter, the computer players, the stage and the mode; Left/Right changes
 the one you are on, Punch goes back to your fighter. The mouse works too.
+To set up a computer player, lock in and press Left/Right (or press Up or Down) to go to its panel or an empty one, press Punch to
+activate it, pick its fighter with Left/Right and press Punch again. Punch on the number of computer players goes through all
+of them. Or click the left or right half of its panel.
 Tab (or clicking a stick) shows the table of keys there.
 
 **Match rules:** press Taunt (E, L or RT) on the character select, or pick Match Rules in the pause menu, to set the rounds to win, weapon drops, ultimates,

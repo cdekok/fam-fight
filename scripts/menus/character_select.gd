@@ -2,8 +2,11 @@ extends Control
 ## Character select: each player joins with Punch, picks with Left/Right, locks in with Punch
 ## and backs out with Kick. The match starts once 2+ players have joined and everyone is ready. A 2 vs 2 (Settings.teams)
 ## takes four.
-## Up/Down moves a player between the rows (their team, their fighter, the computer players, the stage and the mode),
-## Left/Right changes the one they are on. Punch or Kick goes back to their fighter.
+## Up/Down moves a player between the rows (their team, their fighter, the other seats, how many computer players, the
+## stage and the mode), Left/Right changes the one they are on. Punch or Kick goes back to their fighter.
+## On the seats Left/Right goes along the computer players and the empty panels (somebody who has locked in gets there
+## with Left/Right too). Punch activates one: an empty one gets a computer player, and Left/Right picks its fighter
+## until the next Punch. Punch on the number of computer players goes through the fighters of all of them.
 ## Top to bottom: a tall panel per player with their fighter standing in it, live (SelectPanel, FighterPodium), the
 ## roster, the stage picker and the keys. The chosen stage's picture fills the background.
 
@@ -33,7 +36,8 @@ var _joined: Array[bool] = []
 var _locked_in: Array[bool] = []
 var _cpu: Array[bool] = []        # slots the computer plays
 var _filler: Array[bool] = []     # ... only to fill up a 2 vs 2 (Game.fillers)
-var _focus: Array[String] = []    # which row each player is on
+var _focus: Array[String] = []    # which row each player is on ("seat2": at the panel of slot 2, "pick2": choosing its fighter)
+var _touring: Array[bool] = []    # choosing the fighters of all the computer players, one after the other
 var _tiles: Array[RosterTile] = []
 var _slots: Array[SelectPanel] = []
 var _podium: FighterPodium
@@ -59,6 +63,7 @@ func _ready() -> void:
 		_locked_in.append(false)
 		_cpu.append(false)
 		_filler.append(false)
+		_touring.append(false)
 		_focus.append("fighter")
 	_restore_picks()
 	_build()
@@ -189,7 +194,7 @@ func _draw_header() -> void:
 	MenuArt.logo_text(ci, Vector2.ZERO, _title, 19, _t, 0.8, fmod(_t * 0.4, 1.8) - 0.3)
 	ci.draw_set_transform(Vector2.ZERO)
 	if ready:   # the time left to change your mind
-		var k := clampf(_countdown / START_DELAY, 0.0, 1.0)
+		var k := clampf(_countdown / _start_delay(), 0.0, 1.0)
 		ci.draw_rect(Rect2(VIEW_SIZE.x / 2.0 - 90, 26, 180, 3), Color(MenuArt.INK, 0.8))
 		ci.draw_rect(Rect2(VIEW_SIZE.x / 2.0 - 90 * k, 26, 180 * k, 3), MenuArt.GOLD)
 	_draw_hints(ci)
@@ -285,7 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Clicking the stage panel changes the stage: the left half goes back, the right half forward
-## (right-click always goes back). The buttons beside it work the same way. In _input, as the screen's Controls would swallow the click.
+## (right-click always goes back). The buttons beside it and the computer players' panels work the same way. In _input, as the screen's Controls would swallow the click.
 func _input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if _settings or not click or not click.pressed \
@@ -305,6 +310,13 @@ func _input(event: InputEvent) -> void:
 		_refresh()
 		get_viewport().set_input_as_handled()
 		return
+	for p in MAX_PLAYERS:
+		var seat := Rect2(_slots[p].position, _slots[p].size)
+		if _cpu[p] and seat.has_point(click.position):
+			_change_cpu_fighter(p, -1 if click.button_index == MOUSE_BUTTON_RIGHT or click.position.x < seat.get_center().x else 1)
+			_refresh()
+			get_viewport().set_input_as_handled()
+			return
 	var rect := Rect2(_stage_panel.position, _stage_panel.size)
 	if not rect.has_point(click.position):
 		return
@@ -389,13 +401,30 @@ func _handle_player(p: int) -> bool:
 		return _move_focus(p, -1)
 	if pressed.call("down"):
 		return _move_focus(p, 1)
+	if _focus[p].begins_with("seat"):
+		if pressed.call("left"):
+			return _move_seat(p, -1)
+		if pressed.call("right"):
+			return _move_seat(p, 1)
+		if pressed.call("attack") or pressed.call("jump"):
+			return _activate_seat(p)
+	if _focus[p].begins_with("pick") and pressed.call("kick"):
+		_focus[p] = "seat%d" % _seat_of(p)
+		Audio.play("ui_back")
+		return true
 	if _focus[p] != "fighter":
 		if pressed.call("left"):
 			return _change_row(p, -1)
 		if pressed.call("right"):
 			return _change_row(p, 1)
 		if pressed.call("attack") or pressed.call("jump") or pressed.call("kick"):
-			_focus[p] = "fighter"   # done here
+			var next := -1
+			if _focus[p] == "cpu":
+				_touring[p] = not pressed.call("kick")
+				next = _next_cpu(-1) if _touring[p] else -1
+			elif _touring[p] and _seat_of(p) >= 0:
+				next = _next_cpu(_seat_of(p))
+			_focus[p] = "pick%d" % next if next >= 0 else "fighter"   # done here
 			Audio.play("ui_confirm")
 			return true
 		return false
@@ -404,6 +433,10 @@ func _handle_player(p: int) -> bool:
 			_locked_in[p] = false
 			Audio.play("ui_back")
 			return true
+		if pressed.call("left"):
+			return _move_seat(p, -1)
+		if pressed.call("right"):
+			return _move_seat(p, 1)
 		return false
 	if pressed.call("left"):
 		_cursor[p] = wrapi(_cursor[p] - 1, 0, Game.ROSTER.size())
@@ -435,11 +468,18 @@ func _handle_player(p: int) -> bool:
 ## Up or down a row. Only somebody who is still choosing can go to their team.
 func _move_focus(p: int, dir: int) -> bool:
 	var rows := ["fighter", "cpu", "stage", "mode"]
+	if range(MAX_PLAYERS).any(_is_open_seat):
+		rows.insert(1, "seats")
 	if Settings.teams and not _locked_in[p]:
 		rows.push_front("team")
-	var to: String = rows[clampi(rows.find(_focus[p]) + dir, 0, rows.size() - 1)]
-	if to == _focus[p]:
+	var from := "seats" if _seat_of(p) >= 0 else _focus[p]
+	var to: String = rows[clampi(rows.find(from) + dir, 0, rows.size() - 1)]
+	if to == from and dir < 0 and "seats" in rows:
+		to = "seats"   # the panels are at the top of the screen, so Up from the top row goes there too
+	if to == from:
 		return false
+	if to == "seats":
+		return _move_seat(p, 1)
 	_focus[p] = to
 	Audio.play("ui_move", 0.0, 0.9)
 	return true
@@ -456,7 +496,67 @@ func _change_row(p: int, step: int) -> bool:
 			_cycle_stage(step)
 		"mode":
 			_switch_mode()
+		_:
+			_change_cpu_fighter(_seat_of(p), step)
 	return true
+
+
+## A panel without a person: a computer player's or an empty one.
+func _is_open_seat(q: int) -> bool:
+	return _cpu[q] or not _joined[q]
+
+
+## The first computer player after slot `after` whose fighter nobody is choosing, or -1.
+func _next_cpu(after: int) -> int:
+	for q in range(after + 1, MAX_PLAYERS):
+		if _cpu[q] and not _focus.has("pick%d" % q):
+			return q
+	return -1
+
+
+## The slot whose panel player `p` is at or choosing for, or -1.
+func _seat_of(p: int) -> int:
+	return _focus[p].right(1).to_int() if _focus[p].begins_with("seat") or _focus[p].begins_with("pick") else -1
+
+
+## To the next open seat, starting from the player's own panel.
+func _move_seat(p: int, step: int) -> bool:
+	var q := _seat_of(p) if _seat_of(p) >= 0 else p
+	for i in MAX_PLAYERS:
+		q = wrapi(q + step, 0, MAX_PLAYERS)
+		if _is_open_seat(q):
+			break
+	if not _is_open_seat(q) or _focus[p] == "seat%d" % q:
+		return false
+	_focus[p] = "seat%d" % q
+	Audio.play("ui_move", 0.0, 0.9)
+	return true
+
+
+## Start choosing the fighter of the seat player `p` is at, with a new computer player if it is empty. One at a time.
+func _activate_seat(p: int) -> bool:
+	var q := _seat_of(p)
+	if _focus.has("pick%d" % q):
+		_slots[q].shake()
+		Audio.play("ui_back", 0.0, 0.7)
+		return false
+	if _cpu[q]:
+		Audio.play("ui_confirm")
+	else:
+		_add_cpu(q)
+	_focus[p] = "pick%d" % q
+	_touring[p] = false
+	return true
+
+
+## Give the computer player in slot `p` the next or previous fighter, skipping the locked ones.
+func _change_cpu_fighter(p: int, step: int) -> void:
+	_cursor[p] = wrapi(_cursor[p] + step, 0, Game.ROSTER.size())
+	while Game.ROSTER[_cursor[p]].get("locked", false):
+		_cursor[p] = wrapi(_cursor[p] + step, 0, Game.ROSTER.size())
+	_tiles[_cursor[p]].bump()
+	_countdown = CPU_START_DELAY   # time to keep looking
+	Audio.play("ui_move", 0.0, 1.0 + 0.05 * step)
 
 
 func _switch_mode() -> void:
@@ -490,9 +590,10 @@ func _switch_team(p: int) -> bool:
 	return true
 
 
-## Seat a computer player in the first empty slot, with a fighter nobody has picked yet.
-func _add_cpu() -> bool:
-	var slot := _joined.find(false)
+## Seat a computer player in `slot` (-1: the first empty one), with a fighter nobody has picked yet.
+func _add_cpu(slot := -1) -> bool:
+	if slot < 0:
+		slot = _joined.find(false)
 	if slot < 0:
 		return false
 	var free := range(Game.ROSTER.size()).filter(func(i: int) -> bool:
@@ -541,6 +642,12 @@ func _refresh() -> void:
 				_remove_cpu(p)
 			if _focus[p] == "team":
 				_focus[p] = "fighter"
+	for p in MAX_PLAYERS:
+		var seat := _seat_of(p)
+		if seat >= 0 and not _is_open_seat(seat):
+			_focus[p] = "fighter"   # a person took it
+		elif seat >= 0 and not _cpu[seat]:
+			_focus[p] = "seat%d" % seat   # the computer player left
 	_cpu_button.value = str(_cpu.count(true))
 	_cpu_button.focus = _players_on("cpu")
 	_stage_panel.focus = _players_on("stage")
@@ -556,11 +663,14 @@ func _refresh() -> void:
 		var slot := _slots[p]
 		slot.available = _available(p) or _cpu[p]
 		slot.is_cpu = _cpu[p]
+		slot.choosing = _focus.has("pick%d" % p)
+		slot.seat_focus = _players_on(("pick%d" if slot.choosing else "seat%d") % p)
+		slot.cpu_hint = not _players_on("cpu").is_empty()
 		slot.team = Game.teams[p] if Settings.teams else -1
 		slot.team_focus = _focus[p] == "team"
 		slot.offer_cpu = _people() > 0
 		slot.joined = _joined[p]
-		slot.is_ready = _locked_in[p]
+		slot.is_ready = _locked_in[p] and not slot.choosing
 		slot.entry = Game.ROSTER[_cursor[p]]
 		_podium.present(p, Game.ROSTER[_cursor[p]].stats if _joined[p] else null)
 
@@ -572,11 +682,14 @@ func _refresh() -> void:
 			all_ready = false
 	if all_ready and _focus.any(func(row: String) -> bool: return row != "fighter"):
 		_countdown = -1.0   # somebody is still setting things up
-		_set_title("[PUNCH] WHEN YOU'RE DONE")
+		# On these Punch goes on to choosing a computer player's fighter.
+		var punch_chooses := _focus.any(func(row: String) -> bool:
+			return row.begins_with("seat") or (row == "cpu" and _cpu.has(true)))
+		_set_title("[KICK] WHEN YOU'RE DONE" if punch_chooses else "[PUNCH] WHEN YOU'RE DONE")
 		return
 	if all_ready:
 		if _countdown < 0.0:
-			_countdown = START_DELAY
+			_countdown = _start_delay()
 		_set_title("GET READY!")
 		return
 	_countdown = -1.0
@@ -589,11 +702,11 @@ func _refresh() -> void:
 		_set_title("2 VS 2:  " + TITLE if Settings.teams else TITLE)
 	elif joined < needed and Settings.teams:
 		var to_go := "2 VS 2:  %d MORE TO JOIN" % (needed - joined)
-		_set_title(to_go + ",  OR ADD A CPU BELOW" if _person_locked_in() else to_go)
+		_set_title(to_go + ",  OR [DOWN] ADDS A CPU" if _person_locked_in() else to_go)
 	elif joined < MIN_PLAYERS:
 		var other := 1 if _joined[0] else 0
 		if _person_locked_in():
-			_set_title("P%d: [%s] JOINS,  OR ADD A CPU BELOW" % [other + 1, KEY_HINTS[other].punch])
+			_set_title("P%d: [%s] JOINS,  OR [DOWN] ADDS A CPU" % [other + 1, KEY_HINTS[other].punch])
 		else:
 			_set_title("P%d: PRESS [%s] TO JOIN" % [other + 1, KEY_HINTS[other].punch])
 	else:
@@ -606,6 +719,11 @@ func _players_on(row: String) -> Array[int]:
 		if _joined[p] and _focus[p] == row:
 			on.append(p)
 	return on
+
+
+## Longer while there are seats a computer player could take, so there is time to go there.
+func _start_delay() -> float:
+	return START_DELAY if _people() == MAX_PLAYERS else CPU_START_DELAY
 
 
 ## How many people have joined.

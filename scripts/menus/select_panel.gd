@@ -16,6 +16,9 @@ var player_index := 0
 var keys := {}                # what this player presses (CharacterSelect.KEY_HINTS)
 var back: Control
 var is_cpu := false
+var seat_focus: Array[int] = []  # the players who are at this computer player's or empty panel
+var choosing := false         # ... and have activated it: Left/Right changes its fighter
+var cpu_hint := false         # somebody is on the number of computer players: say how to get here
 var team := -1                # 0 or 1 in a 2 vs 2
 var team_focus := false       # this player is on the team row: Left/Right switches it
 var offer_cpu := false        # somebody could add a computer player here
@@ -95,6 +98,10 @@ func _draw_back() -> void:
 	var edge := player.darkened(0.45)
 	if active:
 		edge = MenuArt.GOLD if is_ready else player
+	if seat_focus:
+		edge = Game.player_color(seat_focus[0]).lerp(Color.WHITE, 0.35 + 0.3 * sin(_t * 6.0))
+		back.draw_colored_polygon(_lean(0, size.y, 4.5), MenuArt.INK)
+		back.draw_colored_polygon(_lean(0, size.y, 3.0), edge)
 	back.draw_colored_polygon(_lean(0, size.y, 1.6), edge)
 	if not active:
 		var top := Color(player.darkened(0.72), 1.0)
@@ -142,8 +149,9 @@ func _draw() -> void:
 				Game.side_color(team).lightened(0.4), 4)
 	if not joined or not (available or is_cpu):
 		_draw_empty(player, heading)
+		_draw_seat_choice(heading)
 		return
-	if team >= 0 and not is_ready:
+	if team >= 0 and not is_ready and not is_cpu:
 		_text(heading, Vector2(LEAN + 42.0, 24), "LEFT / RIGHT: SWITCH" if team_focus else "UP: SWITCH TEAM", size.x - LEAN - 46.0, 7, Color(1, 1, 1, 0.85), 3)
 	# The name plate over the fighter's feet.
 	var plate := _lean(PLATE, size.y)
@@ -171,8 +179,21 @@ func _draw() -> void:
 	draw_colored_polygon(flag, player)
 	draw_line(flag[0] + Vector2(0, 0.5), flag[1] + Vector2(0, 0.5), Color(1, 1, 1, 0.5), 1.0)
 	_text(heading, Vector2(LEAN - 1, 13), tag, 35.0, 12 if not is_cpu else 11, Color.WHITE, 4)
+	_draw_seat_choice(heading)
 	if is_ready:
 		_draw_ready(heading)
+
+
+## Along the top of a computer player's or empty panel: what somebody who is at it can do.
+func _draw_seat_choice(font: Font) -> void:
+	if seat_focus:
+		var chooser: Color = Game.player_color(seat_focus[0])
+		var text := "<  P%d: FIGHTER  >" if choosing else ("P%d  PUNCH: CHOOSE" if joined else "P%d  PUNCH: ADD CPU")
+		var bar := Rect2(LEAN + 8.0, 21.0, size.x - LEAN * 2.0 - 16.0, 16.0)
+		MenuArt.panel(self, bar, Color.WHITE.lerp(MenuArt.GOLD, 0.5 + 0.5 * sin(_t * 6.0)), chooser.darkened(0.55), 1.0)
+		_text(font, Vector2(bar.position.x, 33), text % (seat_focus[0] + 1), bar.size.x, 11 if choosing else 10, Color.WHITE, 4)
+	elif is_cpu and cpu_hint:
+		_text(font, Vector2(LEAN, 30), "PUNCH: CHOOSE FIGHTER", size.x - LEAN * 2.0, 8, Color(1, 1, 1, 0.85), 3)
 
 
 func _draw_stat(font: Font, at: Vector2, key: String, value: float, player: Color) -> void:
@@ -220,7 +241,7 @@ func _draw_empty(player: Color, font: Font) -> void:
 			_text(font, Vector2(0, 174), "or X on a gamepad", size.x, 8, Color(1, 1, 1, 0.65), 3)
 	if offer_cpu:
 		var y := 190.0 if available else 122.0
-		_text(font, Vector2(0, y), "OR ADD A CPU BELOW" if available else "ADD A CPU BELOW", size.x, 9 if available else 11, player.lightened(0.35 + 0.35 * pulse), 4)
+		_text(font, Vector2(0, y), "OR DOWN: ADD A CPU" if available else "DOWN: ADD A CPU", size.x, 9 if available else 11, player.lightened(0.35 + 0.35 * pulse), 4)
 	elif not available:
 		_draw_pad(Vector2(size.x * 0.5, 120))
 		_text(font, Vector2(0, 150), "PLUG IN A GAMEPAD", size.x, 9, Color(1, 1, 1, 0.6), 3)
